@@ -374,7 +374,7 @@ export default function AccountForm({
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <label className="label mb-0">
-                  {type === 'credit_card' ? 'Saldo Devedor Inicial / Fatura Aberta' : 'Saldo inicial'}
+                  {type === 'credit_card' ? 'Saldo Devedor Inicial' : 'Saldo inicial'}
                 </label>
                 {hasTransactions && (
                   <span className="text-[11px] text-amber-400/90 flex items-center gap-1 font-medium">
@@ -398,7 +398,7 @@ export default function AccountForm({
               />
               {type === 'credit_card' ? (
                 <p className="text-[10px] text-slate-500 mt-1">
-                  Informe a fatura em aberto / dívida de partida do cartão de crédito (opcional).
+                  Informe o saldo devedor inicial do cartão de crédito (opcional).
                 </p>
               ) : type === 'off_budget' ? (
                 <p className="text-[10px] text-slate-500 mt-1">
@@ -417,11 +417,11 @@ export default function AccountForm({
             </div>
           )}
 
-          {/* Cartão de Crédito - Limite e Fatura */}
+          {/* Cartão de Crédito - Limite */}
           {type === 'credit_card' && (
             <div className="space-y-3 p-3 bg-slate-800/40 rounded-xl border border-slate-700/50">
               <div className="flex items-center justify-between">
-                <p className="text-xs font-semibold text-slate-300 uppercase tracking-wider">Configurações da Fatura</p>
+                <p className="text-xs font-semibold text-slate-300 uppercase tracking-wider">Cartão de Crédito</p>
                 <span className="text-[11px] text-slate-500 font-normal">Opcional</span>
               </div>
               <div>
@@ -441,34 +441,6 @@ export default function AccountForm({
                   )}
                 />
                 {errors.creditLimit && <p className="text-rose-400 text-xs mt-1">{errors.creditLimit.message}</p>}
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="label">Dia de Fechamento</label>
-                  <input
-                    {...register('statementClosingDay')}
-                    type="number"
-                    inputMode="numeric"
-                    min="1" max="31"
-                    className="input-base"
-                    placeholder="Ex: 15"
-                  />
-                  <p className="text-[10px] text-slate-500 mt-1">Dia em que a fatura fecha</p>
-                  {errors.statementClosingDay && <p className="text-rose-400 text-xs mt-1">{errors.statementClosingDay.message}</p>}
-                </div>
-                <div>
-                  <label className="label">Dia de Vencimento</label>
-                  <input
-                    {...register('paymentDueDay')}
-                    type="number"
-                    inputMode="numeric"
-                    min="1" max="31"
-                    className="input-base"
-                    placeholder="Ex: 25"
-                  />
-                  <p className="text-[10px] text-slate-500 mt-1">Dia do pagamento</p>
-                  {errors.paymentDueDay && <p className="text-rose-400 text-xs mt-1">{errors.paymentDueDay.message}</p>}
-                </div>
               </div>
             </div>
           )}

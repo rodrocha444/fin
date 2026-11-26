@@ -5,8 +5,6 @@ import {
   useAccountsQuery,
   useInstallmentGroupsQuery,
 } from '@/hooks/queries'
-import { format, addMonths } from 'date-fns'
-import { getInvoiceCycle, getInvoiceData, getTransactionEffectiveMonth } from '@/utils/invoices'
 import { compareTransactionsByDate } from '@/utils/format'
 import { buildGroupPurchaseMonthMap, type AccountingRegime } from '@/utils/accountingRegime'
 import { toMonthKey } from '@/services/api/budget'
@@ -100,35 +98,12 @@ export function useCategoryMonthTransactions(
   regime: AccountingRegime = 'cash'
 ): Transaction[] | undefined {
   const { data: transactions = [], isLoading: l1 } = useTransactionsQuery()
-  const { data: accounts = [], isLoading: l2 } = useAccountsQuery()
-  const { data: installmentGroups = [], isLoading: l3 } = useInstallmentGroupsQuery()
-  const isLoading = l1 || l2 || l3
+  const { data: installmentGroups = [], isLoading: l2 } = useInstallmentGroupsQuery()
+  const isLoading = l1 || l2
 
   return useMemo(() => {
     if (isLoading && transactions.length === 0) return undefined
     if (!categoryId) return []
-
-    if (categoryId.startsWith('cc_invoice_')) {
-      const accountId = categoryId.replace('cc_invoice_', '')
-      const acc = accounts.find(a => a.id === accountId)
-      if (acc && acc.statementClosingDay) {
-        const [y, m] = month.split('-').map(Number)
-        const checkMonths = [-1, 0, 1].map(delta => {
-          const d = addMonths(new Date(y, m - 1, 1), delta)
-          return format(d, 'yyyy-MM')
-        })
-
-        for (const mKey of checkMonths) {
-          const cycle = getInvoiceCycle(mKey, acc.statementClosingDay, acc.paymentDueDay)
-          if (format(cycle.dueDate, 'yyyy-MM') === month) {
-            const txs = transactions.filter(t => t.accountId === accountId)
-            const data = getInvoiceData(txs, cycle)
-            return data.transactions
-          }
-        }
-      }
-      return []
-    }
 
     if (regime === 'accrual') {
       const groupMonthMap = buildGroupPurchaseMonthMap(transactions, installmentGroups)
@@ -145,16 +120,13 @@ export function useCategoryMonthTransactions(
         .sort(compareTransactionsByDate)
     }
 
-    const accountMap = new Map(accounts.map(a => [a.id!, a]))
-
     return transactions
       .filter(t => {
         if (t.categoryId !== categoryId) return false
-        const effMonth = getTransactionEffectiveMonth(t, accountMap)
-        return effMonth === month
+        return toMonthKey(new Date(t.date)) === month
       })
       .sort(compareTransactionsByDate)
-  }, [transactions, accounts, installmentGroups, categoryId, month, regime, isLoading])
+  }, [transactions, installmentGroups, categoryId, month, regime, isLoading])
 }
 
 /** Transações de um mês (YYYY-MM), consolidando rateios para o extrato */

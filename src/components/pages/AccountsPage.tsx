@@ -366,7 +366,6 @@ export default function AccountsPage() {
                               {acc.creditLimit ? (
                                 <p className="text-[10px] text-slate-400 truncate">
                                   Limite: {formatCurrency(acc.creditLimit)}
-                                  {acc.statementClosingDay && ` · Fecha d.${acc.statementClosingDay}`}
                                 </p>
                               ) : (
                                 <p className="text-[10px] text-slate-500">Cartão de Crédito</p>

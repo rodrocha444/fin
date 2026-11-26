@@ -116,12 +116,34 @@ export interface Payee {
 
 // ── Helpers de cálculo ───────────────────────────────────────
 
+export interface CardInvoiceSummary {
+  accountId: string
+  accountName: string
+  accountColor: string
+  statementClosingDay?: number
+  paymentDueDay?: number
+  /** Compras/encargos líquidos na fatura que vence neste mês */
+  monthCharges: number
+  /** Pagamentos/transferências realizados para o cartão neste mês */
+  monthPayments: number
+  /** Valor ainda pendente de pagamento até o fim deste mês */
+  remainingDue: number
+  /** Dívida acumulada de faturas anteriores ainda não pagas antes deste mês */
+  previousBalance: number
+}
+
 export interface BudgetSummary {
   month: string
   /** Se o mês selecionado é um mês futuro em relação ao mês atual */
   isFutureMonth?: boolean
   /** Sobra projetada vinda do mês anterior no planejamento de meses futuros */
   rolloverFromPreviousMonth?: number
+  /** Sobra em caixa (sem previsto) vinda do mês anterior em meses futuros */
+  rolloverCashFromPreviousMonth?: number
+  /** Saldo real nas contas checking até o mês selecionado */
+  checkingBalance?: number
+  /** Soma do saldo disponível positivo nos envelopes de despesa do mês */
+  positiveAvailable?: number
   /** Renda total já recebida no mês selecionado */
   totalIncome: number
   /** Renda total prevista/orçada no mês selecionado */
@@ -132,9 +154,11 @@ export interface BudgetSummary {
   totalBudgeted: number
   /** Total gasto efetivo em despesas no mês selecionado */
   totalSpent?: number
-  /** Faturas de cartão com vencimento no mês selecionado */
+  /** Faturas de cartão a pagar no mês selecionado (total pendente) */
   currentInvoicesDue?: number
-  /** Quanto ainda está disponível para ser orçado no mês (saldo em caixa ou projetado) */
+  /** Detalhamento por cartão de crédito para o mês selecionado */
+  cardInvoices?: CardInvoiceSummary[]
+  /** Quanto ainda está disponível para ser orçado no mês (saldo em caixa — sem previsto) */
   toBeBudgeted: number
   /** Saldo projetado a orçar considerando as receitas previstas restantes */
   projectedToBeBudgeted: number

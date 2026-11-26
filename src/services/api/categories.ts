@@ -141,6 +141,54 @@ export async function updateCategory(id: string, changes: Partial<Category>): Pr
   notifyDataChanged('categories', 'update', id)
 }
 
+export async function moveCategoryToGroup(categoryId: string, targetGroupId: string): Promise<void> {
+  const client = getClient()
+
+  const { data: category, error: catError } = await client
+    .from('categories')
+    .select('id, group_id')
+    .eq('id', categoryId)
+    .maybeSingle()
+
+  if (catError) throw new Error(`Erro ao buscar categoria: ${catError.message}`)
+  if (!category) throw new Error('Categoria não encontrada.')
+  if (category.group_id === targetGroupId) return
+
+  const { data: groups, error: groupError } = await client
+    .from('category_groups')
+    .select('id, type')
+    .in('id', [category.group_id, targetGroupId])
+
+  if (groupError) throw new Error(`Erro ao validar grupos: ${groupError.message}`)
+
+  const sourceGroup = groups?.find(g => g.id === category.group_id)
+  const targetGroup = groups?.find(g => g.id === targetGroupId)
+
+  if (!sourceGroup || !targetGroup) {
+    throw new Error('Grupo de origem ou destino não encontrado.')
+  }
+  if (sourceGroup.type === 'income' || targetGroup.type === 'income') {
+    throw new Error('Apenas categorias de despesa podem ser movidas entre grupos de despesas.')
+  }
+
+  const { data: targetCats } = await client
+    .from('categories')
+    .select('sort_order')
+    .eq('group_id', targetGroupId)
+    .order('sort_order', { ascending: false })
+    .limit(1)
+
+  const maxSort = targetCats && targetCats.length > 0 ? Number(targetCats[0].sort_order || 0) : -1
+  const row = categoryToUpdateRow({
+    groupId: targetGroupId,
+    sortOrder: maxSort + 1,
+  })
+
+  const { error } = await client.from('categories').update(row).eq('id', categoryId)
+  if (error) throw new Error(`Erro ao mover categoria: ${error.message}`)
+  notifyDataChanged('categories', 'update', categoryId)
+}
+
 export async function deleteCategory(id: string): Promise<void> {
   const client = getClient()
   await client.from('transactions').update({ category_id: null }).eq('category_id', id)

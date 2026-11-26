@@ -2,7 +2,6 @@
 import type { Transaction, InstallmentGroup, CategoryGroup, Category, Account } from '@/types'
 import { toMonthKey } from '@/services/api/budget'
 import { isInitialSetupCategory } from '@/utils/format'
-import { getTransactionEffectiveMonth } from '@/utils/invoices'
 import type { CategoryPieItem } from '@/components/molecules/CategoryPieCard'
 
 export type AccountingRegime = 'accrual' | 'cash'
@@ -145,10 +144,8 @@ export function calculateReportExpensesByCategory(
         if (txMonth !== month) continue
       }
     } else {
-      // Regime de Caixa: data de vencimento da fatura do cartão ou data da despesa em conta
-      const txMonth = accountMap
-        ? getTransactionEffectiveMonth(tx, accountMap)
-        : toMonthKey(new Date(tx.date))
+      // Regime de Caixa: data efetiva da despesa / parcela
+      const txMonth = toMonthKey(new Date(tx.date))
       if (txMonth !== month) continue
     }
 
@@ -463,9 +460,7 @@ export function getReportTransactionsForMonth(
           if (txMonth !== month) return false
         }
       } else {
-        const txMonth = accountMap
-          ? getTransactionEffectiveMonth(tx, accountMap)
-          : toMonthKey(new Date(tx.date))
+        const txMonth = toMonthKey(new Date(tx.date))
         if (txMonth !== month) return false
       }
 

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import {
   Plus, Eye, EyeOff, Pencil, Trash2, ChevronDown, ChevronRight,
   Download, Upload, Database, CheckCircle2, RefreshCw,
-  Copy, Check, AlertCircle,
+  Copy, Check, AlertCircle, FolderInput,
   CalendarRange, CalendarCheck, ShieldAlert, LogOut, User as UserIcon,
   Smartphone, SlidersHorizontal, Sparkles, BookOpen,
 } from 'lucide-react'
@@ -11,7 +11,7 @@ import { useAuth } from '@/context/AuthContext'
 import { useFinancialData } from '@/context/FinancialDataContext'
 import {
   createGroup, updateGroup, deleteGroup, toggleGroupVisibility,
-  createCategory, updateCategory, deleteCategory, toggleCategoryVisibility,
+  createCategory, updateCategory, moveCategoryToGroup, deleteCategory, toggleCategoryVisibility,
 } from '@/services/api/categories'
 import { downloadDatabaseBackup, importDatabase, type DatabaseBackup } from '@/services/api/backup'
 import { copyToClipboard } from '@/utils/clipboard'
@@ -21,10 +21,12 @@ import { formatDate } from '@/utils/format'
 import { usePwaInstall } from '@/hooks/usePwaInstall'
 import ResetDatabaseModal from '@/components/organisms/ResetDatabaseModal'
 import OnboardingWizardModal from '@/components/organisms/OnboardingWizardModal'
+import Modal from '@/components/atoms/Modal'
 import Logo from '@/components/atoms/Logo'
 import { APP_VERSION, BUILD_DATE } from '@/version'
 import { useSubscription } from '@/context/SubscriptionContext'
 import ProBadge from '@/components/atoms/ProBadge'
+import type { Category } from '@/types'
 
 export default function SettingsPage() {
   const { categoryGroups: groups, categories, refetch } = useFinancialData()
@@ -45,7 +47,12 @@ export default function SettingsPage() {
 
   const [groupTypeTab, setGroupTypeTab] = useState<'expense' | 'income'>('expense')
   const [editingGroupId, setEditingGroupId] = useState<string | null>(null)
-  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null)
+  const [editingCategory, setEditingCategory] = useState<Category | null>(null)
+  const [editCatName, setEditCatName] = useState('')
+  const [editCatGroupId, setEditCatGroupId] = useState('')
+  const [isSavingCategory, setIsSavingCategory] = useState(false)
+  const [movingCategory, setMovingCategory] = useState<Category | null>(null)
+  const [isMovingCategory, setIsMovingCategory] = useState(false)
   const [newGroupName, setNewGroupName] = useState('')
   const [newCatName, setNewCatName] = useState('')
   const [newCatGroupId, setNewCatGroupId] = useState<string | null>(null)
@@ -216,6 +223,67 @@ export default function SettingsPage() {
     }
   }
 
+  const openEditCategoryModal = (cat: Category) => {
+    setEditingCategory(cat)
+    setEditCatName(cat.name)
+    setEditCatGroupId(cat.groupId)
+  }
+
+  const handleSaveEditCategory = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editingCategory?.id) return
+    const trimmedName = editCatName.trim()
+    if (!trimmedName) return
+
+    const sourceGroup = groups?.find(g => g.id === editingCategory.groupId)
+    const isExpenseCat = sourceGroup?.type !== 'income'
+    const nameChanged = trimmedName !== editingCategory.name
+    const groupChanged = isExpenseCat && editCatGroupId && editCatGroupId !== editingCategory.groupId
+
+    if (!nameChanged && !groupChanged) {
+      setEditingCategory(null)
+      return
+    }
+
+    try {
+      setIsSavingCategory(true)
+      if (nameChanged) {
+        await updateCategory(editingCategory.id, { name: trimmedName })
+      }
+      if (groupChanged) {
+        await moveCategoryToGroup(editingCategory.id, editCatGroupId)
+        setExpandedGroups(s => new Set([...s, editCatGroupId]))
+      }
+      setEditingCategory(null)
+    } catch (err: any) {
+      await showAlert({
+        title: 'Erro ao Atualizar Categoria',
+        message: err.message || 'Não foi possível atualizar a categoria.',
+        variant: 'danger',
+      })
+    } finally {
+      setIsSavingCategory(false)
+    }
+  }
+
+  const handleMoveCategory = async (targetGroupId: string) => {
+    if (!movingCategory?.id || targetGroupId === movingCategory.groupId) return
+    try {
+      setIsMovingCategory(true)
+      await moveCategoryToGroup(movingCategory.id, targetGroupId)
+      setExpandedGroups(s => new Set([...s, targetGroupId]))
+      setMovingCategory(null)
+    } catch (err: any) {
+      await showAlert({
+        title: 'Erro ao Mover Categoria',
+        message: err.message || 'Não foi possível mover a categoria.',
+        variant: 'danger',
+      })
+    } finally {
+      setIsMovingCategory(false)
+    }
+  }
+
   const handleExport = async () => {
     try {
       setIsExporting(true)
@@ -283,6 +351,7 @@ export default function SettingsPage() {
     }
   }
 
+  const expenseGroups = groups?.filter(g => g.type !== 'income') ?? []
   const filteredGroups = groups?.filter(g =>
     groupTypeTab === 'income' ? g.type === 'income' : g.type !== 'income'
   )
@@ -743,53 +812,42 @@ export default function SettingsPage() {
                       >
                         <div className="w-1 flex-shrink-0" />
 
-                        {editingCategoryId === cat.id ? (
-                          <input
-                            autoFocus
-                            className="input-base flex-1 h-8 text-sm py-1"
-                            defaultValue={cat.name}
-                            onBlur={async e => {
-                              const val = e.target.value.trim()
-                              if (val && cat.id && val !== cat.name) {
-                                try {
-                                  await updateCategory(cat.id, { name: val })
-                                } catch (err: any) {
-                                  await showAlert({
-                                    title: 'Erro ao Renomear Categoria',
-                                    message: err.message || 'Não foi possível renomear a categoria.',
-                                    variant: 'danger',
-                                  })
-                                }
-                              }
-                              setEditingCategoryId(null)
-                            }}
-                            onKeyDown={e => {
-                              if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-                              if (e.key === 'Escape') setEditingCategoryId(null)
-                            }}
-                          />
-                        ) : (
-                          <span className={`flex-1 text-sm truncate ${cat.isHidden ? 'text-slate-600 line-through' : 'text-slate-300'}`}>
-                            {cat.name}
-                          </span>
-                        )}
+                        <span className={`flex-1 text-sm truncate ${cat.isHidden ? 'text-slate-600 line-through' : 'text-slate-300'}`}>
+                          {cat.name}
+                        </span>
 
                         <div className="flex gap-0.5 flex-shrink-0">
                           <button
                             onClick={() => toggleCategoryVisibility(cat.id!)}
                             className="p-2 rounded-lg text-slate-600 hover:text-slate-300 active:bg-slate-700 transition-colors"
+                            title={cat.isHidden ? 'Mostrar categoria' : 'Ocultar categoria'}
+                            aria-label={cat.isHidden ? 'Mostrar categoria' : 'Ocultar categoria'}
                           >
                             {cat.isHidden ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                           </button>
+                          {groupTypeTab === 'expense' && expenseGroups.length > 1 && (
+                            <button
+                              onClick={() => setMovingCategory(cat)}
+                              className="p-2 rounded-lg text-slate-600 hover:text-indigo-400 active:bg-indigo-900/20 transition-colors"
+                              title="Mover para outro grupo"
+                              aria-label="Mover para outro grupo"
+                            >
+                              <FolderInput className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                           <button
-                            onClick={() => setEditingCategoryId(cat.id!)}
+                            onClick={() => openEditCategoryModal(cat)}
                             className="p-2 rounded-lg text-slate-600 hover:text-slate-300 active:bg-slate-700 transition-colors"
+                            title="Editar categoria"
+                            aria-label="Editar categoria"
                           >
                             <Pencil className="w-3.5 h-3.5" />
                           </button>
                           <button
                             onClick={() => handleDeleteCategory(cat.id!)}
                             className="p-2 rounded-lg text-slate-600 hover:text-rose-400 active:bg-rose-900/20 transition-colors"
+                            title="Excluir categoria"
+                            aria-label="Excluir categoria"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -1028,6 +1086,112 @@ export default function SettingsPage() {
           </div>
         </div>
       </div>
+
+      {/* Modal de edição de categoria (nome e grupo de despesas) */}
+      <Modal
+        isOpen={!!editingCategory}
+        onClose={() => !isSavingCategory && setEditingCategory(null)}
+        title="Editar Categoria"
+        description={editingCategory?.name}
+        size="sm"
+      >
+        <form onSubmit={handleSaveEditCategory} className="p-5 space-y-4">
+          <div className="space-y-1.5">
+            <label htmlFor="edit-category-name" className="block text-xs font-medium text-slate-400">
+              Nome da categoria
+            </label>
+            <input
+              id="edit-category-name"
+              data-autofocus
+              className="input-base w-full"
+              value={editCatName}
+              onChange={e => setEditCatName(e.target.value)}
+              placeholder="Nome da categoria…"
+              disabled={isSavingCategory}
+              required
+            />
+          </div>
+
+          {editingCategory &&
+            groups?.find(g => g.id === editingCategory.groupId)?.type !== 'income' &&
+            expenseGroups.length > 1 && (
+              <div className="space-y-1.5">
+                <label htmlFor="edit-category-group" className="block text-xs font-medium text-slate-400">
+                  Grupo de despesas
+                </label>
+                <select
+                  id="edit-category-group"
+                  className="input-base w-full"
+                  value={editCatGroupId}
+                  onChange={e => setEditCatGroupId(e.target.value)}
+                  disabled={isSavingCategory}
+                >
+                  {expenseGroups.map(g => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setEditingCategory(null)}
+              disabled={isSavingCategory}
+              className="btn-secondary text-xs px-3.5 py-2"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={isSavingCategory || !editCatName.trim()}
+              className="btn-primary text-xs px-4 py-2"
+            >
+              {isSavingCategory ? 'Salvando…' : 'Salvar'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Modal rápido para mover categoria de despesa entre grupos de despesas */}
+      <Modal
+        isOpen={!!movingCategory}
+        onClose={() => !isMovingCategory && setMovingCategory(null)}
+        title="Mover Categoria"
+        description={movingCategory ? `Selecione o grupo de despesas para "${movingCategory.name}"` : undefined}
+        icon={<FolderInput className="w-5 h-5 text-indigo-400" />}
+        size="sm"
+      >
+        <div className="p-4 space-y-1.5">
+          {expenseGroups.map(g => {
+            const isCurrent = g.id === movingCategory?.groupId
+            return (
+              <button
+                key={g.id}
+                type="button"
+                disabled={isCurrent || isMovingCategory}
+                onClick={() => g.id && handleMoveCategory(g.id)}
+                className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border text-left text-sm transition-colors ${
+                  isCurrent
+                    ? 'bg-slate-950/60 border-slate-800 text-slate-500 cursor-default'
+                    : 'bg-slate-950 border-slate-800 text-slate-200 hover:border-indigo-500/60 hover:bg-indigo-950/30 active:bg-indigo-950/50'
+                }`}
+              >
+                <span className="truncate font-medium">{g.name}</span>
+                {isCurrent ? (
+                  <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 flex-shrink-0">
+                    Atual
+                  </span>
+                ) : (
+                  <ChevronRight className="w-4 h-4 text-slate-500 flex-shrink-0" />
+                )}
+              </button>
+            )
+          })}
+        </div>
+      </Modal>
 
       {/* Assistente de Onboarding Guiado */}
       <OnboardingWizardModal

@@ -24,7 +24,6 @@ import {
 import { useFinancialData } from '@/context/FinancialDataContext'
 import { formatCurrency } from '@/utils/format'
 import { getAccountingStartDate } from '@/utils/accountingPeriod'
-import { getTransactionEffectiveMonth } from '@/utils/invoices'
 import {
   type AccountingRegime,
   calculateMonthlyEvolution,
@@ -191,14 +190,12 @@ export default function MonthlyEvolutionCard({
     const today = new Date()
     const referenceDate = isAfter(baseDate, today) ? baseDate : today
 
-    // Encontrar a data da última transação/fatura cadastrada
-    const accountMap = new Map(accounts.map(a => [a.id!, a]))
+    // Encontrar a data da última transação cadastrada
     let latestFutureDate = today
 
     for (const tx of transactions) {
       if (!tx.date) continue
-      const effMonthStr = getTransactionEffectiveMonth(tx, accountMap)
-      const effDate = parseISO(`${effMonthStr}-01`)
+      const effDate = parseISO(`${format(new Date(tx.date), 'yyyy-MM')}-01`)
       if (!isNaN(effDate.getTime()) && effDate > latestFutureDate) {
         latestFutureDate = effDate
       }

@@ -3,11 +3,12 @@ import { rowToTransaction, rowToBudgetMonth, rowToAccount, rowToInstallmentGroup
 import { createId } from '@/utils/id'
 import { format, addMonths } from 'date-fns'
 import { isInitialSetupCategory, currentMonth, shiftMonth } from '@/utils/format'
-
-import { getInvoiceCycle, getInvoiceData, isInvoicePaid, toCalendarDateString } from '@/utils/invoices'
-import { extractPaidInvoicesMap } from '@/services/api/invoices'
 import { isDateBeforeAccountingStart, isMonthBeforeAccountingStart } from '@/utils/accountingPeriod'
 import { buildGroupPurchaseMonthMap, type AccountingRegime } from '@/utils/accountingRegime'
+import {
+  computeAllCardsInvoicesForMonth,
+  computeTotalCCRemainingDue,
+} from '@/utils/invoices'
 import { notifyDataChanged } from './events'
 import type {
   Account,
@@ -403,9 +404,7 @@ export async function coverMonthSpent(
  * Determina o mês orçamentário efetivo de uma transação de despesa.
  *
  * - Regime de Caixa (cash):
- *   • Conta corrente → mês da data da transação
- *   • Cartão de crédito → mês de **fechamento da fatura** em que a compra caiu
- *     (ex: fechamento dia 22; compra em 15/ago → fatura de ago; compra em 23/ago → fatura de set)
+ *   • Mês da data da transação (unificado com Relatórios)
  *
  * - Regime de Competência (accrual):
  *   • Parcelas → mês de início do grupo
@@ -413,7 +412,6 @@ export async function coverMonthSpent(
  */
 function getExpenseEffectiveMonth(
   tx: Transaction,
-  accountMap: Map<string, Account>,
   regime: AccountingRegime,
   groupMonthMap?: Map<string, string>
 ): string | null {
@@ -424,21 +422,6 @@ function getExpenseEffectiveMonth(
       return groupMonthMap.get(tx.installmentGroupId) ?? null
     }
     return toMonthKey(txDate)
-  }
-
-  // Regime de Caixa
-  const account = tx.accountId ? accountMap.get(tx.accountId) : undefined
-  if (account?.type === 'credit_card' && account.statementClosingDay) {
-    // A fatura em que a compra cai é determinada pelo dia de fechamento:
-    // compra no dia < closingDay → fatura do próprio mês da compra
-    // compra no dia >= closingDay → fatura do mês seguinte
-    const closingDay = account.statementClosingDay
-    const dateStr = toCalendarDateString(tx.date)
-    const [y, m, d] = dateStr.split('-').map(Number)
-    const refDate = new Date(y, m - 1, 1)
-    const cycleMonthDate = d < closingDay ? refDate : addMonths(refDate, 1)
-    // Mês orçamentário = mês do fechamento da fatura (não o de vencimento)
-    return toMonthKey(cycleMonthDate)
   }
 
   return toMonthKey(txDate)
@@ -478,7 +461,7 @@ export function calculateActivityByCategory(
     }
     if (!isExpense) continue
 
-    const effectiveMonth = getExpenseEffectiveMonth(tx, accountMap, regime, groupMonthMap)
+    const effectiveMonth = getExpenseEffectiveMonth(tx, regime, groupMonthMap)
     if (effectiveMonth !== month) continue
 
     if (tx.categoryId) {
@@ -656,9 +639,12 @@ export function calculateIncomeBudgetRows(
  *   TBB = Σ(saldo checking) − disponível_positivo_nas_categorias − fatura_CC_fechando_no_mês
  *
  * Meses futuros — encadeamento:
- *   Semente real = TBB(mês_atual)
+ *   Semente real      = TBB(mês_atual)
+ *   Semente projetada = TBB(mês_atual) + renda_pendente(mês_atual)
  *   Para cada mês de curMonth+1 até M:
- *     real += 0 − despesas_orçadas(m) − fatura_CC(m)
+ *     despesa_caixa(m) = disponível_positivo(m) + fatura_CC(m)  (evita dupla contagem de compras no CC já orçadas)
+ *     real      -= despesa_caixa(m)
+ *     projetado += renda_pendente(m) − despesa_caixa(m)
  *
  * O campo rolloverFromPreviousMonth expõe o saldo livre acumulado trazido do mês imediatamente anterior (M - 1).
  */
@@ -690,24 +676,50 @@ export function calculateBudgetSummary(
     }
   }
 
-  const paidMap = extractPaidInvoicesMap(transactions)
-  const ccAccounts = accounts.filter(
-    a => a.type === 'credit_card' && a.isActive !== false && a.id && a.statementClosingDay
-  )
-
-  // ── Saldo real das contas checking (fixo — sempre calculado sobre todas as txs) ──
-  let checkingBalance = 0
-  for (const acc of accounts) {
-    if (acc.type !== 'checking' || acc.isActive === false || !acc.id) continue
-    let bal = Number(acc.initialBalance ?? 0)
-    for (const tx of validTxs) {
-      if (tx.accountId === acc.id) {
-        if (tx.type === 'income') bal += tx.amount
-        else if (tx.type === 'expense' || tx.type === 'transfer') bal -= tx.amount
+  // ── Saldo real das contas checking até um mês específico (exclui lançamentos futuros) ──
+  const computeCheckingBalanceUpToMonth = (m: string): number => {
+    let total = 0
+    for (const acc of accounts) {
+      if (acc.type !== 'checking' || acc.isActive === false || !acc.id) continue
+      let bal = Number(acc.initialBalance ?? 0)
+      for (const tx of validTxs) {
+        if (toMonthKey(new Date(tx.date)) > m) continue
+        if (tx.accountId === acc.id) {
+          if (tx.type === 'income') bal += tx.amount
+          else if (tx.type === 'expense' || tx.type === 'transfer') bal -= tx.amount
+        }
+        if (tx.transferAccountId === acc.id && tx.type === 'transfer') bal += tx.amount
       }
-      if (tx.transferAccountId === acc.id && tx.type === 'transfer') bal += tx.amount
+      total += bal
     }
-    checkingBalance += bal
+    return total
+  }
+
+  // ── Helper: despesas e receitas diretas em contas checking agendadas em um mês futuro ──
+  const computeCheckingCashflowInMonth = (m: string): { income: number; expense: number } => {
+    let income = 0
+    let expense = 0
+    for (const tx of validTxs) {
+      if (toMonthKey(new Date(tx.date)) !== m) continue
+      const fromAcc = tx.accountId ? accountMap.get(tx.accountId) : undefined
+      const toAcc = tx.transferAccountId ? accountMap.get(tx.transferAccountId) : undefined
+
+      if (tx.type === 'income' && fromAcc?.type === 'checking' && fromAcc.isActive !== false) {
+        income += tx.amount
+      } else if (tx.type === 'expense' && fromAcc?.type === 'checking' && fromAcc.isActive !== false) {
+        expense += tx.amount
+      } else if (tx.type === 'transfer') {
+        // On-budget checking -> off_budget: saída de caixa do orçamento
+        if (fromAcc?.type === 'checking' && fromAcc.isActive !== false && toAcc?.type === 'off_budget') {
+          expense += tx.amount
+        }
+        // Off_budget -> checking: entrada de caixa no orçamento
+        if (fromAcc?.type === 'off_budget' && toAcc?.type === 'checking' && toAcc.isActive !== false) {
+          income += tx.amount
+        }
+      }
+    }
+    return { income, expense }
   }
 
   // ── Helper: disponível positivo nas categorias de despesa para um mês ─────
@@ -730,18 +742,9 @@ export function calculateBudgetSummary(
     return total
   }
 
-  // ── Helper: fatura CC que fecha em mês m (apenas não pagas) ───────────────
-  const computeCCInvoices = (m: string): number => {
-    let total = 0
-    for (const acc of ccAccounts) {
-      const cycle = getInvoiceCycle(m, acc.statementClosingDay!, acc.paymentDueDay)
-      const ccTxs = transactions.filter(t => t.accountId === acc.id)
-      const inv = getInvoiceData(ccTxs, cycle)
-      const isPaid = isInvoicePaid(transactions, acc.id!, cycle, inv.totalAmount, paidMap)
-      if (isPaid) continue
-      if (inv.totalAmount > 0.005) total += inv.totalAmount
-    }
-    return total
+  // ── Helper: saldo devedor real dos cartões de crédito até o mês m (respeitando ciclo de fatura) ──
+  const computeCCDebtUpToMonth = (m: string): number => {
+    return computeTotalCCRemainingDue(accounts, transactions, m)
   }
 
   // ── Helper: renda orçada e renda pendente para um mês ─────────────────────
@@ -776,7 +779,8 @@ export function calculateBudgetSummary(
       if (getRowBudgetType(b) !== regime) continue
       hasExplicitBudget = true
       const cat = catMap.get(b.categoryId)
-      const grp = cat ? groupMap.get(cat.groupId) : undefined
+      if (!cat) continue
+      const grp = groupMap.get(cat.groupId)
       if (grp?.type === 'income') {
         income += Number(b.budgeted ?? 0)
       } else if (!ignoredCategoryIds.has(b.categoryId)) {
@@ -874,21 +878,27 @@ export function calculateBudgetSummary(
 
     const { totalExpected, pending: pendingExpected } = computeIncomeStats(month)
 
+    const checkingBalance = computeCheckingBalanceUpToMonth(month)
     const positiveAvailable = computePositiveAvailable(month)
-    const ccInvoices = computeCCInvoices(month)
+    const cardInvoices = computeAllCardsInvoicesForMonth(accounts, transactions, month)
+    const ccDebt = round(cardInvoices.reduce((s, inv) => s + inv.remainingDue, 0))
 
-    const rawTBB = checkingBalance - positiveAvailable - ccInvoices
+    const rawTBB = checkingBalance - positiveAvailable - ccDebt
 
     return {
       month,
       isFutureMonth: false,
       rolloverFromPreviousMonth: 0,
+      rolloverCashFromPreviousMonth: 0,
+      checkingBalance: round(checkingBalance),
+      positiveAvailable: round(positiveAvailable),
       totalIncome: round(totalIncome),
       totalExpectedIncome: round(totalExpected),
       pendingExpectedIncome: round(pendingExpected),
       totalBudgeted: round(totalBudgeted),
       totalSpent: round(totalSpent),
-      currentInvoicesDue: round(ccInvoices),
+      currentInvoicesDue: round(ccDebt),
+      cardInvoices,
       toBeBudgeted: round(rawTBB),
       projectedToBeBudgeted: round(rawTBB + pendingExpected),
       isolatedToBeBudgeted: round(rawTBB + pendingExpected),
@@ -898,12 +908,13 @@ export function calculateBudgetSummary(
   }
 
   // ── Mês futuro: encadeamento a partir do mês atual ───────────────────────
-  // Semente = TBB real do mês atual.
+  // Semente = TBB real (Em Caixa) e TBB projetado (Com Previsto) do mês atual.
+  const curCheckingBalance = computeCheckingBalanceUpToMonth(curMonth)
   const curPositiveAvailable = computePositiveAvailable(curMonth)
-  const curCCInvoices = computeCCInvoices(curMonth)
+  const curCCDebt = computeCCDebtUpToMonth(curMonth)
   const { pending: curPending } = computeIncomeStats(curMonth)
 
-  const curRealTBB = checkingBalance - curPositiveAvailable - curCCInvoices
+  const curRealTBB = curCheckingBalance - curPositiveAvailable - curCCDebt
   let realSeed = curRealTBB
   let projSeed = curRealTBB + curPending
 
@@ -926,67 +937,130 @@ export function calculateBudgetSummary(
     }
   }
 
+  // Helper: gastos/compromissos reais do mês futuro m (categorizados + sem categoria)
+  const computeMonthSpent = (m: string): { categorized: number; uncategorized: number; total: number } => {
+    const actMap = calculateActivityByCategory(transactions, m, accounts, regime, installmentGroups)
+    let categorized = 0
+    for (const [catId, spent] of actMap.entries()) {
+      if (ignoredCategoryIds.has(catId)) continue
+      categorized += spent
+    }
+
+    let uncategorized = 0
+    for (const tx of validTxs) {
+      if (tx.categoryId) continue
+      let isExpense = false
+      if (tx.type === 'expense') {
+        const acc = tx.accountId ? accountMap.get(tx.accountId) : undefined
+        isExpense = acc?.type !== 'off_budget'
+      } else if (tx.type === 'transfer') {
+        const fromAcc = tx.accountId ? accountMap.get(tx.accountId) : undefined
+        const toAcc = tx.transferAccountId ? accountMap.get(tx.transferAccountId) : undefined
+        isExpense = fromAcc?.type !== 'off_budget' && toAcc?.type === 'off_budget'
+      }
+      if (!isExpense) continue
+      if (getExpenseEffectiveMonth(tx, regime) === m) {
+        uncategorized += tx.amount
+      }
+    }
+
+    return { categorized, uncategorized, total: categorized + uncategorized }
+  }
+
   // Iterar de curMonth+1 até o mês selecionado (inclusive)
   const [curY, curM] = curMonth.split('-').map(Number)
   let d = addMonths(new Date(curY, curM - 1, 1), 1)
+  let prevCCDebt = curCCDebt
   let selectedMonthCC = 0
+  let selectedMonthPositiveAvail = 0
   let selectedMonthTotalBudgeted = 0
   let selectedMonthTotalExpectedIncome = 0
+  let selectedMonthPendingIncome = 0
+  let selectedMonthCheckingIncome = 0
+  let selectedMonthTotalSpent = 0
+  let selectedMonthUncategorizedSpent = 0
   let rolloverReal = curRealTBB
   let rolloverProj = projSeed
 
   while (format(d, 'yyyy-MM') <= month) {
     const m = format(d, 'yyyy-MM')
     const mTotals = computeMonthBudgetTotals(m)
-    const mCC = computeCCInvoices(m)
+    const currCCDebt = computeCCDebtUpToMonth(m)
+    // Acréscimo líquido de fatura de cartão vencendo no mês m (apenas para exibição em currentInvoicesDue)
+    const mCC = Math.max(0, round(currCCDebt - prevCCDebt))
+    prevCCDebt = currCCDebt
 
-    let mBudgetedIncome = mTotals.income
-    let mBudgetedExpense = mTotals.expense
+    const mIncomeStats = computeIncomeStats(m)
+    const mCheckingFlow = computeCheckingCashflowInMonth(m)
+    const mPositiveAvail = computePositiveAvailable(m)
+    const mSpent = computeMonthSpent(m)
+
+    const useBaseline = !mTotals.hasExplicitBudget && m < month
 
     if (mTotals.hasExplicitBudget) {
       lastKnownIncome = mTotals.income
       lastKnownExpense = mTotals.expense
-    } else if (m < month) {
-      // Mês intermediário não preenchido: propaga linha de base do último orçamento conhecido
-      mBudgetedIncome = lastKnownIncome
-      mBudgetedExpense = lastKnownExpense
     }
 
     if (m === month) {
       selectedMonthCC = mCC
+      selectedMonthPositiveAvail = mPositiveAvail
       selectedMonthTotalBudgeted = mTotals.expense
       selectedMonthTotalExpectedIncome = mTotals.income
+      selectedMonthPendingIncome = mIncomeStats.pending
+      selectedMonthCheckingIncome = mCheckingFlow.income
+      selectedMonthTotalSpent = mSpent.categorized
+      selectedMonthUncategorizedSpent = mSpent.uncategorized
       // O saldo herdado do mês anterior é o acumulado antes de abater o mês selecionado
       rolloverReal = realSeed
       rolloverProj = projSeed
     }
 
-    const effectiveExpense = m === month ? selectedMonthTotalBudgeted : mBudgetedExpense
-    const effectiveIncome = m === month ? selectedMonthTotalExpectedIncome : mBudgetedIncome
+    // Impacto de despesas do mês m: envelopes disponíveis restantes + gastos já comprometidos no mês
+    // (equivale a totalBudgeted + estouros de categoria + despesas sem categoria, sem herdar créditos/pagamentos de faturas antigas).
+    const cashExpenseImpact = useBaseline
+      ? Math.max(lastKnownExpense, mSpent.total)
+      : mPositiveAvail + mSpent.total
+    const cashIncomeImpact = useBaseline
+      ? lastKnownIncome
+      : mIncomeStats.pending + mCheckingFlow.income
 
-    // real: assume saldo real a orçar deduzindo despesas e faturas
-    realSeed -= effectiveExpense + mCC
-    // projetado: inclui renda orçada
-    projSeed += effectiveIncome - effectiveExpense - mCC
+    // real (Em Caixa): não conta receitas previstas futuras, apenas o saldo já em conta + lançamentos reais
+    realSeed += mCheckingFlow.income - cashExpenseImpact
+    // projetado (Com Previsto): inclui renda prevista pendente do mês
+    projSeed += cashIncomeImpact - cashExpenseImpact
 
     d = addMonths(d, 1)
   }
+
+  const futureCardInvoices = computeAllCardsInvoicesForMonth(accounts, transactions, month)
+  // Isolado no Mês: considera estritamente receitas previstas e compromissos do próprio mês
+  // (positiveAvailable + totalSpent === totalBudgeted + estouros de categoria).
+  const isolatedTBB =
+    selectedMonthTotalExpectedIncome -
+    selectedMonthPositiveAvail -
+    selectedMonthTotalSpent -
+    selectedMonthUncategorizedSpent
 
   return {
     month,
     isFutureMonth: true,
     rolloverFromPreviousMonth: round(rolloverProj),
-    totalIncome: 0,
+    rolloverCashFromPreviousMonth: round(rolloverReal),
+    checkingBalance: round(curCheckingBalance),
+    positiveAvailable: round(selectedMonthPositiveAvail),
+    totalIncome: round(selectedMonthCheckingIncome),
     totalExpectedIncome: round(selectedMonthTotalExpectedIncome),
-    pendingExpectedIncome: round(selectedMonthTotalExpectedIncome),
+    pendingExpectedIncome: round(selectedMonthPendingIncome),
     totalBudgeted: round(selectedMonthTotalBudgeted),
-    totalSpent: 0,
+    totalSpent: round(selectedMonthTotalSpent),
     currentInvoicesDue: round(selectedMonthCC),
+    cardInvoices: futureCardInvoices,
     toBeBudgeted: round(realSeed),
     projectedToBeBudgeted: round(projSeed),
-    isolatedToBeBudgeted: round(selectedMonthTotalExpectedIncome - selectedMonthTotalBudgeted - selectedMonthCC),
+    isolatedToBeBudgeted: round(isolatedTBB),
     plannedNetResult: round(selectedMonthTotalExpectedIncome - selectedMonthTotalBudgeted),
-    actualNetResult: 0,
+    actualNetResult: round(selectedMonthCheckingIncome - selectedMonthTotalSpent),
   }
 }
 

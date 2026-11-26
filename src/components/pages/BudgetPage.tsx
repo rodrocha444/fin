@@ -281,6 +281,11 @@ function CategoryRow({
           >
             {row.category.name}
           </span>
+          {hasBudget && (
+            <span className="text-[10px] text-slate-500 tabular-nums mt-0.5">
+              Orçado {formatCurrency(budgeted)}
+            </span>
+          )}
         </div>
       </td>
 
@@ -566,12 +571,12 @@ export default function BudgetPage() {
     : viewMode === 'projected'
 
   const cashHeroValue = isFuture
-    ? (futureViewMode === 'accumulated'
-        ? (summary?.projectedToBeBudgeted ?? 0)
-        : (summary?.isolatedToBeBudgeted ?? (summary?.plannedNetResult ?? 0)))
-    : (isProjectedView
-        ? (summary?.projectedToBeBudgeted ?? 0)
-        : (summary?.toBeBudgeted ?? 0))
+    ? futureViewMode === 'accumulated'
+      ? (summary?.projectedToBeBudgeted ?? 0)
+      : (summary?.isolatedToBeBudgeted ?? (summary?.plannedNetResult ?? 0))
+    : isProjectedView
+    ? (summary?.projectedToBeBudgeted ?? 0)
+    : (summary?.toBeBudgeted ?? 0)
 
   // Valor principal exibido no card Hero:
   // - Competência mês futuro: Resultado Planejado (Receita Prevista − Despesa Orçada)
