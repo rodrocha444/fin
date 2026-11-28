@@ -7,14 +7,12 @@ import {
   Pencil,
   Trash2,
   Phone,
-  ArrowDownLeft,
-  ArrowUpRight,
   Sparkles,
   TrendingUp,
 } from 'lucide-react'
 import { useAccounts, useAllBalances } from '@/hooks/useAccounts'
+import { useDeleteAccount } from '@/hooks/useDeleteAccount'
 import { useDebtAccounts, useDebtsSummary } from '@/hooks/useDebts'
-import { deleteAccount } from '@/services/api/accounts'
 import { deleteDebtAccount } from '@/services/api/debts'
 import { formatCurrency } from '@/utils/format'
 import { useConfirm, useAlert } from '@/context/ConfirmContext'
@@ -44,25 +42,10 @@ export default function AccountsPage() {
 
   const confirm = useConfirm()
   const showAlert = useAlert()
+  const deleteAccountFlow = useDeleteAccount()
 
   const handleDeleteOnBudget = async (acc: Account) => {
-    if (!acc.id) return
-    const ok = await confirm({
-      title: 'Excluir Conta?',
-      message: `Deseja realmente excluir a conta "${acc.name}"? Todos os lançamentos vinculados a ela serão afetados.`,
-      confirmText: 'Excluir Conta',
-      variant: 'danger',
-    })
-    if (!ok) return
-    try {
-      await deleteAccount(acc.id)
-    } catch (err: any) {
-      await showAlert({
-        title: 'Erro ao Excluir',
-        message: err.message || 'Não foi possível excluir a conta.',
-        variant: 'danger',
-      })
-    }
+    await deleteAccountFlow(acc)
   }
 
   const handleDeleteOffBudget = async (debtAcc: DebtAccount) => {
@@ -137,10 +120,7 @@ export default function AccountsPage() {
   return (
     <div className="flex flex-col h-full">
       {/* ── Header Compacto e Simplificado ───────────────────────── */}
-      <div
-        className="px-3 sm:px-6 py-2.5 border-b border-slate-800 bg-slate-900/95 backdrop-blur-sm flex-shrink-0 relative z-20"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.6rem)' }}
-      >
+      <div className="px-3 sm:px-6 py-2.5 border-b border-slate-800 bg-slate-900/95 backdrop-blur-sm flex-shrink-0 relative z-20">
         <div className="flex items-center justify-between gap-2.5">
           {/* Métricas Compactas em Chips / Linha */}
           <div className="flex items-center gap-2 sm:gap-3 flex-wrap min-w-0 flex-1">
@@ -435,41 +415,6 @@ export default function AccountsPage() {
             </div>
           </div>
 
-          {/* Mini-resumo de A Receber vs A Pagar se houver pendências de terceiros */}
-          {(offBudgetReceivable > 0 || offBudgetPayable > 0 || debtAccounts.length > 0) && (
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-              <div className="p-2.5 rounded-xl bg-emerald-950/20 border border-emerald-900/30">
-                <div className="flex items-center justify-between text-[10px] text-emerald-400 font-semibold uppercase">
-                  <span>A Receber</span>
-                  <ArrowDownLeft className="w-3.5 h-3.5" />
-                </div>
-                <p className="text-sm sm:text-base font-bold text-emerald-400 mt-0.5 tabular-nums">
-                  {formatCurrency(offBudgetReceivable)}
-                </p>
-              </div>
-
-              <div className="p-2.5 rounded-xl bg-rose-950/20 border border-rose-900/30">
-                <div className="flex items-center justify-between text-[10px] text-rose-400 font-semibold uppercase">
-                  <span>A Pagar</span>
-                  <ArrowUpRight className="w-3.5 h-3.5" />
-                </div>
-                <p className="text-sm sm:text-base font-bold text-rose-400 mt-0.5 tabular-nums">
-                  {formatCurrency(offBudgetPayable)}
-                </p>
-              </div>
-
-              <div className="p-2.5 rounded-xl bg-slate-900/60 border border-slate-800 col-span-2 sm:col-span-1">
-                <div className="flex items-center justify-between text-[10px] text-slate-400 font-semibold uppercase">
-                  <span>Contatos / Cobranças</span>
-                  <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-                </div>
-                <p className="text-sm sm:text-base font-bold text-slate-200 mt-0.5 tabular-nums">
-                  {debtAccounts.length} <span className="text-xs font-normal text-slate-500">({debtSummary?.pendingCount ?? 0} pendentes)</span>
-                </p>
-              </div>
-            </div>
-          )}
-
           {offBudgetBankAccounts.length === 0 && debtAccounts.length === 0 ? (
             <div className="card flex flex-col items-center justify-center py-8 gap-3 bg-slate-900/60 border-dashed border-slate-800">
               <HandCoins className="w-8 h-8 text-slate-700" />
@@ -580,14 +525,7 @@ export default function AccountsPage() {
                             </div>
 
                             <div className="flex-1 min-w-0">
-                              <div className="flex items-center gap-1.5">
-                                <p className="font-semibold text-slate-100 text-sm truncate">{acc.name}</p>
-                                {acc.pendingCount > 0 && (
-                                  <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-950/80 text-indigo-300 border border-indigo-800/60">
-                                    {acc.pendingCount}
-                                  </span>
-                                )}
-                              </div>
+                              <p className="font-semibold text-slate-100 text-sm truncate">{acc.name}</p>
                               {acc.phone ? (
                                 <p className="text-[10px] text-slate-400 truncate flex items-center gap-1">
                                   <Phone className="w-2.5 h-2.5 text-slate-500" />

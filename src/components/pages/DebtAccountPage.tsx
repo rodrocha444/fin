@@ -185,10 +185,7 @@ export default function DebtAccountPage() {
   return (
     <div className="fade-in">
       {/* Header */}
-      <div
-        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-3 sm:px-6 pb-4 border-b border-slate-800 bg-slate-900 print:hidden"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
-      >
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-3 sm:px-6 pt-3 pb-4 border-b border-slate-800 bg-slate-900 print:hidden">
         <div className="flex items-center gap-3">
           <button
             onClick={() => navigate('/accounts')}

@@ -3,7 +3,7 @@
 // Utilitários de formatação para BRL e datas
 // ─────────────────────────────────────────────────────────────
 
-import { format, isValid } from 'date-fns'
+import { format, isToday, isValid, isYesterday } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 
 const BRL = new Intl.NumberFormat('pt-BR', {
@@ -32,6 +32,18 @@ export function formatTime(date: Date | string): string {
   const d = typeof date === 'string' ? new Date(date) : date
   if (!isValid(d)) return ''
   return format(d, 'HH:mm', { locale: ptBR })
+}
+
+/** Formata cabeçalho de agrupamento por dia (ex: "Hoje · 28 de nov", "Sáb · 28 de nov") */
+export function formatDayGroupLabel(date: Date | string): string {
+  const d = typeof date === 'string' ? new Date(date) : date
+  if (!isValid(d)) return '—'
+  const dayMonth = format(d, "dd 'de' MMM", { locale: ptBR })
+  if (isToday(d)) return `Hoje · ${dayMonth}`
+  if (isYesterday(d)) return `Ontem · ${dayMonth}`
+  const weekday = format(d, 'EEE', { locale: ptBR })
+  const capitalized = weekday.charAt(0).toUpperCase() + weekday.slice(1).replace(/\.$/, '')
+  return `${capitalized} · ${dayMonth}`
 }
 
 /** Formata Date como 'ago 2025' */

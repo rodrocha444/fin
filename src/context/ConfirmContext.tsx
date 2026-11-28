@@ -14,6 +14,9 @@ export interface ConfirmOptions {
   cancelText?: string
   variant?: DialogVariant
   countdownSeconds?: number
+  requireTextMatch?: string
+  requireTextLabel?: string
+  requireTextPlaceholder?: string
 }
 
 export interface AlertOptions {
@@ -52,6 +55,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
   const [isAlert, setIsAlert] = useState(false)
   const [copied, setCopied] = useState(false)
   const [countdown, setCountdown] = useState(0)
+  const [confirmInput, setConfirmInput] = useState('')
   const messageContainerRef = useRef<HTMLDivElement>(null)
 
   const [options, setOptions] = useState<ConfirmOptions>({
@@ -99,10 +103,14 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
               cancelText: opts.cancelText ?? 'Cancelar',
               variant: opts.variant ?? 'danger',
               countdownSeconds: opts.countdownSeconds,
+              requireTextMatch: opts.requireTextMatch,
+              requireTextLabel: opts.requireTextLabel,
+              requireTextPlaceholder: opts.requireTextPlaceholder,
             }
 
       setOptions(parsedOpts)
       setCountdown(parsedOpts.countdownSeconds && parsedOpts.countdownSeconds > 0 ? parsedOpts.countdownSeconds : 0)
+      setConfirmInput('')
       setIsAlert(false)
       setCopied(false)
       setResolver(() => resolve)
@@ -130,6 +138,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
 
       setOptions(parsedOpts)
       setCountdown(0)
+      setConfirmInput('')
       setIsAlert(true)
       setCopied(false)
       setResolver(() => () => resolve())
@@ -137,15 +146,22 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
     })
   }, [])
 
+  const requiredText = options.requireTextMatch?.trim() ?? ''
+  const isTextMatchRequired = !isAlert && requiredText.length > 0
+  const isTextMatched = !isTextMatchRequired || confirmInput.trim().toLowerCase() === requiredText.toLowerCase()
+  const isConfirmDisabled = countdown > 0 || !isTextMatched
+
   const handleConfirm = () => {
-    if (countdown > 0) return
+    if (isConfirmDisabled) return
     setIsOpen(false)
+    setConfirmInput('')
     resolver?.(true)
   }
 
   const handleCancel = () => {
     setIsOpen(false)
     setCountdown(0)
+    setConfirmInput('')
     resolver?.(false)
   }
 
@@ -270,6 +286,40 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
             </button>
           </div>
 
+          {/* Confirmação por digitação (se requireTextMatch estiver ativo) */}
+          {isTextMatchRequired && (
+            <div className="space-y-2 pt-1">
+              <label className="block text-xs text-slate-300 leading-relaxed">
+                {options.requireTextLabel || 'Para confirmar, digite:'}{' '}
+                <span className="font-mono font-semibold text-rose-300 bg-rose-950/50 border border-rose-500/30 px-1.5 py-0.5 rounded select-all">
+                  {requiredText}
+                </span>
+              </label>
+              <input
+                type="text"
+                value={confirmInput}
+                onChange={e => setConfirmInput(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && !isConfirmDisabled) {
+                    e.preventDefault()
+                    handleConfirm()
+                  }
+                }}
+                placeholder={options.requireTextPlaceholder || requiredText}
+                autoFocus
+                autoComplete="off"
+                spellCheck={false}
+                className={`w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border text-sm text-slate-100 placeholder-slate-600 focus:outline-none transition-colors ${
+                  confirmInput.length === 0
+                    ? 'border-slate-700 focus:border-rose-500/70'
+                    : isTextMatched
+                    ? 'border-emerald-500/70 focus:border-emerald-400'
+                    : 'border-rose-500/60 focus:border-rose-400'
+                }`}
+              />
+            </div>
+          )}
+
           {/* Barra de contagem regressiva (se houver countdown ativo) */}
           {options.countdownSeconds && options.countdownSeconds > 0 && (
             <div className="space-y-1.5 pt-1">
@@ -307,10 +357,10 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={handleConfirm}
-              disabled={countdown > 0}
-              autoFocus={countdown === 0}
+              disabled={isConfirmDisabled}
+              autoFocus={!isTextMatchRequired && countdown === 0}
               className={`flex-1 py-2.5 px-4 rounded-xl text-xs sm:text-sm font-semibold transition-all shadow-md active:scale-95 ${
-                countdown > 0
+                isConfirmDisabled
                   ? 'bg-slate-800 text-slate-500 border border-slate-700/50 cursor-not-allowed opacity-60'
                   : styles.btnConfirm
               }`}

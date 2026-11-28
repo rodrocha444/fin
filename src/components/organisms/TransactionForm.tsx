@@ -7,7 +7,7 @@ import { format } from 'date-fns'
 import { useFinancialData } from '@/context/FinancialDataContext'
 import { useAccounts } from '@/hooks/useAccounts'
 import { useCategoriesWithGroups } from '@/hooks/useBudget'
-import { useAlert } from '@/context/ConfirmContext'
+import { useConfirm, useAlert } from '@/context/ConfirmContext'
 import Modal from '@/components/atoms/Modal'
 import {
   createTransaction,
@@ -18,6 +18,8 @@ import {
   createSplitTransaction,
   updateSplitTransaction,
   deleteTransaction,
+  deleteInstallmentGroup,
+  deleteSplitTransaction,
 } from '@/services/api/transactions'
 import { getOrCreatePayee } from '@/services/api/payees'
 import PriceInput from '@/components/atoms/PriceInput'
@@ -107,7 +109,9 @@ export default function TransactionForm({
   // Uma transação que faz parte de um split nunca pode ser editada isoladamente
   const isExistingSplit = !!transaction?.splitGroupId
   const { transactions, installmentGroups } = useFinancialData()
+  const confirm = useConfirm()
   const showAlert = useAlert()
+  const [isDeleting, setIsDeleting] = useState(false)
 
   // Busca os dados consolidados do grupo quando estiver editando uma compra parcelada
   const group = useMemo(() => {
@@ -1178,21 +1182,92 @@ export default function TransactionForm({
           )}
 
           {/* Actions */}
-          <div className="flex gap-2.5 pt-2">
-            <button type="button" onClick={onClose} className="btn-secondary flex-1 py-3">Cancelar</button>
-            <button type="submit" disabled={isSubmitting} className="btn-primary flex-1 py-3 font-semibold shadow-md">
-              {isSubmitting
-                ? 'Salvando…'
-                : isExistingInstallment
-                  ? 'Salvar compra parcelada'
-                  : isExistingSplit
-                    ? 'Salvar transação dividida'
-                    : isSplit
+          <div className="space-y-2.5 pt-2">
+            <div className="flex gap-2.5">
+              <button type="button" onClick={onClose} disabled={isSubmitting || isDeleting} className="btn-secondary flex-1 py-3">
+                Cancelar
+              </button>
+              <button type="submit" disabled={isSubmitting || isDeleting} className="btn-primary flex-1 py-3 font-semibold shadow-md">
+                {isSubmitting
+                  ? 'Salvando…'
+                  : isExistingInstallment
+                    ? 'Salvar compra parcelada'
+                    : isExistingSplit
                       ? 'Salvar transação dividida'
-                      : isEdit
-                        ? 'Salvar alterações'
-                        : 'Salvar'}
-            </button>
+                      : isSplit
+                        ? 'Salvar transação dividida'
+                        : isEdit
+                          ? 'Salvar alterações'
+                          : 'Salvar'}
+              </button>
+            </div>
+            {isEdit && transaction && (
+              <button
+                type="button"
+                disabled={isSubmitting || isDeleting}
+                onClick={async () => {
+                  try {
+                    if (transaction.installmentGroupId) {
+                      const count = group?.installmentCount ?? transaction.installmentTotal
+                      const ok = await confirm({
+                        title: 'Excluir compra parcelada?',
+                        message: `Excluir a compra parcelada "${transaction.payee}"${count ? ` (${count} parcelas)` : ''}? Todas as parcelas serão removidas.`,
+                        confirmText: 'Excluir compra',
+                        variant: 'danger',
+                      })
+                      if (!ok) return
+                      setIsDeleting(true)
+                      await deleteInstallmentGroup(transaction.installmentGroupId)
+                    } else if (transaction.splitGroupId) {
+                      const count = splitSiblings.length
+                      const ok = await confirm({
+                        title: 'Excluir transação dividida?',
+                        message: `Excluir a transação dividida "${transaction.payee}"${count ? ` e todas as suas ${count} partes` : ''}?`,
+                        confirmText: 'Excluir todas',
+                        variant: 'danger',
+                      })
+                      if (!ok) return
+                      setIsDeleting(true)
+                      await deleteSplitTransaction(transaction.splitGroupId)
+                    } else if (transaction.id) {
+                      const ok = await confirm({
+                        title: 'Excluir transação?',
+                        message: `Deseja realmente excluir a transação "${transaction.payee}"?`,
+                        confirmText: 'Excluir',
+                        variant: 'danger',
+                      })
+                      if (!ok) return
+                      setIsDeleting(true)
+                      await deleteTransaction(transaction.id)
+                    } else {
+                      return
+                    }
+                    onSuccess?.()
+                    onClose()
+                  } catch (e: any) {
+                    await showAlert({
+                      title: 'Erro ao Excluir',
+                      message: e?.message || 'Não foi possível excluir a transação.',
+                      variant: 'danger',
+                    })
+                  } finally {
+                    setIsDeleting(false)
+                  }
+                }}
+                className="btn-danger w-full py-2.5 flex items-center justify-center gap-2 text-xs font-medium"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>
+                  {isDeleting
+                    ? 'Excluindo…'
+                    : isExistingInstallment
+                      ? 'Excluir compra parcelada'
+                      : isExistingSplit
+                        ? 'Excluir transação dividida'
+                        : 'Excluir transação'}
+                </span>
+              </button>
+            )}
           </div>
         </form>
       </div>

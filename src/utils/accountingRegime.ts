@@ -2,6 +2,7 @@
 import type { Transaction, InstallmentGroup, CategoryGroup, Category, Account } from '@/types'
 import { toMonthKey } from '@/services/api/budget'
 import { isInitialSetupCategory } from '@/utils/format'
+import { getSupabaseClient } from '@/services/supabase'
 import type { CategoryPieItem } from '@/components/molecules/CategoryPieCard'
 
 export type AccountingRegime = 'accrual' | 'cash'
@@ -9,6 +10,8 @@ export type AccountingRegime = 'accrual' | 'cash'
 export const ACCOUNTING_REGIME_STORAGE_KEY = 'fin_accounting_regime'
 export const BUDGET_REGIME_STORAGE_KEY = 'fin_budget_regime'
 export const REPORT_HIDDEN_CATEGORIES_STORAGE_KEY = 'fin_report_hidden_categories'
+export const REPORT_HIDDEN_CATEGORIES_EVENT_KEY = 'fin_report_hidden_categories_changed'
+const SYSTEM_REPORT_HIDDEN_PAYEE_ID = 'system_report_hidden_categories'
 
 export function getSavedAccountingRegime(): AccountingRegime {
   try {
@@ -50,12 +53,24 @@ export function saveBudgetRegime(regime: AccountingRegime): void {
   }
 }
 
-export function getSavedReportHiddenCategories(): string[] {
+async function getSystemReportHiddenPayeeId(): Promise<string> {
+  const client = getSupabaseClient()
+  if (!client) return SYSTEM_REPORT_HIDDEN_PAYEE_ID
   try {
-    const raw = localStorage.getItem(REPORT_HIDDEN_CATEGORIES_STORAGE_KEY)
-    if (raw) {
-      const parsed = JSON.parse(raw)
-      if (Array.isArray(parsed)) return parsed
+    const { data } = await client.auth.getSession()
+    const uid = data.session?.user?.id
+    return uid ? `${SYSTEM_REPORT_HIDDEN_PAYEE_ID}_${uid}` : SYSTEM_REPORT_HIDDEN_PAYEE_ID
+  } catch {
+    return SYSTEM_REPORT_HIDDEN_PAYEE_ID
+  }
+}
+
+function parseHiddenCategoryIds(raw: string | null | undefined): string[] {
+  if (!raw) return []
+  try {
+    const parsed = JSON.parse(raw)
+    if (Array.isArray(parsed)) {
+      return parsed.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
     }
   } catch {
     // fallback
@@ -63,12 +78,110 @@ export function getSavedReportHiddenCategories(): string[] {
   return []
 }
 
-export function saveReportHiddenCategories(hiddenIds: string[]): void {
+function areStringArraysEqual(a: string[], b: string[]): boolean {
+  if (a.length !== b.length) return false
+  const setA = new Set(a)
+  return b.every(item => setA.has(item))
+}
+
+export function getSavedReportHiddenCategories(): string[] {
   try {
-    localStorage.setItem(REPORT_HIDDEN_CATEGORIES_STORAGE_KEY, JSON.stringify(hiddenIds))
+    const raw = localStorage.getItem(REPORT_HIDDEN_CATEGORIES_STORAGE_KEY)
+    return parseHiddenCategoryIds(raw)
   } catch {
     // fallback
   }
+  return []
+}
+
+export function saveReportHiddenCategories(hiddenIds: string[]): void {
+  const uniqueIds = Array.from(new Set(hiddenIds.filter(Boolean)))
+  try {
+    localStorage.setItem(REPORT_HIDDEN_CATEGORIES_STORAGE_KEY, JSON.stringify(uniqueIds))
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(REPORT_HIDDEN_CATEGORIES_EVENT_KEY, { detail: { ids: uniqueIds } }))
+    }
+  } catch {
+    // fallback
+  }
+
+  const client = getSupabaseClient()
+  if (!client) return
+
+  void (async () => {
+    try {
+      const targetId = await getSystemReportHiddenPayeeId()
+      const now = new Date().toISOString()
+      await (client.from('payees') as any).upsert({
+        id: targetId,
+        name: JSON.stringify(uniqueIds),
+        created_at: now,
+        updated_at: now,
+      })
+      if (targetId !== SYSTEM_REPORT_HIDDEN_PAYEE_ID) {
+        await (client.from('payees') as any).delete().eq('id', SYSTEM_REPORT_HIDDEN_PAYEE_ID)
+      }
+    } catch (err) {
+      console.warn('Falha ao sincronizar categorias ocultas dos relatórios no Supabase:', err)
+    }
+  })()
+}
+
+export async function syncReportHiddenCategoriesWithRemote(): Promise<string[]> {
+  const client = getSupabaseClient()
+  if (!client) return getSavedReportHiddenCategories()
+
+  try {
+    const targetId = await getSystemReportHiddenPayeeId()
+    const { data } = await (client.from('payees') as any)
+      .select('*')
+      .like('id', `${SYSTEM_REPORT_HIDDEN_PAYEE_ID}%`)
+      .limit(1)
+      .maybeSingle()
+
+    if (data && typeof data.name === 'string') {
+      const remoteIds = parseHiddenCategoryIds(data.name)
+      const localIds = getSavedReportHiddenCategories()
+
+      if (!areStringArraysEqual(remoteIds, localIds)) {
+        try {
+          localStorage.setItem(REPORT_HIDDEN_CATEGORIES_STORAGE_KEY, JSON.stringify(remoteIds))
+        } catch {
+          // fallback
+        }
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent(REPORT_HIDDEN_CATEGORIES_EVENT_KEY, { detail: { ids: remoteIds } }))
+        }
+      }
+
+      if (data.id !== targetId && targetId !== SYSTEM_REPORT_HIDDEN_PAYEE_ID) {
+        await (client.from('payees') as any).upsert({
+          id: targetId,
+          name: JSON.stringify(remoteIds),
+          created_at: data.created_at || new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        })
+        await (client.from('payees') as any).delete().eq('id', data.id)
+      }
+
+      return remoteIds
+    } else {
+      const localIds = getSavedReportHiddenCategories()
+      if (localIds.length > 0) {
+        const now = new Date().toISOString()
+        await (client.from('payees') as any).upsert({
+          id: targetId,
+          name: JSON.stringify(localIds),
+          created_at: now,
+          updated_at: now,
+        })
+      }
+    }
+  } catch {
+    // Silencioso em caso de falha transitória de rede
+  }
+
+  return getSavedReportHiddenCategories()
 }
 
 /**

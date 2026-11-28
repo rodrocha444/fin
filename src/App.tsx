@@ -7,6 +7,7 @@ import { AuthProvider } from '@/context/AuthContext'
 import { FinancialDataProvider } from '@/context/FinancialDataContext'
 import { ConfirmProvider } from '@/context/ConfirmContext'
 import { SubscriptionProvider } from '@/context/SubscriptionContext'
+import { ThemeProvider } from '@/context/ThemeContext'
 
 // Code-splitting das páginas para redução do bundle inicial
 const LoginPage = lazy(() => import('@/components/pages/LoginPage'))
@@ -33,43 +34,45 @@ function PageFallback() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <ConfirmProvider>
-        <SubscriptionProvider>
-          <FinancialDataProvider>
-            <PasswordRecoveryModal />
-            <PaywallModal />
-            <HashRouter>
-              <Suspense fallback={<PageFallback />}>
-                <Routes>
-                  {/* Rota pública de Autenticação */}
-                  <Route path="/login" element={<LoginPage />} />
+    <ThemeProvider>
+      <AuthProvider>
+        <ConfirmProvider>
+          <SubscriptionProvider>
+            <FinancialDataProvider>
+              <PasswordRecoveryModal />
+              <PaywallModal />
+              <HashRouter>
+                <Suspense fallback={<PageFallback />}>
+                  <Routes>
+                    {/* Rota pública de Autenticação */}
+                    <Route path="/login" element={<LoginPage />} />
 
-                  {/* Rotas protegidas (exigem sessão ativa) */}
-                  <Route element={<ProtectedRoute />}>
-                    <Route path="/" element={<Layout />}>
-                      <Route index element={<Navigate to="/budget" replace />} />
-                      <Route path="budget" element={<BudgetPage />} />
-                      <Route path="accounts" element={<AccountsPage />} />
-                      <Route path="accounts/:id" element={<AccountDetailPage />} />
-                      <Route path="accounts/debt/:id" element={<DebtAccountPage />} />
-                      <Route path="transactions" element={<Navigate to="/accounts" replace />} />
-                      <Route path="debts" element={<Navigate to="/accounts" replace />} />
-                      <Route path="debts/:id" element={<DebtAccountPage />} />
-                      <Route path="scheduled" element={<Navigate to="/budget" replace />} />
-                      <Route path="reports" element={<ReportsPage />} />
-                      <Route path="settings" element={<SettingsPage />} />
+                    {/* Rotas protegidas (exigem sessão ativa) */}
+                    <Route element={<ProtectedRoute />}>
+                      <Route path="/" element={<Layout />}>
+                        <Route index element={<Navigate to="/budget" replace />} />
+                        <Route path="budget" element={<BudgetPage />} />
+                        <Route path="accounts" element={<AccountsPage />} />
+                        <Route path="accounts/:id" element={<AccountDetailPage />} />
+                        <Route path="accounts/debt/:id" element={<DebtAccountPage />} />
+                        <Route path="transactions" element={<Navigate to="/accounts" replace />} />
+                        <Route path="debts" element={<Navigate to="/accounts" replace />} />
+                        <Route path="debts/:id" element={<DebtAccountPage />} />
+                        <Route path="scheduled" element={<Navigate to="/budget" replace />} />
+                        <Route path="reports" element={<ReportsPage />} />
+                        <Route path="settings" element={<SettingsPage />} />
+                      </Route>
                     </Route>
-                  </Route>
 
-                  {/* Fallback de rotas desconhecidas */}
-                  <Route path="*" element={<Navigate to="/budget" replace />} />
-                </Routes>
-              </Suspense>
-            </HashRouter>
-          </FinancialDataProvider>
-        </SubscriptionProvider>
-      </ConfirmProvider>
-    </AuthProvider>
+                    {/* Fallback de rotas desconhecidas */}
+                    <Route path="*" element={<Navigate to="/budget" replace />} />
+                  </Routes>
+                </Suspense>
+              </HashRouter>
+            </FinancialDataProvider>
+          </SubscriptionProvider>
+        </ConfirmProvider>
+      </AuthProvider>
+    </ThemeProvider>
   )
 }

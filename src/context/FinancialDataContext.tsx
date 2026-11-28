@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { getSupabaseClient } from '@/services/supabase'
 import { useAuth } from '@/context/AuthContext'
 import { syncAccountingStartDateWithRemote } from '@/utils/accountingPeriod'
+import { syncReportHiddenCategoriesWithRemote } from '@/utils/accountingRegime'
 import {
   QUERY_KEYS,
   TABLE_INVALIDATION_MAP,
@@ -89,6 +90,10 @@ export const FinancialDataProvider: React.FC<{ children: React.ReactNode }> = ({
           for (const key of keysToInvalidate) {
             queryClient.invalidateQueries({ queryKey: key })
           }
+          if (table === 'payees') {
+            syncAccountingStartDateWithRemote()
+            syncReportHiddenCategoriesWithRemote()
+          }
         }
       )
     }
@@ -103,8 +108,9 @@ export const FinancialDataProvider: React.FC<{ children: React.ReactNode }> = ({
   // ── Barramento de eventos local — integração com notifyDataChanged() ────────
   useEffect(() => {
     if (!user) return
-    // Sincroniza o período contábil nuvem com o dispositivo local
+    // Sincroniza configurações de período contábil e categorias ocultas dos relatórios com a nuvem
     syncAccountingStartDateWithRemote()
+    syncReportHiddenCategoriesWithRemote()
 
     const handleLocalDataChanged = (e: Event) => {
       const { table } = (e as CustomEvent<{ table: string }>).detail ?? {}
@@ -114,6 +120,7 @@ export const FinancialDataProvider: React.FC<{ children: React.ReactNode }> = ({
       }
       if (table === 'payees' || table === 'all') {
         syncAccountingStartDateWithRemote()
+        syncReportHiddenCategoriesWithRemote()
       }
     }
 

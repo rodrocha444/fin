@@ -1,5 +1,5 @@
 // src/components/pages/ReportsPage.tsx — Página de Relatórios Financeiros com Evolução Temporal, Detalhamento e Ocultação de Categorias
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import {
   TrendingUp,
   TrendingDown,
@@ -25,6 +25,9 @@ import {
   saveAccountingRegime,
   getSavedReportHiddenCategories,
   saveReportHiddenCategories,
+  syncReportHiddenCategoriesWithRemote,
+  REPORT_HIDDEN_CATEGORIES_EVENT_KEY,
+  REPORT_HIDDEN_CATEGORIES_STORAGE_KEY,
   calculateReportExpensesByCategory,
   calculateReportIncomeByCategory,
   calculateReportSummary,
@@ -61,6 +64,31 @@ export default function ReportsPage() {
   const [hiddenCategoryIds, setHiddenCategoryIds] = useState<Set<string>>(
     () => new Set(getSavedReportHiddenCategories())
   )
+
+  // Mantém categorias ocultas sincronizadas com o Supabase e outras abas
+  useEffect(() => {
+    void syncReportHiddenCategoriesWithRemote().then(ids => {
+      setHiddenCategoryIds(new Set(ids))
+    })
+
+    const handleHiddenChanged = (e: Event) => {
+      const detailIds = (e as CustomEvent<{ ids?: string[] }>).detail?.ids
+      setHiddenCategoryIds(new Set(detailIds ?? getSavedReportHiddenCategories()))
+    }
+
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === REPORT_HIDDEN_CATEGORIES_STORAGE_KEY) {
+        setHiddenCategoryIds(new Set(getSavedReportHiddenCategories()))
+      }
+    }
+
+    window.addEventListener(REPORT_HIDDEN_CATEGORIES_EVENT_KEY, handleHiddenChanged)
+    window.addEventListener('storage', handleStorage)
+    return () => {
+      window.removeEventListener(REPORT_HIDDEN_CATEGORIES_EVENT_KEY, handleHiddenChanged)
+      window.removeEventListener('storage', handleStorage)
+    }
+  }, [])
 
   const {
     accounts = [],
@@ -258,10 +286,7 @@ export default function ReportsPage() {
   return (
     <div className="fade-in pb-16">
       {/* ── Header com Seletor de Regime, Mês e Ocultar Categorias ─────────── */}
-      <div
-        className="px-3 sm:px-6 py-2 border-b border-slate-800/80 bg-slate-900/95 backdrop-blur-sm sticky top-0 z-20"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.5rem)' }}
-      >
+      <div className="px-3 sm:px-6 py-2 border-b border-slate-800/80 bg-slate-900/95 backdrop-blur-sm sticky top-0 z-20">
         <div className="flex items-center justify-between gap-1.5 sm:gap-2 flex-wrap">
           {/* Seletor de Mês e Botão de Mês Atual */}
           <div className="flex items-center gap-1.5">
@@ -270,7 +295,7 @@ export default function ReportsPage() {
                 type="button"
                 onClick={handlePrevMonth}
                 disabled={isMonthBeforeAccountingStart(month)}
-                className="h-full px-1.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-30 disabled:hover:bg-transparent transition-colors"
+                className="h-full px-1.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-slate-800 disabled:opacity-30 disabled:hover:bg-transparent transition-colors"
                 title="Mês anterior"
               >
                 <ChevronLeft className="w-4 h-4" />
@@ -283,7 +308,7 @@ export default function ReportsPage() {
               <button
                 type="button"
                 onClick={handleNextMonth}
-                className="h-full px-1.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                className="h-full px-1.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition-colors"
                 title="Próximo mês"
               >
                 <ChevronRight className="w-4 h-4" />
@@ -414,7 +439,7 @@ export default function ReportsPage() {
               <button
                 type="button"
                 onClick={() => setShowHiddenModal(true)}
-                className="underline hover:text-white font-semibold flex-shrink-0"
+                className="underline hover:text-slate-100 font-semibold flex-shrink-0"
               >
                 Gerenciar
               </button>
@@ -545,7 +570,7 @@ export default function ReportsPage() {
             </h2>
           </div>
 
-          <AdvancedFinancialChart />
+          <AdvancedFinancialChart hiddenCategoryIds={hiddenCategoryIds} />
         </div>
       </div>
 

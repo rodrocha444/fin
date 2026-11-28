@@ -713,7 +713,7 @@ export default function MonthlyEvolutionCard({
           <button
             type="button"
             onClick={() => setSelectedCategoryId('')}
-            className="btn-secondary text-[11px] py-1 px-2 text-indigo-300 hover:text-white flex-shrink-0"
+            className="btn-secondary text-[11px] py-1 px-2 text-indigo-300 hover:text-slate-100 flex-shrink-0"
           >
             Ver todas as categorias
           </button>

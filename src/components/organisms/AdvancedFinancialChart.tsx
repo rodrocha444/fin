@@ -62,11 +62,14 @@ function formatCompactValue(val: number): string {
   return formatCurrency(val)
 }
 
-export default function AdvancedFinancialChart() {
+interface AdvancedFinancialChartProps {
+  hiddenCategoryIds?: Set<string>
+}
+
+export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFinancialChartProps = {}) {
   const [preset, setPreset] = useState<RangePreset>('6m')
   const [granularity, setGranularity] = useState<Granularity>('weekly')
   const [viewMode, setViewMode] = useState<ViewMode>('area')
-  const [showSMA, setShowSMA] = useState(true)
   const [showExtremes, setShowExtremes] = useState(true)
   const [includeFuture, setIncludeFuture] = useState(false)
   const [activePointIndex, setActivePointIndex] = useState<number | null>(null)
@@ -203,6 +206,19 @@ export default function AdvancedFinancialChart() {
         continue
       }
 
+      // Respeita categorias ocultas nos relatórios
+      if (hiddenCategoryIds && hiddenCategoryIds.size > 0) {
+        if (tx.categoryId && hiddenCategoryIds.has(tx.categoryId)) continue
+        if (!tx.categoryId && tx.type === 'expense' && hiddenCategoryIds.has('uncategorized_expense')) continue
+        if (
+          !tx.categoryId &&
+          tx.type === 'income' &&
+          (hiddenCategoryIds.has('uncategorized_income') || (tx.payee && hiddenCategoryIds.has(`payee_${tx.payee}`)))
+        ) {
+          continue
+        }
+      }
+
       const mKey = format(txDate, 'yyyy-MM')
       const current = map.get(mKey) || { income: 0, expense: 0, net: 0, date: txDate }
 
@@ -220,27 +236,7 @@ export default function AdvancedFinancialChart() {
         label: format(new Date(mKey + '-01T12:00:00'), 'MMM/yy', { locale: ptBR }),
         ...val,
       }))
-  }, [allTransactions, startDate, endDate, scopeType, selectedAccountId])
-
-  // Cálculo da Média Móvel Simples (SMA) no escopo ativo
-  const smaPoints = useMemo(() => {
-    if (points.length === 0) return []
-    const period = granularity === 'daily' ? 7 : granularity === 'weekly' ? 4 : 3
-    const sma: number[] = []
-
-    for (let i = 0; i < points.length; i++) {
-      if (i < period - 1) {
-        const sub = points.slice(0, i + 1)
-        const avg = sub.reduce((s, p) => s + getPointValue(p), 0) / sub.length
-        sma.push(avg)
-      } else {
-        const sub = points.slice(i - period + 1, i + 1)
-        const avg = sub.reduce((s, p) => s + getPointValue(p), 0) / period
-        sma.push(avg)
-      }
-    }
-    return sma
-  }, [points, granularity, getPointValue])
+  }, [allTransactions, startDate, endDate, scopeType, selectedAccountId, hiddenCategoryIds])
 
   // Estatísticas principais no escopo ativo
   const stats = useMemo(() => {
@@ -253,7 +249,6 @@ export default function AdvancedFinancialChart() {
         min: 0,
         max: 0,
         avg: 0,
-        currentSMA: 0,
       }
     }
     const start = getPointValue(points[0])
@@ -266,10 +261,9 @@ export default function AdvancedFinancialChart() {
     const min = Math.min(...values)
     const max = Math.max(...values)
     const avg = values.reduce((s, v) => s + v, 0) / values.length
-    const currentSMA = smaPoints.length > 0 ? smaPoints[smaPoints.length - 1] : current
 
-    return { current, start, diff, pct, min, max, avg, currentSMA }
-  }, [points, smaPoints, getPointValue])
+    return { current, start, diff, pct, min, max, avg }
+  }, [points, getPointValue])
 
   // Ponto ativo sob inspeção (quando não estiver inspecionando, seleciona o ponto de Hoje ou último ponto histórico)
   const activePoint: NetWorthPoint | null = useMemo(() => {
@@ -282,11 +276,6 @@ export default function AdvancedFinancialChart() {
   }, [activePointIndex, points])
 
   const activePointVal = activePoint ? getPointValue(activePoint) : stats.current
-
-  const activeSMA =
-    activePointIndex !== null && smaPoints[activePointIndex] !== undefined
-      ? smaPoints[activePointIndex]
-      : stats.currentSMA
 
   // ── Geometria e Escalas SVG Adaptativas ─────────────────────────────────────
   const svgWidth = 800
@@ -308,12 +297,10 @@ export default function AdvancedFinancialChart() {
         pointCoords: [],
         assetCoords: [],
         liabilityCoords: [],
-        smaCoords: [],
         pathD: '',
         areaD: '',
         assetsAreaD: '',
         liabilitiesAreaD: '',
-        smaPathD: '',
         yTicks: [],
         zeroY: 0,
         todayIndex: -1,
@@ -364,11 +351,6 @@ export default function AdvancedFinancialChart() {
       y: getY(p.liabilities),
     }))
 
-    const smaCoords = smaPoints.map((val, i) => ({
-      x: getX(i),
-      y: getY(val),
-    }))
-
     // Índice do ponto mais próximo de hoje (para linha divisória HOJE)
     const todayIndex = points.findIndex(p => p.isFuture)
 
@@ -387,9 +369,6 @@ export default function AdvancedFinancialChart() {
     const liabilitiesPathD = liabilityCoords.reduce((acc, pt, i) => `${acc} ${i === 0 ? 'M' : 'L'} ${pt.x} ${pt.y}`, '')
     const liabilitiesAreaD = `${liabilitiesPathD} L ${lastX} ${clampedZeroY} L ${firstX} ${clampedZeroY} Z`
 
-    // Path da Média Móvel
-    const smaPathD = smaCoords.reduce((acc, pt, i) => `${acc} ${i === 0 ? 'M' : 'L'} ${pt.x} ${pt.y}`, '')
-
     // Ticks do eixo Y (4 linhas)
     const yTicks = [0, 0.33, 0.66, 1].map(ratio => {
       const val = minVal + ratio * range
@@ -404,17 +383,15 @@ export default function AdvancedFinancialChart() {
       pointCoords,
       assetCoords,
       liabilityCoords,
-      smaCoords,
       pathD,
       areaD,
       assetsAreaD,
       liabilitiesAreaD,
-      smaPathD,
       yTicks,
       zeroY,
       todayIndex,
     }
-  }, [points, smaPoints, chartW, chartH, padTop, padLeft, viewMode, getPointValue])
+  }, [points, chartW, chartH, padTop, padLeft, viewMode, getPointValue])
 
   // Manipulador de movimento do mouse e toque para o Crosshair HUD
   const handleInspectCoord = useCallback((clientX: number, target: SVGSVGElement) => {
@@ -508,8 +485,8 @@ export default function AdvancedFinancialChart() {
           </div>
         </div>
 
-        {/* Métricas Rápidas (Scroll Horizontal no Mobile para economizar altura) */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 bg-slate-950/60 p-2 rounded-xl border border-slate-800/80">
+        {/* Métricas Rápidas */}
+        <div className="grid grid-cols-3 gap-1.5 bg-slate-950/60 p-2 rounded-xl border border-slate-800/80">
           <div className="px-1.5 py-0.5">
             <p className="text-[9px] sm:text-[10px] uppercase font-semibold text-slate-500">Máxima</p>
             <p className="text-xs font-bold text-emerald-400 tabular-nums truncate">{formatCurrency(stats.max)}</p>
@@ -517,10 +494,6 @@ export default function AdvancedFinancialChart() {
           <div className="px-1.5 py-0.5">
             <p className="text-[9px] sm:text-[10px] uppercase font-semibold text-slate-500">Mínima</p>
             <p className="text-xs font-bold text-rose-400 tabular-nums truncate">{formatCurrency(stats.min)}</p>
-          </div>
-          <div className="px-1.5 py-0.5">
-            <p className="text-[9px] sm:text-[10px] uppercase font-semibold text-slate-500">Média Móvel</p>
-            <p className="text-xs font-bold text-amber-400 tabular-nums truncate">{formatCurrency(activeSMA)}</p>
           </div>
           <div className="px-1.5 py-0.5">
             <p className="text-[9px] sm:text-[10px] uppercase font-semibold text-slate-500">Média Geral</p>
@@ -754,19 +727,6 @@ export default function AdvancedFinancialChart() {
             <div className="flex items-center gap-1">
               <button
                 type="button"
-                onClick={() => setShowSMA(!showSMA)}
-                className={`px-1.5 py-1 rounded-lg text-[10px] font-bold border transition-colors ${
-                  showSMA
-                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                    : 'bg-slate-950/40 text-slate-500 border-slate-800 hover:text-slate-300'
-                }`}
-                title="Média Móvel Simples"
-              >
-                SMA
-              </button>
-
-              <button
-                type="button"
                 onClick={() => setShowExtremes(!showExtremes)}
                 className={`px-1.5 py-1 rounded-lg text-[10px] font-bold border transition-colors ${
                   showExtremes
@@ -953,11 +913,6 @@ export default function AdvancedFinancialChart() {
                           </span>
                         </>
                       )}
-                      {showSMA && activeSMA && (
-                        <span className="text-amber-400 font-semibold tabular-nums">
-                          SMA: {formatCurrency(activeSMA)}
-                        </span>
-                      )}
                     </div>
                   </div>
                 )}
@@ -1000,7 +955,7 @@ export default function AdvancedFinancialChart() {
                         y1={tick.y}
                         x2={svgWidth - padRight}
                         y2={tick.y}
-                        stroke="rgba(255, 255, 255, 0.06)"
+                        stroke="var(--chart-grid-line)"
                         strokeDasharray="4 4"
                       />
                       <text
@@ -1107,18 +1062,6 @@ export default function AdvancedFinancialChart() {
                         strokeLinejoin="round"
                       />
                     </>
-                  )}
-
-                  {/* Overlay da Média Móvel (SMA) */}
-                  {showSMA && chartScale.smaPathD && (
-                    <path
-                      d={chartScale.smaPathD}
-                      fill="none"
-                      stroke="#fbbf24"
-                      strokeWidth="1.75"
-                      strokeDasharray="4 3"
-                      opacity="0.85"
-                    />
                   )}
 
                   {/* Overlays de Linhas de Máxima e Mínima */}

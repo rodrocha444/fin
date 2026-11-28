@@ -62,7 +62,7 @@ export default function BudgetRegimeSelector({
         className={`flex items-center gap-1.5 sm:gap-2 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-all duration-150 shadow-sm ${
           isOpen
             ? 'bg-slate-800 border-indigo-500/80 text-slate-100 ring-1 ring-indigo-500/30'
-            : 'bg-slate-800/70 hover:bg-slate-800 border-slate-700/80 text-slate-200 hover:text-white hover:border-slate-600'
+            : 'bg-slate-800/70 hover:bg-slate-800 border-slate-700/80 text-slate-200 hover:text-slate-100 hover:border-slate-600'
         }`}
         title={`Modelo atual: ${activeOption.label} (${activeOption.badge}). Clique para alternar.`}
       >
@@ -141,7 +141,7 @@ export default function BudgetRegimeSelector({
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-1">
                         <div className="flex items-center gap-1.5">
-                          <span className={`text-xs font-semibold ${isSelected ? 'text-white' : 'text-slate-200'}`}>
+                          <span className={`text-xs font-semibold ${isSelected ? 'text-slate-100' : 'text-slate-200'}`}>
                             {opt.label}
                           </span>
                           <span

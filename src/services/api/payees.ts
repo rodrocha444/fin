@@ -6,7 +6,11 @@ import type { Payee } from '@/types'
 
 export async function getPayees(): Promise<Payee[]> {
   const client = getClient()
-  const { data, error } = await client.from('payees').select('*').order('name', { ascending: true })
+  const { data, error } = await client
+    .from('payees')
+    .select('*')
+    .not('id', 'like', 'system_%')
+    .order('name', { ascending: true })
   if (error) throw new Error(`Erro ao buscar beneficiários: ${error.message}`)
   return (data || []).map(rowToPayee)
 }

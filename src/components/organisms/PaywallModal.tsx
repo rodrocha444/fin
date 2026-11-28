@@ -72,7 +72,7 @@ export default function PaywallModal() {
       onClose={closePaywall}
       size="lg"
       hideCloseButton
-      className="bg-black border-slate-800 text-slate-100"
+      className="bg-slate-900 border-slate-800 text-slate-100"
       contentClassName="p-0"
     >
       <div className="relative">
@@ -87,15 +87,15 @@ export default function PaywallModal() {
         </button>
 
         {/* Hero do Topo */}
-        <div className="relative px-6 pt-8 pb-6 text-center overflow-hidden border-b border-slate-900 bg-gradient-to-b from-indigo-950/40 via-purple-950/20 to-black">
+        <div className="relative px-6 pt-8 pb-6 text-center overflow-hidden border-b border-slate-800 bg-gradient-to-b from-indigo-950/40 via-purple-950/20 to-slate-900">
           <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-tr from-amber-500 to-indigo-600 p-0.5 shadow-lg shadow-indigo-500/20 mb-3">
-            <div className="w-full h-full bg-black rounded-[14px] flex items-center justify-center">
+            <div className="w-full h-full bg-slate-900 rounded-[14px] flex items-center justify-center">
               <Sparkles className="w-7 h-7 text-amber-400" />
             </div>
           </div>
 
           <div className="flex items-center justify-center gap-2 mb-1">
-            <h2 className="text-2xl font-bold tracking-tight text-white">Fin</h2>
+            <h2 className="text-2xl font-bold tracking-tight text-slate-100">Fin</h2>
             <ProBadge size="md" variant="gold" />
           </div>
           <p className="text-sm text-slate-400 max-w-sm mx-auto">
@@ -131,13 +131,13 @@ export default function PaywallModal() {
                   : 'bg-slate-900/60 border-slate-800 hover:border-slate-700 text-slate-400'
               }`}
             >
-              <div className="absolute -top-2.5 right-3 bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider shadow-xs">
+              <div className="absolute -top-2.5 right-3 bg-gradient-to-r from-amber-500 to-amber-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider shadow-xs">
                 Economize ~33%
               </div>
               <span className={`text-xs font-semibold ${selectedPeriod === 'annual' ? 'text-indigo-400' : 'text-slate-400'}`}>
                 Anual
               </span>
-              <span className="text-lg font-bold text-white mt-1">
+              <span className="text-lg font-bold text-slate-100 mt-1">
                 {annualPkg?.priceString || 'R$ 119,90/ano'}
               </span>
               <span className="text-[11px] text-slate-400 mt-0.5">
@@ -158,7 +158,7 @@ export default function PaywallModal() {
               <span className={`text-xs font-semibold ${selectedPeriod === 'monthly' ? 'text-indigo-400' : 'text-slate-400'}`}>
                 Mensal
               </span>
-              <span className="text-lg font-bold text-white mt-1">
+              <span className="text-lg font-bold text-slate-100 mt-1">
                 {monthlyPkg?.priceString || 'R$ 14,90/mês'}
               </span>
               <span className="text-[11px] text-slate-400 mt-0.5">

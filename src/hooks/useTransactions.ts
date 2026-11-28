@@ -12,6 +12,8 @@ import type { Transaction } from '@/types'
 
 export interface CreditCardPurchase {
   id: string
+  accountId: string
+  transferAccountId?: string
   groupId?: string
   transactionId?: string
   splitGroupId?: string
@@ -200,6 +202,8 @@ export function useCreditCardPurchases(accountId: string | undefined): CreditCar
         const fromAcc = accountMap.get(tx.accountId)?.name || 'Conta'
         purchases.push({
           id: `tx-${tx.id}`,
+          accountId: tx.accountId,
+          transferAccountId: tx.transferAccountId,
           transactionId: tx.id,
           payee: tx.payee || `Transferência de ${fromAcc}`,
           date: tx.date,
@@ -227,6 +231,7 @@ export function useCreditCardPurchases(accountId: string | undefined): CreditCar
 
         purchases.push({
           id: `group-${tx.installmentGroupId}`,
+          accountId: tx.accountId,
           groupId: tx.installmentGroupId,
           payee: cleanPayee,
           date: earliestDate,
@@ -249,6 +254,8 @@ export function useCreditCardPurchases(accountId: string | undefined): CreditCar
 
         purchases.push({
           id: `split-${tx.splitGroupId}`,
+          accountId: tx.accountId,
+          transferAccountId: tx.transferAccountId,
           transactionId: tx.id,
           splitGroupId: tx.splitGroupId,
           payee: tx.payee,
@@ -263,6 +270,8 @@ export function useCreditCardPurchases(accountId: string | undefined): CreditCar
       } else {
         purchases.push({
           id: `tx-${tx.id}`,
+          accountId: tx.accountId,
+          transferAccountId: tx.transferAccountId,
           transactionId: tx.id,
           payee: tx.payee,
           date: tx.date,

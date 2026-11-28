@@ -28,7 +28,7 @@ export default function Logo({ size = 'md', variant = 'full', className = '' }: 
       <div
         className={`relative ${iconSizes[size]} rounded-xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-emerald-400 p-[1.5px] shadow-lg shadow-indigo-950/50 flex-shrink-0`}
       >
-        <div className="w-full h-full bg-slate-950 rounded-[10px] flex items-center justify-center overflow-hidden relative">
+        <div className="w-full h-full bg-[#09090b] rounded-[10px] flex items-center justify-center overflow-hidden relative">
           {/* Brilho de fundo */}
           <div className="absolute inset-0 bg-gradient-to-br from-indigo-500/20 via-transparent to-emerald-500/20" />
           

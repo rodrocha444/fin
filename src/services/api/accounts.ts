@@ -63,12 +63,33 @@ export async function updateAccount(id: string, changes: Partial<Account>): Prom
   notifyDataChanged('accounts', 'update', id)
 }
 
+export async function getAccountTransactionCount(id: string): Promise<number> {
+  const safeId = assertSafeFilterId(id)
+  const client = getClient()
+  const { count, error } = await client
+    .from('transactions')
+    .select('id', { count: 'exact', head: true })
+    .or(`account_id.eq.${safeId},transfer_account_id.eq.${safeId}`)
+
+  if (error) throw new Error(`Erro ao verificar transações da conta: ${error.message}`)
+  return count ?? 0
+}
+
 export async function deleteAccount(id: string): Promise<void> {
   const safeId = assertSafeFilterId(id)
   const client = getClient()
   // Deleta transações vinculadas primeiro
-  await client.from('transactions').delete().or(`account_id.eq.${safeId},transfer_account_id.eq.${safeId}`)
-  await client.from('installment_groups').delete().eq('account_id', safeId)
+  const { error: txError } = await client
+    .from('transactions')
+    .delete()
+    .or(`account_id.eq.${safeId},transfer_account_id.eq.${safeId}`)
+  if (txError) throw new Error(`Erro ao excluir transações da conta: ${txError.message}`)
+
+  const { error: instError } = await client
+    .from('installment_groups')
+    .delete()
+    .eq('account_id', safeId)
+  if (instError) throw new Error(`Erro ao excluir parcelamentos da conta: ${instError.message}`)
 
   const { error } = await client.from('accounts').delete().eq('id', safeId)
   if (error) throw new Error(`Erro ao excluir conta: ${error.message}`)

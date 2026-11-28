@@ -36,5 +36,6 @@ export function clearUserSessionData(): void {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('fin_accounting_period_changed', { detail: { date: null } }))
     window.dispatchEvent(new CustomEvent('finplan_accounting_period_changed', { detail: { date: null } }))
+    window.dispatchEvent(new CustomEvent('fin_report_hidden_categories_changed', { detail: { ids: [] } }))
   }
 }

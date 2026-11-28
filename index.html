@@ -9,14 +9,33 @@
     <link rel="apple-touch-icon" sizes="192x192" href="/pwa-192x192.png" />
     <link rel="apple-touch-icon" sizes="512x512" href="/pwa-512x512.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <meta name="theme-color" content="#000000" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <meta name="apple-mobile-web-app-title" content="Fin" />
     <meta name="description" content="App de finanças pessoais com orçamento por envelope, contas, cartão de crédito e agendamentos" />
     <title>Fin – Gestão Financeira</title>
+    <script>
+      // Aplica o tema salvo antes da montagem do React para evitar flash visual
+      (function () {
+        try {
+          var pref = localStorage.getItem('fin_theme') || 'dark';
+          var isLight = pref === 'light' || (pref === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
+          if (isLight) {
+            document.documentElement.classList.add('light');
+            document.documentElement.setAttribute('data-theme', 'light');
+            var metaTheme = document.querySelector('meta[name="theme-color"]');
+            if (metaTheme) metaTheme.setAttribute('content', '#ffffff');
+            var metaStatus = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+            if (metaStatus) metaStatus.setAttribute('content', 'default');
+          } else {
+            document.documentElement.setAttribute('data-theme', 'dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
     <script>
       // Garante que o modo standalone no iOS Safari permaneça no escopo do PWA ao navegar
       if (('standalone' in window.navigator) && window.navigator.standalone) {

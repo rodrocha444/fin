@@ -611,7 +611,6 @@ export default function CategoryTransactionsModal({
                           }
                         : undefined
                     }
-                    onDelete={item.tx.id ? () => handleDeleteSingle(item.tx) : () => {}}
                   />
                 )
               })

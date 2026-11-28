@@ -1,6 +1,8 @@
-import { useState, useMemo } from 'react'
-import { Printer } from 'lucide-react'
+import { useState, useMemo, useEffect } from 'react'
+import { Printer, Share2, Loader2 } from 'lucide-react'
 import { formatCurrency, formatDate } from '@/utils/format'
+import { exportDebtStatementPdf, preloadDebtPdfLibs, type DebtPdfRow } from '@/utils/debtPdf'
+import { useAlert } from '@/context/ConfirmContext'
 import Modal from '@/components/atoms/Modal'
 import type { DebtAccount, DebtItem } from '@/types'
 
@@ -92,6 +94,24 @@ export default function DebtPrintModal({
 }: DebtPrintModalProps) {
   const [includeSettled, setIncludeSettled] = useState(false)
   const [detailedInstallments, setDetailedInstallments] = useState(true)
+  const [isGeneratingPdf, setIsGeneratingPdf] = useState(false)
+  const showAlert = useAlert()
+
+  const isMobileOrStandalone = useMemo(() => {
+    if (typeof window === 'undefined') return false
+    const isStandalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      (window.navigator as Navigator & { standalone?: boolean }).standalone === true
+    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+    return isStandalone || isMobile
+  }, [])
+
+  // Pré-carrega libs de PDF ao abrir o modal no mobile/PWA para manter o gesto do usuário no navigator.share
+  useEffect(() => {
+    if (isMobileOrStandalone) {
+      preloadDebtPdfLibs().catch(() => {})
+    }
+  }, [isMobileOrStandalone])
 
   const hasInstallments = useMemo(() => {
     return items.some(i => !!i.installmentGroupId || ((i.installmentTotal ?? 0) > 1))
@@ -151,10 +171,135 @@ export default function DebtPrintModal({
   const hasToPay = receivable > 0.005
   const hasToReceive = payable > 0.005
 
-  const pendingTotal = detailedPendingItems.reduce((acc, item) => acc + item.amount, 0)
   const settledTotal = detailedSettledItems.reduce((acc, item) => acc + item.amount, 0)
 
-  const handlePrint = () => window.print()
+  const handlePrint = async () => {
+    if (!isMobileOrStandalone) {
+      window.print()
+      return
+    }
+
+    if (isGeneratingPdf) return
+    setIsGeneratingPdf(true)
+    try {
+      const pendingRows: DebtPdfRow[] = detailedInstallments
+        ? detailedPendingItems.map(item => ({
+            description: item.description,
+            notes: item.notes || undefined,
+            installment:
+              item.installmentTotal && item.installmentTotal > 1
+                ? `${item.installmentNumber || 1}/${item.installmentTotal}`
+                : '—',
+            date: item.dueDate ? formatDate(item.dueDate) : 'A combinar',
+            typeLabel: item.type === 'receivable' ? 'A Pagar' : 'A Receber',
+            isPayable: item.type === 'receivable',
+            amount: item.amount,
+          }))
+        : pendingGroupedEntries.map(entry => {
+            if (entry.kind === 'single') {
+              const { item } = entry
+              return {
+                description: item.description,
+                notes: item.notes || undefined,
+                installment:
+                  item.installmentTotal && item.installmentTotal > 1
+                    ? `${item.installmentNumber || 1}/${item.installmentTotal}`
+                    : '—',
+                date: item.dueDate ? formatDate(item.dueDate) : 'A combinar',
+                typeLabel: item.type === 'receivable' ? 'A Pagar' : 'A Receber',
+                isPayable: item.type === 'receivable',
+                amount: item.amount,
+              }
+            }
+            const pendingNums = entry.pendingItems.map(i => i.installmentNumber ?? 0).filter(Boolean)
+            const firstNum = pendingNums[0]
+            const lastNum = pendingNums[pendingNums.length - 1]
+            const parcelLabel =
+              entry.pendingCount === 1
+                ? `Parc. ${firstNum}/${entry.totalInstallments}`
+                : `${entry.pendingCount}x de ${formatCurrency(entry.perInstallmentAmount)} (${firstNum} a ${lastNum}/${entry.totalInstallments})`
+            return {
+              description: entry.description,
+              installment: parcelLabel,
+              date: entry.nextDueDate ? formatDate(entry.nextDueDate) : 'A combinar',
+              typeLabel: entry.type === 'receivable' ? 'A Pagar' : 'A Receber',
+              isPayable: entry.type === 'receivable',
+              amount: entry.pendingAmount,
+            }
+          })
+
+      const settledRows: DebtPdfRow[] = detailedInstallments
+        ? detailedSettledItems.map(item => ({
+            description: item.description,
+            installment:
+              item.installmentTotal && item.installmentTotal > 1
+                ? `${item.installmentNumber || 1}/${item.installmentTotal}`
+                : '—',
+            date: item.settledDate
+              ? formatDate(item.settledDate)
+              : item.dueDate
+              ? formatDate(item.dueDate)
+              : '—',
+            typeLabel: item.type === 'receivable' ? 'Pago' : 'Recebido',
+            isPayable: item.type === 'receivable',
+            amount: item.amount,
+          }))
+        : settledGroupedEntries.map(entry => {
+            if (entry.kind === 'single') {
+              const { item } = entry
+              return {
+                description: item.description,
+                installment:
+                  item.installmentTotal && item.installmentTotal > 1
+                    ? `${item.installmentNumber || 1}/${item.installmentTotal}`
+                    : '—',
+                date: item.settledDate
+                  ? formatDate(item.settledDate)
+                  : item.dueDate
+                  ? formatDate(item.dueDate)
+                  : '—',
+                typeLabel: item.type === 'receivable' ? 'Pago' : 'Recebido',
+                isPayable: item.type === 'receivable',
+                amount: item.amount,
+              }
+            }
+            const settledNums = entry.settledItems.map(i => i.installmentNumber ?? 0).filter(Boolean)
+            const firstNum = settledNums[0]
+            const lastNum = settledNums[settledNums.length - 1]
+            const parcelLabel =
+              entry.settledCount === 1
+                ? `Parc. ${firstNum}/${entry.totalInstallments}`
+                : `${entry.settledCount}x de ${formatCurrency(entry.perInstallmentAmount)} (${firstNum} a ${lastNum}/${entry.totalInstallments})`
+            return {
+              description: entry.description,
+              installment: parcelLabel,
+              date: '—',
+              typeLabel: entry.type === 'receivable' ? 'Pago' : 'Recebido',
+              isPayable: entry.type === 'receivable',
+              amount: entry.settledAmount,
+            }
+          })
+
+      await exportDebtStatementPdf({
+        account,
+        pendingRows,
+        settledRows,
+        settledTotal,
+        receivable,
+        payable,
+        balance,
+        includeSettled,
+      })
+    } catch {
+      await showAlert({
+        title: 'Erro ao gerar PDF',
+        message: 'Não foi possível gerar o extrato em PDF. Tente novamente.',
+        variant: 'danger',
+      })
+    } finally {
+      setIsGeneratingPdf(false)
+    }
+  }
 
   return (
     <Modal
@@ -188,12 +333,28 @@ export default function DebtPrintModal({
             </label>
           )}
           <button
+            type="button"
             onClick={handlePrint}
-            className="btn-primary py-2 px-3 sm:px-3.5 text-xs font-semibold flex items-center gap-1.5 sm:gap-2 shadow-lg shadow-indigo-600/30 mr-1"
+            disabled={isGeneratingPdf}
+            className="btn-primary py-2 px-3 sm:px-3.5 text-xs font-semibold flex items-center gap-1.5 sm:gap-2 shadow-lg shadow-indigo-600/30 mr-1 disabled:opacity-60"
           >
-            <Printer className="w-4 h-4" />
-            <span className="hidden sm:inline">Imprimir / Salvar PDF</span>
-            <span className="sm:hidden">Imprimir</span>
+            {isGeneratingPdf ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : isMobileOrStandalone ? (
+              <Share2 className="w-4 h-4" />
+            ) : (
+              <Printer className="w-4 h-4" />
+            )}
+            <span className="hidden sm:inline">
+              {isGeneratingPdf
+                ? 'Gerando PDF…'
+                : isMobileOrStandalone
+                ? 'PDF / Compartilhar'
+                : 'Imprimir / Salvar PDF'}
+            </span>
+            <span className="sm:hidden">
+              {isGeneratingPdf ? 'Gerando…' : 'PDF'}
+            </span>
           </button>
         </div>
       }
@@ -454,16 +615,6 @@ export default function DebtPrintModal({
                         )
                       })}
                 </tbody>
-                <tfoot>
-                  <tr className="border-t border-slate-700 print:border-slate-300 text-xs font-semibold text-slate-300 print:text-slate-800">
-                    <td colSpan={4} className="py-2 px-3 print:py-1.5 print:px-2.5 text-right text-slate-400 print:text-slate-600">
-                      Total Pendente:
-                    </td>
-                    <td className="py-2 px-3 print:py-1.5 print:px-2.5 text-right font-bold tabular-nums text-slate-100 print:text-slate-900">
-                      {formatCurrency(pendingTotal)}
-                    </td>
-                  </tr>
-                </tfoot>
               </table>
             </div>
           )}

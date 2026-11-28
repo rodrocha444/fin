@@ -1,8 +1,9 @@
 // src/components/pages/LoginPage.tsx — Página de Autenticação (Login / Cadastro / Recuperação)
 import { useState, type FormEvent } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { Lock, Mail, Eye, EyeOff, LogIn, UserPlus, KeyRound, AlertCircle, CheckCircle2 } from 'lucide-react'
+import { Lock, Mail, Eye, EyeOff, LogIn, UserPlus, KeyRound, AlertCircle, CheckCircle2, Sun, Moon } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
+import { useTheme } from '@/context/ThemeContext'
 import Logo from '@/components/atoms/Logo'
 
 type AuthMode = 'login' | 'register' | 'forgot'
@@ -12,6 +13,7 @@ const ALLOW_PUBLIC_REGISTRATION = false
 
 export default function LoginPage() {
   const { user, signIn, signUp, resetPassword, isConfigured } = useAuth()
+  const { resolvedTheme, toggleTheme } = useTheme()
   const location = useLocation()
   const navigate = useNavigate()
 
@@ -98,13 +100,32 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 flex flex-col justify-center items-center px-4 py-12 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-slate-950 flex flex-col justify-center items-center px-4 py-12 sm:px-6 lg:px-8 relative">
+      <button
+        type="button"
+        onClick={toggleTheme}
+        title={resolvedTheme === 'dark' ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
+        className="absolute top-4 right-4 flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-xs font-medium text-slate-300 hover:text-slate-100 hover:border-slate-700 transition-colors cursor-pointer"
+      >
+        {resolvedTheme === 'dark' ? (
+          <>
+            <Sun className="w-3.5 h-3.5 text-amber-400" />
+            <span>Tema Claro</span>
+          </>
+        ) : (
+          <>
+            <Moon className="w-3.5 h-3.5 text-indigo-400" />
+            <span>Tema Escuro</span>
+          </>
+        )}
+      </button>
+
       <div className="w-full max-w-md space-y-8">
         
         {/* Header / Logo */}
         <div className="flex flex-col items-center text-center">
           <Logo size="lg" />
-          <h2 className="mt-6 text-2xl font-bold tracking-tight text-white">
+          <h2 className="mt-6 text-2xl font-bold tracking-tight text-slate-100">
             {mode === 'login' && 'Entrar na sua conta'}
             {mode === 'register' && 'Criar uma nova conta'}
             {mode === 'forgot' && 'Recuperar acesso'}

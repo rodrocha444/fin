@@ -43,14 +43,14 @@ export default function ProFeatureGate({
   }
 
   return (
-    <div className="p-6 rounded-2xl bg-gradient-to-b from-slate-900 to-black border border-amber-500/30 text-center flex flex-col items-center justify-center space-y-3">
+    <div className="p-6 rounded-2xl bg-gradient-to-b from-slate-900 to-slate-950 border border-amber-500/30 text-center flex flex-col items-center justify-center space-y-3">
       <div className="w-12 h-12 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center">
         <Sparkles className="w-6 h-6 text-amber-400" />
       </div>
 
       <div className="space-y-1 max-w-sm">
         <div className="flex items-center justify-center gap-2">
-          <h3 className="text-base font-semibold text-white">{title}</h3>
+          <h3 className="text-base font-semibold text-slate-100">{title}</h3>
           <ProBadge size="sm" variant="gold" />
         </div>
         <p className="text-xs text-slate-400 leading-relaxed">{description}</p>

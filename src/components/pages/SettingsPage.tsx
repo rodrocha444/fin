@@ -5,9 +5,10 @@ import {
   Download, Upload, Database, CheckCircle2, RefreshCw,
   Copy, Check, AlertCircle, FolderInput,
   CalendarRange, CalendarCheck, ShieldAlert, LogOut, User as UserIcon,
-  Smartphone, SlidersHorizontal, Sparkles, BookOpen,
+  Smartphone, SlidersHorizontal, Sparkles, BookOpen, Sun, Moon, Monitor,
 } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
+import { useTheme, type ThemePreference } from '@/context/ThemeContext'
 import { useFinancialData } from '@/context/FinancialDataContext'
 import {
   createGroup, updateGroup, deleteGroup, toggleGroupVisibility,
@@ -65,6 +66,7 @@ export default function SettingsPage() {
   const confirm = useConfirm()
   const showAlert = useAlert()
   const { user, signOut } = useAuth()
+  const { theme, setTheme } = useTheme()
   const navigate = useNavigate()
 
   const { isStandalone, isIos, hasNativePrompt, promptInstall } = usePwaInstall()
@@ -360,10 +362,7 @@ export default function SettingsPage() {
     <div className="fade-in">
 
       {/* Header com Abas */}
-      <div
-        className="px-3 sm:px-6 pb-3 border-b border-slate-800 bg-slate-900 sticky top-0 z-10"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
-      >
+      <div className="px-3 sm:px-6 py-3 border-b border-slate-800 bg-slate-900 sticky top-0 z-10">
         <div className="flex items-center justify-between gap-3 mb-3">
           <div>
             <h1 className="text-lg sm:text-xl font-semibold text-slate-100">Configurações</h1>
@@ -390,7 +389,7 @@ export default function SettingsPage() {
             onClick={() => setSettingsTab('account')}
             className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg text-xs font-semibold transition-all ${
               settingsTab === 'account'
-                ? 'bg-slate-800 text-white shadow-xs border border-slate-700/80'
+                ? 'bg-slate-800 text-slate-100 shadow-xs border border-slate-700/80'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
@@ -402,7 +401,7 @@ export default function SettingsPage() {
             onClick={() => setSettingsTab('categories')}
             className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg text-xs font-semibold transition-all ${
               settingsTab === 'categories'
-                ? 'bg-slate-800 text-white shadow-xs border border-slate-700/80'
+                ? 'bg-slate-800 text-slate-100 shadow-xs border border-slate-700/80'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
@@ -414,7 +413,7 @@ export default function SettingsPage() {
             onClick={() => setSettingsTab('system')}
             className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg text-xs font-semibold transition-all ${
               settingsTab === 'system'
-                ? 'bg-slate-800 text-white shadow-xs border border-slate-700/80'
+                ? 'bg-slate-800 text-slate-100 shadow-xs border border-slate-700/80'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
@@ -605,6 +604,40 @@ export default function SettingsPage() {
                   </p>
                 </div>
               )}
+
+              {/* Seletor de Tema (Aparência) */}
+              <div className="space-y-2 pt-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-slate-300">Aparência (Tema)</span>
+                  <span className="text-[11px] text-slate-500">
+                    {theme === 'dark' ? 'Escuro' : theme === 'light' ? 'Claro' : 'Automático (Sistema)'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-950/80 rounded-xl border border-slate-800/80">
+                  {([
+                    { id: 'dark', label: 'Escuro', icon: Moon },
+                    { id: 'light', label: 'Claro', icon: Sun },
+                    { id: 'system', label: 'Sistema', icon: Monitor },
+                  ] as const satisfies readonly { id: ThemePreference; label: string; icon: typeof Moon }[]).map(({ id, label, icon: Icon }) => {
+                    const active = theme === id
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => setTheme(id)}
+                        className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                          active
+                            ? 'bg-indigo-600 text-white shadow-xs'
+                            : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+                        }`}
+                      >
+                        <Icon className="w-3.5 h-3.5" />
+                        <span>{label}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
                 {/* Botão para reabrir o Onboarding */}

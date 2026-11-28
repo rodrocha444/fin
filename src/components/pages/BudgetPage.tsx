@@ -234,17 +234,9 @@ function CategoryRow({
   onAdjustEnvelope: (row: CategoryBudgetRow) => void
   isRowSaving?: boolean
 }) {
-  const budgeted = row.budgeted || 0
   const spent = Math.abs(row.activity || 0)
   const available = row.available || 0
   const isOverspent = available < -0.005
-  const hasBudget = budgeted > 0.005
-
-  const percentSpent = hasBudget
-    ? Math.min(100, Math.round((spent / budgeted) * 100))
-    : spent > 0
-    ? 100
-    : 0
 
   const availColor = isOverspent
     ? 'text-rose-400 bg-rose-950/60 border-rose-800/60'
@@ -252,15 +244,9 @@ function CategoryRow({
     ? 'text-emerald-400 bg-emerald-950/40 border-emerald-800/40'
     : 'text-slate-400 bg-slate-800/50 border-slate-700/50'
 
-  const progressBarColor = isOverspent
-    ? 'bg-rose-500'
-    : percentSpent >= 90
-    ? 'bg-amber-400'
-    : 'bg-indigo-500'
-
   return (
     <tr className="group hover:bg-slate-800/30 transition-colors border-b border-slate-800/40">
-      {/* Coluna 1: Categoria + Resumo & Progresso */}
+      {/* Coluna 1: Categoria */}
       <td
         onClick={() =>
           onSelectCategory({
@@ -281,11 +267,6 @@ function CategoryRow({
           >
             {row.category.name}
           </span>
-          {hasBudget && (
-            <span className="text-[10px] text-slate-500 tabular-nums mt-0.5">
-              Orçado {formatCurrency(budgeted)}
-            </span>
-          )}
         </div>
       </td>
 
@@ -604,10 +585,7 @@ export default function BudgetPage() {
     <div className="flex flex-col h-full">
 
       {/* ── Header Principal ─────────────────────────────────── */}
-      <div
-        className="bg-slate-900 border-b border-slate-800/80 flex-shrink-0 relative z-20"
-        style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
-      >
+      <div className="bg-slate-900 border-b border-slate-800/80 flex-shrink-0 relative z-20">
         {/* Linha de topo: navegação de mês */}
         <div className="flex items-center justify-between px-3 sm:px-6 pt-3 pb-2 gap-3">
 
