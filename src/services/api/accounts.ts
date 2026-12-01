@@ -111,14 +111,17 @@ export async function calculateAccountBalance(accountId: string): Promise<number
   if (!accRes.data) return 0
   const account = accRes.data
   let balance = Number(account.initial_balance || 0)
+  if (account.type === 'credit_card' && balance > 0) {
+    balance = -balance
+  }
 
   // 1. Transações diretas da conta de origem
   for (const tx of directTxsRes.data || []) {
     const amount = Number(tx.amount || 0)
     if (account.type === 'credit_card') {
-      // No cartão: despesas aumentam a dívida (-), pagamentos/receitas diminuem a dívida (+)
-      if (tx.type === 'expense') balance -= amount
-      else if (tx.type === 'income' || tx.type === 'transfer') balance += amount
+      // No cartão: despesas e transferências de saída aumentam a dívida (-); estornos/receitas diminuem (+)
+      if (tx.type === 'expense' || tx.type === 'transfer') balance -= amount
+      else if (tx.type === 'income') balance += amount
     } else {
       // Conta corrente / investimentos
       if (tx.type === 'income') balance += amount

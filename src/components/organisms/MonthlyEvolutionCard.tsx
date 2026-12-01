@@ -1,8 +1,6 @@
 // src/components/organisms/MonthlyEvolutionCard.tsx — Gráfico de Barras de Evolução Temporal com Divisão por Categorias e Altura Estendida
 import { useState, useMemo } from 'react'
 import {
-  TrendingDown,
-  TrendingUp,
   BarChart3,
   Layers,
   ArrowDownRight,
@@ -301,10 +299,6 @@ export default function MonthlyEvolutionCard({
         totalIncome: 0,
         avgExpense: 0,
         avgIncome: 0,
-        minExpenseMonth: null,
-        maxIncomeMonth: null,
-        lastExpenseVariation: 0,
-        lastIncomeVariation: 0,
       }
     }
 
@@ -313,31 +307,11 @@ export default function MonthlyEvolutionCard({
     const avgExpense = totalExpense / evolutionData.length
     const avgIncome = totalIncome / evolutionData.length
 
-    const nonZeroExpenses = evolutionData.filter(e => e.expense > 0)
-    const minExpenseMonth =
-      nonZeroExpenses.length > 0
-        ? [...nonZeroExpenses].sort((a, b) => a.expense - b.expense)[0]
-        : null
-
-    const nonZeroIncomes = evolutionData.filter(i => i.income > 0)
-    const maxIncomeMonth =
-      nonZeroIncomes.length > 0
-        ? [...nonZeroIncomes].sort((a, b) => b.income - a.income)[0]
-        : null
-
-    const lastItem = evolutionData[evolutionData.length - 1]
-    const lastExpenseVariation = lastItem?.expenseChangePercent ?? 0
-    const lastIncomeVariation = lastItem?.incomeChangePercent ?? 0
-
     return {
       totalExpense,
       totalIncome,
       avgExpense,
       avgIncome,
-      minExpenseMonth,
-      maxIncomeMonth,
-      lastExpenseVariation,
-      lastIncomeVariation,
     }
   }, [evolutionData])
 
@@ -720,8 +694,8 @@ export default function MonthlyEvolutionCard({
         </div>
       )}
 
-      {/* ── KPIs Rápidos de Destaque da Tendência ─────────────────────────── */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+      {/* ── KPIs Rápidos do Período ───────────────────────────────────────── */}
+      <div className="grid grid-cols-2 gap-2.5 text-xs">
         <div className="p-2.5 rounded-xl bg-slate-950/50 border border-slate-800/80 space-y-1">
           <span className="text-[10px] text-slate-500 font-medium block truncate">
             {selectedCategoryObj
@@ -750,56 +724,6 @@ export default function MonthlyEvolutionCard({
           >
             {formatCurrency(viewMode === 'income' ? stats.totalIncome : stats.totalExpense)}
           </p>
-        </div>
-
-        <div className="p-2.5 rounded-xl bg-slate-950/50 border border-slate-800/80 space-y-1">
-          <span className="text-[10px] text-slate-500 font-medium block truncate">
-            {viewMode === 'income' ? 'Mês de Maior Receita' : 'Mês de Menor Gasto'}
-          </span>
-          <p className="text-sm font-bold text-indigo-300 truncate">
-            {viewMode === 'income'
-              ? stats.maxIncomeMonth
-                ? `${stats.maxIncomeMonth.label} (${formatCurrency(stats.maxIncomeMonth.income)})`
-                : '—'
-              : stats.minExpenseMonth
-              ? `${stats.minExpenseMonth.label} (${formatCurrency(stats.minExpenseMonth.expense)})`
-              : '—'}
-          </p>
-        </div>
-
-        <div className="p-2.5 rounded-xl bg-slate-950/50 border border-slate-800/80 space-y-1">
-          <span className="text-[10px] text-slate-500 font-medium block truncate">
-            Tendência no Último Mês
-          </span>
-          <div className="flex items-center gap-1.5">
-            {viewMode === 'expense' ? (
-              stats.lastExpenseVariation < 0 ? (
-                <span className="text-emerald-400 font-bold flex items-center gap-0.5">
-                  <TrendingDown className="w-3.5 h-3.5" />
-                  <span>Queda de {Math.abs(stats.lastExpenseVariation).toFixed(1)}%</span>
-                </span>
-              ) : stats.lastExpenseVariation > 0 ? (
-                <span className="text-rose-400 font-bold flex items-center gap-0.5">
-                  <TrendingUp className="w-3.5 h-3.5" />
-                  <span>Aumento de {stats.lastExpenseVariation.toFixed(1)}%</span>
-                </span>
-              ) : (
-                <span className="text-slate-400 font-medium">Estável</span>
-              )
-            ) : stats.lastIncomeVariation > 0 ? (
-              <span className="text-emerald-400 font-bold flex items-center gap-0.5">
-                <TrendingUp className="w-3.5 h-3.5" />
-                <span>Crescimento de {stats.lastIncomeVariation.toFixed(1)}%</span>
-              </span>
-            ) : stats.lastIncomeVariation < 0 ? (
-              <span className="text-rose-400 font-bold flex items-center gap-0.5">
-                <TrendingDown className="w-3.5 h-3.5" />
-                <span>Queda de {Math.abs(stats.lastIncomeVariation).toFixed(1)}%</span>
-              </span>
-            ) : (
-              <span className="text-slate-400 font-medium">Estável</span>
-            )}
-          </div>
         </div>
       </div>
 

@@ -62,6 +62,11 @@ export default function BarChart({
     segmentId: string
     isSecondary?: boolean
   } | null>(null)
+  const [selectedSegment, setSelectedSegment] = useState<{
+    itemId: string
+    segmentId: string
+    isSecondary?: boolean
+  } | null>(null)
 
   const scrollContainerRef = useRef<HTMLDivElement>(null)
 
@@ -88,14 +93,60 @@ export default function BarChart({
     return sum / items.length
   }, [items])
 
-  const hoveredItem =
-    hoveredIndex !== null && hoveredIndex < items.length ? items[hoveredIndex] : null
+  const validSelectedSegment = useMemo(() => {
+    if (!selectedSegment) return null
+    const itemIndex = items.findIndex(it => it.id === selectedSegment.itemId)
+    if (itemIndex < 0) return null
+    const item = items[itemIndex]
+    const segs = selectedSegment.isSecondary ? item.secondarySegments : item.segments
+    if (!segs?.some(s => s.id === selectedSegment.segmentId)) return null
+    return {
+      itemIndex,
+      segmentId: selectedSegment.segmentId,
+      isSecondary: selectedSegment.isSecondary,
+    }
+  }, [selectedSegment, items])
+
+  const activeSegment = hoveredSegment ?? validSelectedSegment
+  const activeItemIndex =
+    hoveredIndex !== null
+      ? hoveredIndex
+      : validSelectedSegment !== null
+      ? validSelectedSegment.itemIndex
+      : null
+
+  const activeItem =
+    activeItemIndex !== null && activeItemIndex < items.length ? items[activeItemIndex] : null
 
   const currentSegment = useMemo(() => {
-    if (!hoveredSegment || hoveredIndex === null || !hoveredItem) return null
-    const segs = hoveredSegment.isSecondary ? hoveredItem.secondarySegments : hoveredItem.segments
-    return segs?.find(s => s.id === hoveredSegment.segmentId) ?? null
-  }, [hoveredSegment, hoveredIndex, hoveredItem])
+    if (!activeSegment || activeItemIndex === null || !activeItem) return null
+    if (activeSegment.itemIndex !== activeItemIndex) return null
+    const segs = activeSegment.isSecondary ? activeItem.secondarySegments : activeItem.segments
+    return segs?.find(s => s.id === activeSegment.segmentId) ?? null
+  }, [activeSegment, activeItemIndex, activeItem])
+
+  const handleSegmentClick = (
+    item: BarChartItem,
+    seg: BarChartSegment,
+    isSecondary: boolean,
+    e: React.MouseEvent
+  ) => {
+    e.stopPropagation()
+    const isSameSelected =
+      selectedSegment?.itemId === item.id &&
+      selectedSegment?.segmentId === seg.id &&
+      Boolean(selectedSegment?.isSecondary) === isSecondary
+
+    if (isSameSelected) {
+      onSegmentClick?.(item, seg)
+    } else {
+      setSelectedSegment({
+        itemId: item.id,
+        segmentId: seg.id,
+        isSecondary: isSecondary || undefined,
+      })
+    }
+  }
 
   // Rola automaticamente para o mês mais recente se houver muitos meses
   useEffect(() => {
@@ -185,16 +236,22 @@ export default function BarChart({
 
   // ── 2. Modo Vertical (Evolução Temporal com Barras Altas & Empilhadas) ─────
   const isScrollable = items.length > 12
+  const activeSegmentBaseTotal = activeItem
+    ? activeSegment?.isSecondary
+      ? activeItem.secondaryValue ?? 0
+      : activeItem.value
+    : 0
 
   return (
     <div
       className="relative select-none flex flex-col justify-between w-full"
       style={{ height }}
+      onClick={() => setSelectedSegment(null)}
     >
       {/* ── Header / Tooltip Flutuante com Detalhes da Categoria ou Mês ─────── */}
       <div className="flex items-center justify-between gap-2 pb-2.5 mb-2 border-b border-slate-800/80 text-xs min-h-[38px] flex-shrink-0">
         <div className="min-w-0 flex-1">
-          {currentSegment && hoveredItem ? (
+          {currentSegment && activeItem ? (
             <div className="flex items-center gap-2 flex-wrap animate-in fade-in duration-100">
               <span
                 className="w-2.5 h-2.5 rounded-full flex-shrink-0 shadow-sm"
@@ -207,21 +264,21 @@ export default function BarChart({
                 </span>
               )}
               <span className="text-slate-500">em</span>
-              <span className="text-indigo-300 font-semibold">{hoveredItem.label}</span>
+              <span className="text-indigo-300 font-semibold">{activeItem.label}</span>
               {currentSegment.count !== undefined && (
                 <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-400 font-medium">
                   {currentSegment.count} {currentSegment.count === 1 ? 'lançamento' : 'lançamentos'}
                 </span>
               )}
             </div>
-          ) : hoveredItem ? (
+          ) : activeItem ? (
             <div className="flex items-center gap-2 flex-wrap animate-in fade-in duration-100">
               <span className="font-bold text-slate-100">
-                {hoveredItem.fullLabel || hoveredItem.label}
+                {activeItem.fullLabel || activeItem.label}
               </span>
-              {hoveredItem.count !== undefined && (
+              {activeItem.count !== undefined && (
                 <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-400 font-medium">
-                  {hoveredItem.count} {hoveredItem.count === 1 ? 'lançamento' : 'lançamentos'}
+                  {activeItem.count} {activeItem.count === 1 ? 'lançamento' : 'lançamentos'}
                 </span>
               )}
             </div>
@@ -230,44 +287,44 @@ export default function BarChart({
               <Sparkles className="w-3 h-3 text-indigo-400 flex-shrink-0" />
               <span>
                 {isScrollable
-                  ? 'Deslize para ver todos os meses · Passe o mouse nas fatias'
-                  : 'Passe o mouse nas fatias para ver as categorias · Clique para abrir transações'}
+                  ? 'Deslize para ver todos os meses · 1º clique destaca a fatia · 2º clique abre transações'
+                  : '1º clique destaca a fatia · 2º clique abre as transações'}
               </span>
             </span>
           )}
         </div>
 
         <div className="text-right flex-shrink-0 ml-2">
-          {currentSegment && hoveredItem ? (
+          {currentSegment && activeItem ? (
             <div className="flex items-center gap-2">
               <span className="text-xs sm:text-sm font-extrabold text-slate-100 tabular-nums">
                 {formatValue(currentSegment.value)}
               </span>
               <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-950/80 text-indigo-300 border border-indigo-800/50 tabular-nums">
-                {hoveredItem.value > 0
-                  ? `${((currentSegment.value / hoveredItem.value) * 100).toFixed(1)}%`
+                {activeSegmentBaseTotal > 0
+                  ? `${((currentSegment.value / activeSegmentBaseTotal) * 100).toFixed(1)}%`
                   : '0%'}
               </span>
             </div>
-          ) : hoveredItem ? (
+          ) : activeItem ? (
             <div className="flex items-center gap-1.5">
-              {hoveredItem.badge && (
+              {activeItem.badge && (
                 <span
                   className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md flex items-center gap-0.5 ${
-                    hoveredItem.badgeVariant === 'success'
+                    activeItem.badgeVariant === 'success'
                       ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-800/50'
-                      : hoveredItem.badgeVariant === 'danger'
+                      : activeItem.badgeVariant === 'danger'
                       ? 'bg-rose-950/80 text-rose-300 border border-rose-800/50'
                       : 'bg-slate-800 text-slate-300'
                   }`}
                 >
-                  {hoveredItem.badgeVariant === 'success' && <TrendingDown className="w-3 h-3" />}
-                  {hoveredItem.badgeVariant === 'danger' && <TrendingUp className="w-3 h-3" />}
-                  {hoveredItem.badge}
+                  {activeItem.badgeVariant === 'success' && <TrendingDown className="w-3 h-3" />}
+                  {activeItem.badgeVariant === 'danger' && <TrendingUp className="w-3 h-3" />}
+                  {activeItem.badge}
                 </span>
               )}
               <span className="text-xs sm:text-sm font-extrabold text-slate-100 tabular-nums">
-                {formatValue(hoveredItem.value)}
+                {formatValue(activeItem.value)}
               </span>
             </div>
           ) : (
@@ -321,7 +378,7 @@ export default function BarChart({
                 ? Math.max(secondaryHeightPct, 4)
                 : 0
 
-            const isHovered = hoveredIndex === index
+            const isHovered = activeItemIndex === index
             const isSelected = activeId === item.id || item.isActive
             const barColor = item.color || defaultBarColor
 
@@ -332,19 +389,22 @@ export default function BarChart({
             return (
               <div
                 key={item.id}
-                onClick={() => onBarClick?.(item)}
+                onClick={e => {
+                  e.stopPropagation()
+                  setSelectedSegment(null)
+                  onBarClick?.(item)
+                }}
                 onMouseEnter={() => setHoveredIndex(index)}
                 onMouseLeave={() => {
                   setHoveredIndex(null)
                   setHoveredSegment(null)
                 }}
-                onTouchStart={() => setHoveredIndex(index)}
                 className={`flex-1 flex flex-col items-center h-full min-w-0 relative group transition-all ${
                   isScrollable ? 'min-w-[48px] sm:min-w-[54px]' : ''
                 } ${onBarClick || onSegmentClick ? 'cursor-pointer' : ''}`}
               >
                 {/* Badge com Valor Total no topo da barra no hover */}
-                {isHovered && !hoveredSegment && (
+                {isHovered && !activeSegment && (
                   <div className="absolute -top-8 z-30 px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-700 text-[10px] font-bold text-slate-100 tabular-nums shadow-2xl whitespace-nowrap pointer-events-none animate-in fade-in zoom-in-95 duration-150">
                     {formatValue(item.value)}
                   </div>
@@ -369,7 +429,7 @@ export default function BarChart({
                     style={{
                       height: `${displayHeightPct}%`,
                       backgroundColor: hasSegments ? 'transparent' : barColor,
-                      opacity: hoveredIndex === null ? 0.95 : isHovered ? 1 : 0.45,
+                      opacity: activeItemIndex === null ? 0.95 : isHovered ? 1 : 0.45,
                       boxShadow: isHovered && !hasSegments ? `0 0 16px ${barColor}66` : 'none',
                     }}
                   >
@@ -378,18 +438,17 @@ export default function BarChart({
                       item.segments!.map(seg => {
                         const segHeightPct =
                           item.value > 0 ? (seg.value / item.value) * 100 : 0
-                        const isSegHovered =
-                          hoveredSegment?.itemIndex === index &&
-                          hoveredSegment?.segmentId === seg.id &&
-                          !hoveredSegment.isSecondary
+                        const isSegHighlighted =
+                          activeSegment?.itemIndex === index &&
+                          activeSegment?.segmentId === seg.id &&
+                          !activeSegment.isSecondary
 
                         return (
                           <div
                             key={seg.id}
                             onClick={e => {
                               if (onSegmentClick) {
-                                e.stopPropagation()
-                                onSegmentClick(item, seg)
+                                handleSegmentClick(item, seg, false, e)
                               }
                             }}
                             onMouseEnter={e => {
@@ -403,14 +462,14 @@ export default function BarChart({
                               height: `${segHeightPct}%`,
                               backgroundColor: seg.color,
                               opacity:
-                                hoveredSegment === null
+                                activeSegment === null
                                   ? 1
-                                  : isSegHovered
+                                  : isSegHighlighted
                                   ? 1
-                                  : hoveredSegment.itemIndex === index
+                                  : activeSegment.itemIndex === index
                                   ? 0.4
                                   : 0.65,
-                              boxShadow: isSegHovered
+                              boxShadow: isSegHighlighted
                                 ? `inset 0 0 0 2px #ffffff, 0 0 14px ${seg.color}`
                                 : 'none',
                             }}
@@ -434,7 +493,7 @@ export default function BarChart({
                         backgroundColor: hasSecondarySegments
                           ? 'transparent'
                           : item.secondaryColor || '#10b981',
-                        opacity: hoveredIndex === null ? 0.95 : isHovered ? 1 : 0.45,
+                        opacity: activeItemIndex === null ? 0.95 : isHovered ? 1 : 0.45,
                         boxShadow:
                           isHovered && !hasSecondarySegments
                             ? `0 0 16px #10b98166`
@@ -447,18 +506,17 @@ export default function BarChart({
                             item.secondaryValue! > 0
                               ? (seg.value / item.secondaryValue!) * 100
                               : 0
-                          const isSegHovered =
-                            hoveredSegment?.itemIndex === index &&
-                            hoveredSegment?.segmentId === seg.id &&
-                            hoveredSegment.isSecondary
+                          const isSegHighlighted =
+                            activeSegment?.itemIndex === index &&
+                            activeSegment?.segmentId === seg.id &&
+                            activeSegment.isSecondary
 
                           return (
                             <div
                               key={seg.id}
                               onClick={e => {
                                 if (onSegmentClick) {
-                                  e.stopPropagation()
-                                  onSegmentClick(item, seg)
+                                  handleSegmentClick(item, seg, true, e)
                                 }
                               }}
                               onMouseEnter={e => {
@@ -476,14 +534,14 @@ export default function BarChart({
                                 height: `${segHeightPct}%`,
                                 backgroundColor: seg.color,
                                 opacity:
-                                  hoveredSegment === null
+                                  activeSegment === null
                                     ? 1
-                                    : isSegHovered
+                                    : isSegHighlighted
                                     ? 1
-                                    : hoveredSegment.itemIndex === index
+                                    : activeSegment.itemIndex === index
                                     ? 0.4
                                     : 0.65,
-                                boxShadow: isSegHovered
+                                boxShadow: isSegHighlighted
                                   ? `inset 0 0 0 2px #ffffff, 0 0 14px ${seg.color}`
                                   : 'none',
                               }}

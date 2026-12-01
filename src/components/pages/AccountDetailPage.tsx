@@ -191,8 +191,8 @@ export default function AccountDetailPage() {
     let delta = 0
     if (item.accountId === account.id) {
       if (isCreditCard) {
-        if (item.type === 'expense') delta -= amount
-        else if (item.type === 'income' || item.type === 'transfer') delta += amount
+        if (item.type === 'expense' || item.type === 'transfer') delta -= amount
+        else if (item.type === 'income') delta += amount
       } else {
         if (item.type === 'income') delta += amount
         else if (item.type === 'expense' || item.type === 'transfer') delta -= amount

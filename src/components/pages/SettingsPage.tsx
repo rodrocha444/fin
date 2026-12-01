@@ -2,10 +2,10 @@ import { useState, useRef, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Plus, Eye, EyeOff, Pencil, Trash2, ChevronDown, ChevronRight,
-  Download, Upload, Database, CheckCircle2, RefreshCw,
-  Copy, Check, AlertCircle, FolderInput,
+  Download, Upload, Database, CheckCircle2,
+  Copy, Check, AlertCircle, FolderInput, Loader2,
   CalendarRange, CalendarCheck, ShieldAlert, LogOut, User as UserIcon,
-  Smartphone, SlidersHorizontal, Sparkles, BookOpen, Sun, Moon, Monitor,
+  Smartphone, SlidersHorizontal, Sun, Moon, Monitor,
 } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { useTheme, type ThemePreference } from '@/context/ThemeContext'
@@ -21,19 +21,14 @@ import { useAccountingPeriod } from '@/utils/accountingPeriod'
 import { formatDate } from '@/utils/format'
 import { usePwaInstall } from '@/hooks/usePwaInstall'
 import ResetDatabaseModal from '@/components/organisms/ResetDatabaseModal'
-import OnboardingWizardModal from '@/components/organisms/OnboardingWizardModal'
 import Modal from '@/components/atoms/Modal'
 import Logo from '@/components/atoms/Logo'
 import { APP_VERSION, BUILD_DATE } from '@/version'
-import { useSubscription } from '@/context/SubscriptionContext'
-import ProBadge from '@/components/atoms/ProBadge'
 import type { Category } from '@/types'
 
 export default function SettingsPage() {
-  const { categoryGroups: groups, categories, refetch } = useFinancialData()
+  const { categoryGroups: groups, categories, transactions, refetch } = useFinancialData()
   const { startDate, setStartDate: updateAccountingStartDate } = useAccountingPeriod()
-  const { isPro, subscription, openPaywall, restore, isLoading: isSubLoading } = useSubscription()
-  const [isRestoringSub, setIsRestoringSub] = useState(false)
 
   const [inputStartDate, setInputStartDate] = useState(startDate || '')
 
@@ -43,7 +38,7 @@ export default function SettingsPage() {
 
   const [copiedBackupStatus, setCopiedBackupStatus] = useState(false)
 
-  type SettingsTab = 'account' | 'categories' | 'system'
+  type SettingsTab = 'account' | 'categories'
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('account')
 
   const [groupTypeTab, setGroupTypeTab] = useState<'expense' | 'income'>('expense')
@@ -53,7 +48,12 @@ export default function SettingsPage() {
   const [editCatGroupId, setEditCatGroupId] = useState('')
   const [isSavingCategory, setIsSavingCategory] = useState(false)
   const [movingCategory, setMovingCategory] = useState<Category | null>(null)
-  const [isMovingCategory, setIsMovingCategory] = useState(false)
+  const [movingTargetGroupId, setMovingTargetGroupId] = useState<string | null>(null)
+  const isMovingCategory = movingTargetGroupId !== null
+  const [deletingCategory, setDeletingCategory] = useState<Category | null>(null)
+  const [deleteTxAction, setDeleteTxAction] = useState<'transfer' | 'uncategorize'>('transfer')
+  const [transferTargetCategoryId, setTransferTargetCategoryId] = useState('')
+  const [isDeletingCategory, setIsDeletingCategory] = useState(false)
   const [newGroupName, setNewGroupName] = useState('')
   const [newCatName, setNewCatName] = useState('')
   const [newCatGroupId, setNewCatGroupId] = useState<string | null>(null)
@@ -70,15 +70,6 @@ export default function SettingsPage() {
   const navigate = useNavigate()
 
   const { isStandalone, isIos, hasNativePrompt, promptInstall } = usePwaInstall()
-  const [showOnboardingModal, setShowOnboardingModal] = useState(false)
-  const [showQuickGuide, setShowQuickGuide] = useState(false)
-  const [isAdvancedMode, setIsAdvancedMode] = useState(() => localStorage.getItem('fin_advanced_mode') === 'true' || localStorage.getItem('finplan_advanced_mode') === 'true')
-
-  const toggleAdvancedMode = () => {
-    const next = !isAdvancedMode
-    setIsAdvancedMode(next)
-    localStorage.setItem('fin_advanced_mode', String(next))
-  }
 
   const handleLogout = async () => {
     const ok = await confirm({
@@ -206,22 +197,71 @@ export default function SettingsPage() {
     }
   }
 
-  const handleDeleteCategory = async (id: string) => {
+  const getTransferTargetGroups = (cat: Category) => {
+    const sourceGroup = groups?.find(g => g.id === cat.groupId)
+    const isIncome = sourceGroup?.type === 'income'
+    const sameTypeGroups = (groups ?? []).filter(g =>
+      isIncome ? g.type === 'income' : g.type !== 'income'
+    )
+    return sameTypeGroups
+      .map(group => ({
+        group,
+        categories: (categories ?? []).filter(c => c.groupId === group.id && c.id !== cat.id),
+      }))
+      .filter(entry => entry.categories.length > 0)
+  }
+
+  const handleDeleteCategory = async (cat: Category) => {
+    if (!cat.id) return
+    const linkedTxCount = transactions.filter(t => t.categoryId === cat.id).length
+
+    if (linkedTxCount === 0) {
+      try {
+        const ok = await confirm({
+          title: 'Excluir categoria?',
+          message: `Deseja realmente excluir a categoria "${cat.name}"?`,
+          confirmText: 'Excluir Categoria',
+          variant: 'danger',
+        })
+        if (!ok) return
+        await deleteCategory(cat.id)
+      } catch (e: any) {
+        await showAlert({
+          title: 'Erro ao Excluir Categoria',
+          message: e.message || 'Não foi possível excluir a categoria.',
+          variant: 'danger',
+        })
+      }
+      return
+    }
+
+    const targetGroups = getTransferTargetGroups(cat)
+    setDeleteTxAction(targetGroups.length > 0 ? 'transfer' : 'uncategorize')
+    setTransferTargetCategoryId('')
+    setDeletingCategory(cat)
+  }
+
+  const handleConfirmDeleteCategory = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!deletingCategory?.id) return
+    if (deleteTxAction === 'transfer' && !transferTargetCategoryId) return
+
     try {
-      const ok = await confirm({
-        title: 'Excluir categoria?',
-        message: 'Deseja realmente excluir esta categoria?',
-        confirmText: 'Excluir Categoria',
-        variant: 'danger',
-      })
-      if (!ok) return
-      await deleteCategory(id)
-    } catch (e: any) {
+      setIsDeletingCategory(true)
+      await deleteCategory(
+        deletingCategory.id,
+        deleteTxAction === 'transfer' ? transferTargetCategoryId : null
+      )
+      setDeletingCategory(null)
+      setTransferTargetCategoryId('')
+    } catch (err: any) {
       await showAlert({
         title: 'Erro ao Excluir Categoria',
-        message: e.message || 'Não foi possível excluir a categoria.',
+        message: err.message || 'Não foi possível excluir a categoria.',
         variant: 'danger',
       })
+    } finally {
+      setIsDeletingCategory(false)
     }
   }
 
@@ -269,9 +309,9 @@ export default function SettingsPage() {
   }
 
   const handleMoveCategory = async (targetGroupId: string) => {
-    if (!movingCategory?.id || targetGroupId === movingCategory.groupId) return
+    if (!movingCategory?.id || targetGroupId === movingCategory.groupId || isMovingCategory) return
     try {
-      setIsMovingCategory(true)
+      setMovingTargetGroupId(targetGroupId)
       await moveCategoryToGroup(movingCategory.id, targetGroupId)
       setExpandedGroups(s => new Set([...s, targetGroupId]))
       setMovingCategory(null)
@@ -282,7 +322,7 @@ export default function SettingsPage() {
         variant: 'danger',
       })
     } finally {
-      setIsMovingCategory(false)
+      setMovingTargetGroupId(null)
     }
   }
 
@@ -357,6 +397,12 @@ export default function SettingsPage() {
   const filteredGroups = groups?.filter(g =>
     groupTypeTab === 'income' ? g.type === 'income' : g.type !== 'income'
   )
+  const deletingCategoryTxCount = deletingCategory?.id
+    ? transactions.filter(t => t.categoryId === deletingCategory.id).length
+    : 0
+  const deletingCategoryTargetGroups = deletingCategory
+    ? getTransferTargetGroups(deletingCategory)
+    : []
 
   return (
     <div className="fade-in">
@@ -367,19 +413,10 @@ export default function SettingsPage() {
           <div>
             <h1 className="text-lg sm:text-xl font-semibold text-slate-100">Configurações</h1>
             <p className="text-xs text-slate-500">
-              {settingsTab === 'account' && 'Sua conta, plano Pro e preferências'}
+              {settingsTab === 'account' && 'Sua conta, preferências, período contábil e dados'}
               {settingsTab === 'categories' && 'Grupos e categorias de receitas e despesas'}
-              {settingsTab === 'system' && 'Período contábil e gerenciamento de dados'}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setShowOnboardingModal(true)}
-            className="btn-secondary py-1.5 px-3 text-xs flex items-center gap-1.5 text-indigo-400 hover:text-indigo-300 hover:bg-indigo-950/30 hover:border-indigo-800/60 shrink-0"
-          >
-            <BookOpen className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Guia de Uso</span>
-          </button>
         </div>
 
         {/* Seletor de Abas */}
@@ -394,7 +431,7 @@ export default function SettingsPage() {
             }`}
           >
             <UserIcon className="w-3.5 h-3.5" />
-            <span>Conta & Plano</span>
+            <span>Conta & Sistema</span>
           </button>
           <button
             type="button"
@@ -408,24 +445,12 @@ export default function SettingsPage() {
             <SlidersHorizontal className="w-3.5 h-3.5" />
             <span>Categorias</span>
           </button>
-          <button
-            type="button"
-            onClick={() => setSettingsTab('system')}
-            className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg text-xs font-semibold transition-all ${
-              settingsTab === 'system'
-                ? 'bg-slate-800 text-slate-100 shadow-xs border border-slate-700/80'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <Database className="w-3.5 h-3.5" />
-            <span>Dados & Sistema</span>
-          </button>
         </div>
       </div>
 
       <div className="p-3 sm:p-6 space-y-4 max-w-2xl">
 
-        {/* ── ABA 1: CONTA & PLANO ───────────────────────────── */}
+        {/* ── ABA 1: CONTA ───────────────────────────────────── */}
         {settingsTab === 'account' && (
           <div className="space-y-4 animate-in fade-in duration-150">
             {/* ── Card Sessão / Conta de Usuário ───────────────── */}
@@ -454,113 +479,11 @@ export default function SettingsPage() {
               </div>
 
               <div className="space-y-2 text-xs">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between py-2 border-b border-slate-800/60 gap-1">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between py-2 gap-1">
                   <span className="text-slate-400 font-medium">E-mail:</span>
                   <span className="text-slate-200 font-mono">{user?.email || 'Nenhum usuário logado'}</span>
                 </div>
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between py-2 gap-1">
-                  <span className="text-slate-400 font-medium">User UID:</span>
-                  <span className="text-slate-400 font-mono text-[11px] select-all break-all">{user?.id || '—'}</span>
-                </div>
               </div>
-            </div>
-
-            {/* ── Card Plano & Assinatura (Fin Pro / RevenueCat) ── */}
-            <div className="card p-5 space-y-4 bg-slate-900 border border-slate-800">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
-                <div className="flex items-center gap-2.5">
-                  <div className="p-2 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                    <Sparkles className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h2 className="text-sm font-semibold text-slate-200">Plano & Assinatura</h2>
-                      {isPro && <ProBadge size="sm" variant="gold" />}
-                    </div>
-                    <p className="text-xs text-slate-500">Acesso a recursos avançados e limites do Fin</p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={isRestoringSub || isSubLoading}
-                    onClick={async () => {
-                      setIsRestoringSub(true)
-                      await restore()
-                      setIsRestoringSub(false)
-                    }}
-                    className="btn-secondary py-1.5 px-3 text-xs flex items-center gap-1.5 text-slate-400 hover:text-slate-200 hover:bg-slate-800"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 ${isRestoringSub ? 'animate-spin' : ''}`} />
-                    <span>{isRestoringSub ? 'Restaurando...' : 'Restaurar Compras'}</span>
-                  </button>
-
-                  {!isPro && (
-                    <button
-                      type="button"
-                      onClick={openPaywall}
-                      className="py-1.5 px-3.5 rounded-xl font-bold text-xs bg-gradient-to-r from-amber-500 to-indigo-600 hover:from-amber-400 hover:to-indigo-500 text-white shadow-md shadow-amber-500/10 active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-                      <span>Fazer Upgrade para o Pro</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {isPro ? (
-                <div className="p-4 rounded-xl bg-emerald-950/20 border border-emerald-800/40 space-y-2 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-400 font-medium">Status da Assinatura:</span>
-                    <span className="font-semibold text-emerald-400 flex items-center gap-1">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      Ativa (Pro)
-                    </span>
-                  </div>
-                  {subscription?.billingPeriod && (
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-400 font-medium">Ciclo de Faturamento:</span>
-                      <span className="text-slate-200 capitalize">
-                        {subscription.billingPeriod === 'annual' ? 'Anual' : 'Mensal'}
-                      </span>
-                    </div>
-                  )}
-                  {subscription?.expiresAt && (
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-400 font-medium">Data de Renovação / Término:</span>
-                      <span className="text-slate-200 font-mono">
-                        {formatDate(subscription.expiresAt)}
-                      </span>
-                    </div>
-                  )}
-                  <p className="text-[11px] text-slate-400 pt-1 border-t border-emerald-800/30">
-                    Você possui acesso ilimitado a todas as contas, relatórios detalhados, projeções orçamentárias e sincronização multi-dispositivo.
-                  </p>
-                </div>
-              ) : (
-                <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-semibold text-slate-200">Você está no plano Gratuito</span>
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 font-medium border border-slate-700">
-                        Free
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-400 max-w-xl">
-                      Faça upgrade para o Fin Pro e desbloqueie relatórios financeiros completos, contas e cartões ilimitados e projeção orçamentária para meses futuros.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={openPaywall}
-                    className="shrink-0 py-2 px-4 rounded-xl font-bold text-xs bg-amber-500/10 border border-amber-500/30 text-amber-300 hover:bg-amber-500/20 transition-all flex items-center justify-center gap-1.5"
-                  >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>Ver Planos</span>
-                  </button>
-                </div>
-              )}
             </div>
 
             {/* ── Card PWA & Experiência do Usuário ── */}
@@ -572,7 +495,7 @@ export default function SettingsPage() {
                   </div>
                   <div>
                     <h2 className="text-sm font-semibold text-slate-200">Aplicativo & Experiência</h2>
-                    <p className="text-xs text-slate-500">Instalação no celular, assistente guiado e preferências</p>
+                    <p className="text-xs text-slate-500">Instalação no celular e preferências</p>
                   </div>
                 </div>
 
@@ -638,69 +561,161 @@ export default function SettingsPage() {
                   })}
                 </div>
               </div>
+            </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                {/* Botão para reabrir o Onboarding */}
-                <button
-                  type="button"
-                  onClick={() => setShowOnboardingModal(true)}
-                  className="btn-secondary py-2 px-3 text-xs flex items-center justify-center gap-2 font-medium hover:border-indigo-500/40 hover:text-indigo-300 transition-colors"
-                >
-                  <Sparkles className="w-4 h-4 text-indigo-400" />
-                  <span>Configuração Inicial Guiada</span>
-                </button>
+            {/* Card Início do Período Contábil */}
+            <div className="card p-5 space-y-4 bg-slate-900 border border-slate-800">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800/80">
+                <div className="flex items-center gap-2.5">
+                  <div className="p-2 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                    <CalendarRange className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h2 className="text-sm font-semibold text-slate-200">Início do Período Contábil</h2>
+                    <p className="text-xs text-slate-500">Defina o marco temporal inicial para orçamentos, sobras e relatórios</p>
+                  </div>
+                </div>
 
-                {/* Toggle de Modo Avançado */}
-                <button
-                  type="button"
-                  onClick={toggleAdvancedMode}
-                  className={`py-2 px-3 text-xs rounded-xl border flex items-center justify-center gap-2 font-medium transition-all ${
-                    isAdvancedMode
-                      ? 'bg-indigo-950/40 border-indigo-500/50 text-indigo-200'
-                      : 'bg-slate-800/60 border-slate-700/60 text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  <SlidersHorizontal className="w-4 h-4 text-slate-400" />
-                  <span>Modo Avançado: {isAdvancedMode ? 'Ativado' : 'Desativado'}</span>
-                </button>
+                <div>
+                  {startDate ? (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+                      <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-pulse" />
+                      Ativo desde: {formatDate(startDate)}
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-800 text-slate-400 border border-slate-700/60">
+                      Todo o histórico ativo
+                    </span>
+                  )}
+                </div>
               </div>
 
-              {/* Acordeão do Guia do Orçamento Base Zero */}
-              <div className="border-t border-slate-800/80 pt-3">
+              <p className="text-xs text-slate-400 leading-relaxed">
+                Ao configurar uma data de início, transações e movimentações anteriores a essa data são consideradas pré-período e isoladas dos cálculos de sobras mensais, orçamentos e relatórios contábeis ativos.
+              </p>
+
+              <div className="p-3.5 rounded-xl bg-amber-500/5 border border-amber-500/20 flex items-start gap-2.5 text-xs text-amber-300/90">
+                <ShieldAlert className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <p className="font-semibold text-amber-300">Proteção contra alterações acidentais</p>
+                  <p className="text-[11px] text-amber-300/80 leading-normal">
+                    Modificar esta data altera a base de cálculo de todo o histórico financeiro. Qualquer alteração ou remoção exige confirmação com contagem regressiva de segurança de 10 segundos.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
+                <div className="flex-1">
+                  <label className="label text-[11px]">Data de Início Contábil</label>
+                  <input
+                    type="date"
+                    value={inputStartDate}
+                    onChange={e => setInputStartDate(e.target.value)}
+                    className="input-base text-xs font-mono"
+                    style={{ colorScheme: 'dark' }}
+                  />
+                </div>
+
+                <div className="flex items-center gap-2 self-end sm:self-auto pt-0 sm:pt-4">
+                  <button
+                    type="button"
+                    onClick={handleSaveAccountingPeriod}
+                    disabled={!inputStartDate || inputStartDate === startDate}
+                    className="btn-primary py-2 px-3.5 text-xs font-semibold flex items-center gap-1.5 shadow-md shadow-indigo-600/20 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    <CalendarCheck className="w-3.5 h-3.5" />
+                    <span>Salvar Data</span>
+                  </button>
+
+                  {startDate && (
+                    <button
+                      type="button"
+                      onClick={handleResetAccountingPeriod}
+                      className="btn-ghost py-2 px-3 text-xs text-slate-400 hover:text-rose-400 border border-slate-800 hover:border-rose-900/50"
+                      title="Remover data inicial e considerar todo o histórico"
+                    >
+                      Redefinir
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Card Gerenciamento de Dados */}
+            <div className="card p-5 space-y-4 bg-slate-900 border border-slate-800">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
+                  <Database className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-200">Gerenciamento de Dados</h2>
+                  <p className="text-xs text-slate-500">Exporte, restaure ou resete todos os dados do banco local com segurança</p>
+                </div>
+              </div>
+
+              {backupStatus && (
+                <div className={`p-3 rounded-xl text-xs flex items-center justify-between gap-2 ${
+                  backupStatus.type === 'success'
+                    ? 'bg-emerald-950/40 border border-emerald-800/60 text-emerald-300'
+                    : 'bg-rose-950/40 border border-rose-800/60 text-rose-300'
+                }`}>
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                    {backupStatus.type === 'success' ? <CheckCircle2 className="w-4 h-4 flex-shrink-0" /> : <AlertCircle className="w-4 h-4 flex-shrink-0" />}
+                    <span className="break-words">{backupStatus.message}</span>
+                  </div>
+                  {backupStatus.type === 'error' && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const success = await copyToClipboard(backupStatus.message)
+                        if (success) {
+                          setCopiedBackupStatus(true)
+                          setTimeout(() => setCopiedBackupStatus(false), 2000)
+                        }
+                      }}
+                      className="p-1.5 px-2.5 rounded-xl bg-rose-900/40 hover:bg-rose-900/60 border border-rose-700/50 text-rose-200 text-[11px] font-medium flex items-center gap-1.5 flex-shrink-0 transition-colors active:scale-95 touch-manipulation"
+                      title="Copiar erro para a área de transferência"
+                    >
+                      {copiedBackupStatus ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{copiedBackupStatus ? 'Copiado!' : 'Copiar erro'}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <div className="flex flex-col sm:flex-row gap-2.5">
                 <button
-                  type="button"
-                  onClick={() => setShowQuickGuide(!showQuickGuide)}
-                  className="flex items-center justify-between w-full text-xs font-medium text-slate-300 hover:text-slate-100 transition-colors"
+                  onClick={handleExport}
+                  disabled={isExporting}
+                  className="btn-secondary flex-1 flex items-center justify-center gap-2 py-2.5 text-xs font-medium"
                 >
-                  <span className="flex items-center gap-1.5">
-                    <BookOpen className="w-4 h-4 text-indigo-400" />
-                    <span>Como Funciona o Fin (Guia Rápido)</span>
-                  </span>
-                  <ChevronDown className={`w-4 h-4 text-slate-500 transition-transform ${showQuickGuide ? 'rotate-180' : ''}`} />
+                  <Download className="w-4 h-4 text-indigo-400" />
+                  {isExporting ? 'Exportando…' : 'Exportar Backup (JSON)'}
                 </button>
 
-                {showQuickGuide && (
-                  <div className="mt-3 space-y-2.5 bg-slate-950/70 p-3.5 rounded-xl border border-slate-800 text-xs text-slate-400 animate-in fade-in">
-                    <div className="space-y-1">
-                      <h4 className="font-semibold text-slate-200">1. Dê um destino a cada real</h4>
-                      <p className="text-[11px] leading-relaxed">
-                        Você só orça o dinheiro que já está na sua conta corrente. Distribua esse saldo nos envelopes de gastos do mês até que o "Disponível a Orçar" zere.
-                      </p>
-                    </div>
-                    <div className="space-y-1 border-t border-slate-800/80 pt-2">
-                      <h4 className="font-semibold text-slate-200">2. Lance os gastos na hora</h4>
-                      <p className="text-[11px] leading-relaxed">
-                        Use o botão central <strong>+</strong> no celular para registrar qualquer despesa em 5 segundos. O valor é subtraído do envelope correspondente.
-                      </p>
-                    </div>
-                    <div className="space-y-1 border-t border-slate-800/80 pt-2">
-                      <h4 className="font-semibold text-slate-200">3. Cartão de crédito sem dor de cabeça</h4>
-                      <p className="text-[11px] leading-relaxed">
-                        Compras no cartão consom os envelopes no momento da compra. Ao pagar a fatura, faça uma transferência da conta corrente para o cartão — sem precisar de categoria.
-                      </p>
-                    </div>
-                  </div>
-                )}
+                <button
+                  onClick={() => fileInputRef.current?.click()}
+                  className="btn-secondary flex-1 flex items-center justify-center gap-2 py-2.5 text-xs font-medium hover:text-emerald-300 hover:border-emerald-700/50 transition-colors"
+                >
+                  <Upload className="w-4 h-4 text-emerald-400" />
+                  Importar / Restaurar
+                </button>
+
+                <button
+                  onClick={() => setShowResetModal(true)}
+                  className="btn-secondary flex-1 flex items-center justify-center gap-2 py-2.5 text-xs font-medium text-rose-400 hover:text-rose-300 hover:bg-rose-950/30 hover:border-rose-800/60 transition-colors"
+                >
+                  <Trash2 className="w-4 h-4 text-rose-400" />
+                  Zerar Banco
+                </button>
+
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".json,application/json"
+                  onChange={handleImportFile}
+                  className="hidden"
+                />
               </div>
             </div>
           </div>
@@ -877,7 +892,7 @@ export default function SettingsPage() {
                             <Pencil className="w-3.5 h-3.5" />
                           </button>
                           <button
-                            onClick={() => handleDeleteCategory(cat.id!)}
+                            onClick={() => handleDeleteCategory(cat)}
                             className="p-2 rounded-lg text-slate-600 hover:text-rose-400 active:bg-rose-900/20 transition-colors"
                             title="Excluir categoria"
                             aria-label="Excluir categoria"
@@ -925,167 +940,6 @@ export default function SettingsPage() {
               </div>
             )
           })}
-        </div>
-      </div>
-    )}
-
-    {/* ── ABA 3: DADOS & SISTEMA ─────────────────────────── */}
-    {settingsTab === 'system' && (
-      <div className="space-y-4 animate-in fade-in duration-150">
-        {/* Card Início do Período Contábil */}
-        <div className="card p-5 space-y-4 bg-slate-900 border border-slate-800">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800/80">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                <CalendarRange className="w-5 h-5" />
-              </div>
-              <div>
-                <h2 className="text-sm font-semibold text-slate-200">Início do Período Contábil</h2>
-                <p className="text-xs text-slate-500">Defina o marco temporal inicial para orçamentos, sobras e relatórios</p>
-              </div>
-            </div>
-
-            <div>
-              {startDate ? (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
-                  <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-pulse" />
-                  Ativo desde: {formatDate(startDate)}
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-800 text-slate-400 border border-slate-700/60">
-                  Todo o histórico ativo
-                </span>
-              )}
-            </div>
-          </div>
-
-          <p className="text-xs text-slate-400 leading-relaxed">
-            Ao configurar uma data de início, transações e movimentações anteriores a essa data são consideradas pré-período e isoladas dos cálculos de sobras mensais, orçamentos e relatórios contábeis ativos.
-          </p>
-
-          <div className="p-3.5 rounded-xl bg-amber-500/5 border border-amber-500/20 flex items-start gap-2.5 text-xs text-amber-300/90">
-            <ShieldAlert className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
-            <div className="space-y-1">
-              <p className="font-semibold text-amber-300">Proteção contra alterações acidentais</p>
-              <p className="text-[11px] text-amber-300/80 leading-normal">
-                Modificar esta data altera a base de cálculo de todo o histórico financeiro. Qualquer alteração ou remoção exige confirmação com contagem regressiva de segurança de 10 segundos.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
-            <div className="flex-1">
-              <label className="label text-[11px]">Data de Início Contábil</label>
-              <input
-                type="date"
-                value={inputStartDate}
-                onChange={e => setInputStartDate(e.target.value)}
-                className="input-base text-xs font-mono"
-                style={{ colorScheme: 'dark' }}
-              />
-            </div>
-
-            <div className="flex items-center gap-2 self-end sm:self-auto pt-0 sm:pt-4">
-              <button
-                type="button"
-                onClick={handleSaveAccountingPeriod}
-                disabled={!inputStartDate || inputStartDate === startDate}
-                className="btn-primary py-2 px-3.5 text-xs font-semibold flex items-center gap-1.5 shadow-md shadow-indigo-600/20 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <CalendarCheck className="w-3.5 h-3.5" />
-                <span>Salvar Data</span>
-              </button>
-
-              {startDate && (
-                <button
-                  type="button"
-                  onClick={handleResetAccountingPeriod}
-                  className="btn-ghost py-2 px-3 text-xs text-slate-400 hover:text-rose-400 border border-slate-800 hover:border-rose-900/50"
-                  title="Remover data inicial e considerar todo o histórico"
-                >
-                  Redefinir
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Card Gerenciamento de Dados */}
-        <div className="card p-5 space-y-4 bg-slate-900 border border-slate-800">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
-              <Database className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-sm font-semibold text-slate-200">Gerenciamento de Dados</h2>
-              <p className="text-xs text-slate-500">Exporte, restaure ou resete todos os dados do banco local com segurança</p>
-            </div>
-          </div>
-
-          {backupStatus && (
-            <div className={`p-3 rounded-xl text-xs flex items-center justify-between gap-2 ${
-              backupStatus.type === 'success'
-                ? 'bg-emerald-950/40 border border-emerald-800/60 text-emerald-300'
-                : 'bg-rose-950/40 border border-rose-800/60 text-rose-300'
-            }`}>
-              <div className="flex items-center gap-2 min-w-0 flex-1">
-                {backupStatus.type === 'success' ? <CheckCircle2 className="w-4 h-4 flex-shrink-0" /> : <AlertCircle className="w-4 h-4 flex-shrink-0" />}
-                <span className="break-words">{backupStatus.message}</span>
-              </div>
-              {backupStatus.type === 'error' && (
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const success = await copyToClipboard(backupStatus.message)
-                    if (success) {
-                      setCopiedBackupStatus(true)
-                      setTimeout(() => setCopiedBackupStatus(false), 2000)
-                    }
-                  }}
-                  className="p-1.5 px-2.5 rounded-xl bg-rose-900/40 hover:bg-rose-900/60 border border-rose-700/50 text-rose-200 text-[11px] font-medium flex items-center gap-1.5 flex-shrink-0 transition-colors active:scale-95 touch-manipulation"
-                  title="Copiar erro para a área de transferência"
-                >
-                  {copiedBackupStatus ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedBackupStatus ? 'Copiado!' : 'Copiar erro'}</span>
-                </button>
-              )}
-            </div>
-          )}
-
-          <div className="flex flex-col sm:flex-row gap-2.5">
-            <button
-              onClick={handleExport}
-              disabled={isExporting}
-              className="btn-secondary flex-1 flex items-center justify-center gap-2 py-2.5 text-xs font-medium"
-            >
-              <Download className="w-4 h-4 text-indigo-400" />
-              {isExporting ? 'Exportando…' : 'Exportar Backup (JSON)'}
-            </button>
-
-            <button
-              onClick={() => fileInputRef.current?.click()}
-              className="btn-secondary flex-1 flex items-center justify-center gap-2 py-2.5 text-xs font-medium hover:text-emerald-300 hover:border-emerald-700/50 transition-colors"
-            >
-              <Upload className="w-4 h-4 text-emerald-400" />
-              Importar / Restaurar
-            </button>
-
-            <button
-              onClick={() => setShowResetModal(true)}
-              className="btn-secondary flex-1 flex items-center justify-center gap-2 py-2.5 text-xs font-medium text-rose-400 hover:text-rose-300 hover:bg-rose-950/30 hover:border-rose-800/60 transition-colors"
-            >
-              <Trash2 className="w-4 h-4 text-rose-400" />
-              Zerar Banco
-            </button>
-
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".json,application/json"
-              onChange={handleImportFile}
-              className="hidden"
-            />
-          </div>
         </div>
       </div>
     )}
@@ -1192,6 +1046,8 @@ export default function SettingsPage() {
       <Modal
         isOpen={!!movingCategory}
         onClose={() => !isMovingCategory && setMovingCategory(null)}
+        closeOnOverlayClick={!isMovingCategory}
+        closeOnEsc={!isMovingCategory}
         title="Mover Categoria"
         description={movingCategory ? `Selecione o grupo de despesas para "${movingCategory.name}"` : undefined}
         icon={<FolderInput className="w-5 h-5 text-indigo-400" />}
@@ -1200,6 +1056,7 @@ export default function SettingsPage() {
         <div className="p-4 space-y-1.5">
           {expenseGroups.map(g => {
             const isCurrent = g.id === movingCategory?.groupId
+            const isMovingToThis = movingTargetGroupId === g.id
             return (
               <button
                 key={g.id}
@@ -1207,13 +1064,22 @@ export default function SettingsPage() {
                 disabled={isCurrent || isMovingCategory}
                 onClick={() => g.id && handleMoveCategory(g.id)}
                 className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border text-left text-sm transition-colors ${
-                  isCurrent
-                    ? 'bg-slate-950/60 border-slate-800 text-slate-500 cursor-default'
-                    : 'bg-slate-950 border-slate-800 text-slate-200 hover:border-indigo-500/60 hover:bg-indigo-950/30 active:bg-indigo-950/50'
+                  isMovingToThis
+                    ? 'bg-indigo-950/40 border-indigo-500/60 text-indigo-200 cursor-wait'
+                    : isCurrent
+                      ? 'bg-slate-950/60 border-slate-800 text-slate-500 cursor-default'
+                      : isMovingCategory
+                        ? 'bg-slate-950 border-slate-800 text-slate-500 opacity-50 cursor-not-allowed'
+                        : 'bg-slate-950 border-slate-800 text-slate-200 hover:border-indigo-500/60 hover:bg-indigo-950/30 active:bg-indigo-950/50'
                 }`}
               >
                 <span className="truncate font-medium">{g.name}</span>
-                {isCurrent ? (
+                {isMovingToThis ? (
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-300 flex-shrink-0">
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Movendo…
+                  </span>
+                ) : isCurrent ? (
                   <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 flex-shrink-0">
                     Atual
                   </span>
@@ -1226,11 +1092,137 @@ export default function SettingsPage() {
         </div>
       </Modal>
 
-      {/* Assistente de Onboarding Guiado */}
-      <OnboardingWizardModal
-        isOpen={showOnboardingModal}
-        onClose={() => setShowOnboardingModal(false)}
-      />
+      {/* Modal de exclusão de categoria com transferência de transações */}
+      <Modal
+        isOpen={!!deletingCategory}
+        onClose={() => !isDeletingCategory && setDeletingCategory(null)}
+        title="Excluir Categoria"
+        description={deletingCategory?.name}
+        icon={<Trash2 className="w-5 h-5 text-rose-400" />}
+        size="sm"
+      >
+        <form onSubmit={handleConfirmDeleteCategory} className="p-5 space-y-4">
+          <div className="p-3.5 rounded-xl bg-amber-500/5 border border-amber-500/20 flex items-start gap-2.5 text-xs text-amber-300/90">
+            <AlertCircle className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
+            <p className="leading-relaxed">
+              Esta categoria possui{' '}
+              <strong className="text-amber-200">
+                {deletingCategoryTxCount}{' '}
+                {deletingCategoryTxCount === 1 ? 'transação vinculada' : 'transações vinculadas'}
+              </strong>
+              . Escolha o que fazer com elas antes de excluir.
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            {deletingCategoryTargetGroups.length > 0 && (
+              <div
+                className={`rounded-xl border p-3.5 transition-colors space-y-3 ${
+                  deleteTxAction === 'transfer'
+                    ? 'bg-indigo-950/20 border-indigo-500/60'
+                    : 'bg-slate-950 border-slate-800 hover:border-slate-700'
+                }`}
+              >
+                <label className="flex items-start gap-2.5 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="delete-category-tx-action"
+                    value="transfer"
+                    checked={deleteTxAction === 'transfer'}
+                    onChange={() => setDeleteTxAction('transfer')}
+                    disabled={isDeletingCategory}
+                    className="mt-0.5 accent-indigo-500"
+                  />
+                  <div className="space-y-0.5">
+                    <span className="block text-sm font-medium text-slate-200">
+                      Transferir transações para outra categoria
+                    </span>
+                    <span className="block text-xs text-slate-400">
+                      Move todas as transações e parcelamentos para a categoria escolhida.
+                    </span>
+                  </div>
+                </label>
+
+                {deleteTxAction === 'transfer' && (
+                  <div className="pl-6">
+                    <select
+                      id="delete-category-target"
+                      data-autofocus
+                      className="input-base w-full text-sm"
+                      value={transferTargetCategoryId}
+                      onChange={e => setTransferTargetCategoryId(e.target.value)}
+                      disabled={isDeletingCategory}
+                      required
+                    >
+                      <option value="">Selecione a categoria de destino…</option>
+                      {deletingCategoryTargetGroups.map(({ group, categories: groupCats }) => (
+                        <optgroup key={group.id} label={group.name}>
+                          {groupCats.map(c => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}{c.isHidden ? ' (oculta)' : ''}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <label
+              className={`flex items-start gap-2.5 rounded-xl border p-3.5 cursor-pointer transition-colors ${
+                deleteTxAction === 'uncategorize'
+                  ? 'bg-rose-950/20 border-rose-500/50'
+                  : 'bg-slate-950 border-slate-800 hover:border-slate-700'
+              }`}
+            >
+              <input
+                type="radio"
+                name="delete-category-tx-action"
+                value="uncategorize"
+                checked={deleteTxAction === 'uncategorize'}
+                onChange={() => setDeleteTxAction('uncategorize')}
+                disabled={isDeletingCategory}
+                className="mt-0.5 accent-rose-500"
+              />
+              <div className="space-y-0.5">
+                <span className="block text-sm font-medium text-slate-200">
+                  Deixar transações sem categoria
+                </span>
+                <span className="block text-xs text-slate-400">
+                  As transações permanecem no histórico marcadas como “Sem categoria”.
+                </span>
+              </div>
+            </label>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setDeletingCategory(null)}
+              disabled={isDeletingCategory}
+              className="btn-secondary text-xs px-3.5 py-2"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={
+                isDeletingCategory ||
+                (deleteTxAction === 'transfer' && !transferTargetCategoryId)
+              }
+              className="px-4 py-2 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isDeletingCategory
+                ? 'Excluindo…'
+                : deleteTxAction === 'transfer'
+                  ? 'Transferir e Excluir'
+                  : 'Excluir Categoria'}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   )
 }

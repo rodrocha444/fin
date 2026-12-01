@@ -8,6 +8,8 @@ interface RawSerializedChange {
   debtItemId: string
   previousAmount: number
   newAmount: number
+  previousType?: DebtItem['type']
+  newType?: DebtItem['type']
   changedAt: string
   notes?: string
 }
@@ -37,6 +39,8 @@ export function parseDebtItemNotesAndChanges(rawNotes: string | null | undefined
         debtItemId: c.debtItemId,
         previousAmount: Number(c.previousAmount) || 0,
         newAmount: Number(c.newAmount) || 0,
+        previousType: c.previousType,
+        newType: c.newType,
         changedAt: new Date(c.changedAt),
         notes: c.notes,
       }))
@@ -70,6 +74,8 @@ export function formatDebtItemNotesWithChanges(
     debtItemId: c.debtItemId,
     previousAmount: c.previousAmount,
     newAmount: c.newAmount,
+    ...(c.previousType ? { previousType: c.previousType } : {}),
+    ...(c.newType ? { newType: c.newType } : {}),
     changedAt: c.changedAt instanceof Date ? c.changedAt.toISOString() : new Date(c.changedAt).toISOString(),
     notes: c.notes,
   }))
@@ -83,40 +89,56 @@ export function formatDebtItemNotesWithChanges(
 }
 
 /**
- * Retorna o valor vigente de uma parcela / item de cobrança em uma data específica.
- * Permite que relatórios e gráficos históricos reflitam a evolução exata no dia da alteração.
+ * Retorna o estado vigente (valor e tipo) de uma parcela / item de cobrança em uma data específica.
+ * Permite que relatórios e gráficos históricos reflitam alterações de valor e tipo no dia exato.
  */
-export function getDebtItemAmountAtDate(item: DebtItem, targetDate: Date): number {
+export function getDebtItemStateAtDate(
+  item: DebtItem,
+  targetDate: Date
+): { amount: number; type: DebtItem['type'] } {
   const itemCreatedAt = new Date(item.createdAt)
   // Se o ponto histórico for anterior à criação da pendência, seu valor era zero
   if (itemCreatedAt > targetDate) {
-    return 0
+    return { amount: 0, type: item.type }
   }
 
   const changes = item.changes
   if (!changes || changes.length === 0) {
-    return item.amount
+    return { amount: item.amount, type: item.type }
   }
 
   // Ordena cronologicamente
   const sorted = [...changes].sort((a, b) => new Date(a.changedAt).getTime() - new Date(b.changedAt).getTime())
 
-  // Se a data for anterior à primeira alteração registrada, o valor vigente era o valor original (previousAmount da primeira)
+  // Determina o tipo original (primeira alteração que tenha previousType, ou tipo atual)
+  const firstTypeChange = sorted.find(c => c.previousType !== undefined)
+  const originalType = firstTypeChange?.previousType ?? item.type
+
+  // Se a data for anterior à primeira alteração registrada, usa o valor e tipo originais
   const firstChangeDate = new Date(sorted[0].changedAt)
   if (targetDate < firstChangeDate) {
-    return sorted[0].previousAmount
+    return { amount: sorted[0].previousAmount, type: originalType }
   }
 
-  // Encontra a alteração mais recente cuja data seja menor ou igual a targetDate
-  let effectiveAmount = sorted[0].newAmount
+  // Percorre alterações até targetDate para obter valor e tipo vigentes
+  let effectiveAmount = sorted[0].previousAmount
+  let effectiveType: DebtItem['type'] = originalType
   for (const ch of sorted) {
     const chDate = new Date(ch.changedAt)
     if (chDate <= targetDate) {
       effectiveAmount = ch.newAmount
+      if (ch.newType) effectiveType = ch.newType
     } else {
       break
     }
   }
 
-  return effectiveAmount
+  return { amount: effectiveAmount, type: effectiveType }
+}
+
+/**
+ * Retorna o valor vigente de uma parcela / item de cobrança em uma data específica.
+ */
+export function getDebtItemAmountAtDate(item: DebtItem, targetDate: Date): number {
+  return getDebtItemStateAtDate(item, targetDate).amount
 }

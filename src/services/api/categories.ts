@@ -189,14 +189,79 @@ export async function moveCategoryToGroup(categoryId: string, targetGroupId: str
   notifyDataChanged('categories', 'update', categoryId)
 }
 
-export async function deleteCategory(id: string): Promise<void> {
+export async function deleteCategory(id: string, targetCategoryId?: string | null): Promise<void> {
   const client = getClient()
-  await client.from('transactions').update({ category_id: null }).eq('category_id', id)
-  await client.from('budget_months').delete().eq('category_id', id)
+  const destinationId = targetCategoryId?.trim() || null
+
+  if (destinationId) {
+    if (destinationId === id) {
+      throw new Error('A categoria de destino deve ser diferente da categoria excluída.')
+    }
+
+    const { data: cats, error: catsError } = await client
+      .from('categories')
+      .select('id, group_id')
+      .in('id', [id, destinationId])
+
+    if (catsError) throw new Error(`Erro ao validar categorias: ${catsError.message}`)
+
+    const sourceCat = cats?.find(c => c.id === id)
+    const targetCat = cats?.find(c => c.id === destinationId)
+
+    if (!sourceCat) throw new Error('Categoria a ser excluída não encontrada.')
+    if (!targetCat) throw new Error('Categoria de destino não encontrada.')
+
+    const { data: groups, error: groupsError } = await client
+      .from('category_groups')
+      .select('id, type')
+      .in('id', [sourceCat.group_id, targetCat.group_id])
+
+    if (groupsError) throw new Error(`Erro ao validar grupos das categorias: ${groupsError.message}`)
+
+    const sourceGroup = groups?.find(g => g.id === sourceCat.group_id)
+    const targetGroup = groups?.find(g => g.id === targetCat.group_id)
+
+    if (sourceGroup && targetGroup) {
+      const sourceIsIncome = sourceGroup.type === 'income'
+      const targetIsIncome = targetGroup.type === 'income'
+      if (sourceIsIncome !== targetIsIncome) {
+        throw new Error('A categoria de destino deve ser do mesmo tipo (receita ou despesa).')
+      }
+    }
+  }
+
+  const { error: txError } = await client
+    .from('transactions')
+    .update({ category_id: destinationId })
+    .eq('category_id', id)
+  if (txError) throw new Error(`Erro ao atualizar transações da categoria: ${txError.message}`)
+
+  const { error: instError } = await client
+    .from('installment_groups')
+    .update({ category_id: destinationId })
+    .eq('category_id', id)
+  if (instError) throw new Error(`Erro ao atualizar parcelamentos da categoria: ${instError.message}`)
+
+  const { error: payeeError } = await client
+    .from('payees')
+    .update({ default_category_id: destinationId })
+    .eq('default_category_id', id)
+  if (payeeError) throw new Error(`Erro ao atualizar beneficiários da categoria: ${payeeError.message}`)
+
+  const { error: budgetError } = await client
+    .from('budget_months')
+    .delete()
+    .eq('category_id', id)
+  if (budgetError) throw new Error(`Erro ao limpar orçamento da categoria: ${budgetError.message}`)
 
   const { error } = await client.from('categories').delete().eq('id', id)
   if (error) throw new Error(`Erro ao excluir categoria: ${error.message}`)
+
   notifyDataChanged('categories', 'delete', id)
+  notifyDataChanged('transactions', 'update')
+  notifyDataChanged('installment_groups', 'update')
+  notifyDataChanged('payees', 'update')
+  notifyDataChanged('budget_months', 'delete')
 }
 
 export async function toggleGroupVisibility(id: string): Promise<void> {

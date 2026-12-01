@@ -233,6 +233,8 @@ export interface DebtItemChange {
   debtItemId: string
   previousAmount: number
   newAmount: number
+  previousType?: DebtType
+  newType?: DebtType
   changedAt: Date
   notes?: string
 }

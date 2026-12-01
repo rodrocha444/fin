@@ -163,43 +163,61 @@ export async function updateDebtItem(id: string, data: Partial<Omit<DebtItem, 'i
   const client = getClient()
 
   let changesList: DebtItemChange[] | undefined = data.changes
+  let preservedNotes: string | undefined = data.notes
 
-  if (data.amount !== undefined) {
+  if (data.amount !== undefined || data.type !== undefined) {
     const { data: currentItem } = await client
       .from('debt_items')
-      .select('amount, notes')
+      .select('amount, type, notes')
       .eq('id', id)
       .maybeSingle()
 
-    if (currentItem && Math.abs(Number(currentItem.amount) - Number(data.amount)) > 0.001) {
-      const { changes: existingChanges } = parseDebtItemNotesAndChanges(currentItem.notes)
-      const newChange: DebtItemChange = {
-        id: `chg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        debtItemId: id,
-        previousAmount: Number(currentItem.amount),
-        newAmount: Number(data.amount),
-        changedAt: new Date(),
-        notes: data.notes,
-      }
-      changesList = [...existingChanges, newChange]
+    if (currentItem) {
+      const prevAmount = Number(currentItem.amount)
+      const nextAmount = data.amount !== undefined ? Number(data.amount) : prevAmount
+      const prevType = (currentItem.type as DebtType) || 'receivable'
+      const nextType = data.type ?? prevType
 
-      // Tentativa resiliente de gravação na tabela relacional se presente
-      try {
-        await client.from('debt_item_changes').insert({
-          id: newChange.id,
-          debt_item_id: id,
-          previous_amount: newChange.previousAmount,
-          new_amount: newChange.newAmount,
-          changed_at: newChange.changedAt.toISOString(),
-          notes: newChange.notes || null,
-        })
-      } catch {
-        // Ignora silenciosamente caso a tabela opcional não tenha sido criada no Supabase remoto
+      const amountChanged = Math.abs(prevAmount - nextAmount) > 0.001
+      const typeChanged = prevType !== nextType
+
+      if (amountChanged || typeChanged) {
+        const { notes: existingCleanNotes, changes: existingChanges } = parseDebtItemNotesAndChanges(currentItem.notes)
+        if (data.notes === undefined) {
+          preservedNotes = existingCleanNotes
+        }
+        const newChange: DebtItemChange = {
+          id: `chg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          debtItemId: id,
+          previousAmount: prevAmount,
+          newAmount: nextAmount,
+          ...(typeChanged ? { previousType: prevType, newType: nextType } : {}),
+          changedAt: new Date(),
+          notes: preservedNotes,
+        }
+        changesList = [...existingChanges, newChange]
+
+        // Tentativa resiliente de gravação na tabela relacional se presente
+        try {
+          await client.from('debt_item_changes').insert({
+            id: newChange.id,
+            debt_item_id: id,
+            previous_amount: newChange.previousAmount,
+            new_amount: newChange.newAmount,
+            changed_at: newChange.changedAt.toISOString(),
+            notes: newChange.notes || null,
+          })
+        } catch {
+          // Ignora silenciosamente caso a tabela opcional não tenha sido criada no Supabase remoto
+        }
       }
     }
   }
 
-  const payloadToUpdate = changesList !== undefined ? { ...data, changes: changesList } : data
+  const payloadToUpdate =
+    changesList !== undefined
+      ? { ...data, notes: preservedNotes, changes: changesList }
+      : data
   const row = debtItemToUpdateRow(payloadToUpdate)
 
   const { error } = await client.from('debt_items').update(row).eq('id', id)
@@ -220,7 +238,7 @@ export async function setDebtItemStatus(id: string, status: DebtStatus): Promise
     .from('debt_items')
     .update({
       status,
-      settled_date: status === 'settled' ? new Date().toISOString() : null,
+      settled_date: status === 'settled' || status === 'cancelled' ? new Date().toISOString() : null,
       updated_at: new Date().toISOString(),
     })
     .eq('id', id)

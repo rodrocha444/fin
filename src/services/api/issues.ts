@@ -69,8 +69,12 @@ export function computePendingIssues(
     })
   }
 
-  // Regra 2: Categorias estouradas / sem cobertura no mês ativo
-  const activeMonth = targetMonth || toMonthKey(new Date())
+  // Regra 2: Categorias estouradas / sem cobertura no mês ativo (não aplicável a meses finalizados)
+  const curMonth = toMonthKey(new Date())
+  const activeMonth = targetMonth || curMonth
+  if (activeMonth < curMonth) {
+    return issues
+  }
   const activityMap = calculateActivityByCategory(transactions, activeMonth, accounts, regime, installmentGroups)
   const budgetByCategory = new Map(
     budgetMonths

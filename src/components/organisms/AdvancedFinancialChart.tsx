@@ -1,11 +1,10 @@
 // src/components/organisms/AdvancedFinancialChart.tsx — Gráfico Financeiro Avançado com Otimização Mobile de Alta Precisão
-import { useState, useMemo, useRef, useCallback } from 'react'
+import { useState, useMemo, useRef, useCallback, useEffect } from 'react'
 import {
   subMonths,
   subDays,
   addMonths,
   startOfYear,
-  endOfYear,
   format,
   isBefore,
 } from 'date-fns'
@@ -18,10 +17,9 @@ import {
   BarChart2,
   LineChart,
   Filter,
-  Sparkles,
 } from 'lucide-react'
 import { useNetWorthHistory, type Granularity, type NetWorthPoint } from '@/hooks/useNetWorthHistory'
-import { useTransactionsQuery, useAccountsQuery, useDebtAccountsQuery, useDebtItemsQuery } from '@/hooks/queries'
+import { useTransactionsQuery, useAccountsQuery, useDebtAccountsQuery } from '@/hooks/queries'
 import { getAccountingStartDate } from '@/utils/accountingPeriod'
 import { formatCurrency, formatDate } from '@/utils/format'
 
@@ -44,6 +42,7 @@ export type ChartScopeType =
   | 'macro_off_budget'
   | 'type_checking'
   | 'type_credit_card'
+  | 'type_off_budget'
   | 'type_debt_receivable'
   | 'type_debt_payable'
   | 'account'
@@ -59,7 +58,7 @@ function formatCompactValue(val: number): string {
   if (Math.abs(val) >= 1_000) {
     return `R$ ${(val / 1_000).toFixed(1).replace('.0', '').replace('.', ',')}k`
   }
-  return formatCurrency(val)
+  return `R$ ${Math.round(val)}`
 }
 
 interface AdvancedFinancialChartProps {
@@ -70,41 +69,48 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
   const [preset, setPreset] = useState<RangePreset>('6m')
   const [granularity, setGranularity] = useState<Granularity>('weekly')
   const [viewMode, setViewMode] = useState<ViewMode>('area')
-  const [showExtremes, setShowExtremes] = useState(true)
-  const [includeFuture, setIncludeFuture] = useState(false)
   const [activePointIndex, setActivePointIndex] = useState<number | null>(null)
 
   // Escopo de visualização (Geral, Macros, Tipos ou Conta Específica)
   const [scopeType, setScopeType] = useState<ChartScopeType>('all')
   const [selectedAccountId, setSelectedAccountId] = useState<string>('')
+  const effectiveViewMode: ViewMode =
+    viewMode === 'assets_liabilities' && scopeType !== 'all' ? 'area' : viewMode
 
   const containerRef = useRef<HTMLDivElement>(null)
+  const [containerWidth, setContainerWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? Math.min(800, Math.max(300, window.innerWidth - 48)) : 800
+  )
   const today = useMemo(() => new Date(), [])
+
+  // Mede largura real do container para manter escala 1:1 (px CSS = unidade SVG) e fontes legíveis no mobile
+  useEffect(() => {
+    const el = containerRef.current
+    if (!el) return
+
+    const updateWidth = () => {
+      const w = el.clientWidth
+      if (w > 0) setContainerWidth(Math.round(w))
+    }
+
+    updateWidth()
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(() => updateWidth())
+      ro.observe(el)
+      return () => ro.disconnect()
+    }
+    window.addEventListener('resize', updateWidth)
+    return () => window.removeEventListener('resize', updateWidth)
+  }, [])
 
   // Transações e dados do banco
   const { data: allTransactions = [] } = useTransactionsQuery()
   const { data: accounts = [] } = useAccountsQuery()
   const { data: debtAccounts = [] } = useDebtAccountsQuery()
-  const { data: debtItems = [] } = useDebtItemsQuery()
 
   const activeAccounts = useMemo(() => accounts.filter(a => a.isActive !== false), [accounts])
   const activeDebtAccounts = useMemo(() => debtAccounts.filter(d => d.isActive !== false), [debtAccounts])
-
-  // Data máxima futura encontrada nas parcelas/transações cadastradas
-  const maxFutureDate = useMemo(() => {
-    let max = addMonths(today, 6)
-    for (const tx of allTransactions) {
-      const d = new Date(tx.date)
-      if (d > max) max = d
-    }
-    for (const item of debtItems) {
-      if (item.dueDate) {
-        const d = new Date(item.dueDate)
-        if (d > max) max = d
-      }
-    }
-    return max
-  }, [allTransactions, debtItems, today])
 
   // Presets de datas
   const [customStart, setCustomStart] = useState(() => format(subMonths(today, 6), 'yyyy-MM-dd'))
@@ -116,24 +122,22 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
     if (preset === 'proj_3m') return { startDate: today, endDate: addMonths(today, 3) }
     if (preset === 'proj_6m') return { startDate: today, endDate: addMonths(today, 6) }
 
-    // Presets históricos (com ou sem extensão futura ativada)
-    const futureExtension = includeFuture ? addMonths(today, 6) : today
-
-    if (preset === '1m') return { startDate: subDays(today, 30), endDate: futureExtension }
-    if (preset === '3m') return { startDate: subMonths(today, 3), endDate: futureExtension }
-    if (preset === '6m') return { startDate: subMonths(today, 6), endDate: futureExtension }
-    if (preset === '1y') return { startDate: subMonths(today, 12), endDate: futureExtension }
-    if (preset === 'ytd') return { startDate: startOfYear(today), endDate: includeFuture ? endOfYear(today) : today }
+    // Presets históricos
+    if (preset === '1m') return { startDate: subDays(today, 30), endDate: today }
+    if (preset === '3m') return { startDate: subMonths(today, 3), endDate: today }
+    if (preset === '6m') return { startDate: subMonths(today, 6), endDate: today }
+    if (preset === '1y') return { startDate: subMonths(today, 12), endDate: today }
+    if (preset === 'ytd') return { startDate: startOfYear(today), endDate: today }
     if (preset === 'all') {
       const accStart = getAccountingStartDate()
       const start = accStart ? new Date(accStart) : subMonths(today, 36)
-      return { startDate: start, endDate: includeFuture ? maxFutureDate : today }
+      return { startDate: start, endDate: today }
     }
     return {
       startDate: new Date(customStart + 'T00:00:00'),
       endDate: new Date(customEnd + 'T23:59:59'),
     }
-  }, [preset, customStart, customEnd, today, includeFuture, maxFutureDate])
+  }, [preset, customStart, customEnd, today])
 
   // Dados de histórico patrimonial multi-conta
   const rawPoints = useNetWorthHistory(startDate, endDate, granularity)
@@ -170,6 +174,9 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
     if (scopeType === 'type_credit_card') {
       return { label: 'Faturas de Cartão', badge: 'Tipo', color: '#f43f5e' }
     }
+    if (scopeType === 'type_off_budget') {
+      return { label: 'Dívidas e Investimentos', badge: 'Tipo', color: '#14b8a6' }
+    }
     if (scopeType === 'type_debt_receivable') {
       return { label: 'Contas a Receber', badge: 'Tipo', color: '#10b981' }
     }
@@ -185,6 +192,7 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
     if (scopeType === 'macro_off_budget') return p.offBudgetTotal
     if (scopeType === 'type_checking') return p.checkingTotal
     if (scopeType === 'type_credit_card') return p.creditCardTotal
+    if (scopeType === 'type_off_budget') return p.offBudgetAccountsTotal
     if (scopeType === 'type_debt_receivable') return p.debtReceivableTotal
     if (scopeType === 'type_debt_payable') return -p.debtPayableTotal
     if (scopeType === 'account' && selectedAccountId) {
@@ -195,16 +203,42 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
 
   // Fluxo mensal agregado filtrado pelo escopo
   const monthlyFlowData = useMemo(() => {
+    const activeAccountMap = new Map(activeAccounts.filter(a => a.id).map(a => [a.id!, a]))
+
+    const isAccountInScope = (accountId?: string): boolean => {
+      if (!accountId) return false
+      const acc = activeAccountMap.get(accountId)
+      if (!acc) return false
+      if (scopeType === 'all') return true
+      if (scopeType === 'macro_on_budget') return acc.type === 'checking' || acc.type === 'credit_card'
+      if (scopeType === 'macro_off_budget') return acc.type === 'off_budget'
+      if (scopeType === 'type_checking') return acc.type === 'checking'
+      if (scopeType === 'type_credit_card') return acc.type === 'credit_card'
+      if (scopeType === 'type_off_budget') return acc.type === 'off_budget'
+      if (scopeType === 'account') return acc.id === selectedAccountId
+      return false
+    }
+
+    // Normaliza limites de data (00:00:00 até 23:59:59) e respeita início contábil
+    const flowStart = new Date(startDate)
+    const accountingStartStr = getAccountingStartDate()
+    if (accountingStartStr) {
+      const [y, m, d] = accountingStartStr.split('-').map(Number)
+      const accStartDate = new Date(y, m - 1, d)
+      if (accStartDate > flowStart) {
+        flowStart.setTime(accStartDate.getTime())
+      }
+    }
+    flowStart.setHours(0, 0, 0, 0)
+
+    const flowEnd = new Date(endDate)
+    flowEnd.setHours(23, 59, 59, 999)
+
     const map = new Map<string, { income: number; expense: number; net: number; date: Date }>()
 
     for (const tx of allTransactions) {
       const txDate = new Date(tx.date)
-      if (isBefore(txDate, startDate) || isBefore(endDate, txDate)) continue
-
-      // Se filtrou por conta específica
-      if (scopeType === 'account' && selectedAccountId && tx.accountId !== selectedAccountId && tx.transferAccountId !== selectedAccountId) {
-        continue
-      }
+      if (isBefore(txDate, flowStart) || isBefore(flowEnd, txDate)) continue
 
       // Respeita categorias ocultas nos relatórios
       if (hiddenCategoryIds && hiddenCategoryIds.size > 0) {
@@ -219,12 +253,31 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
         }
       }
 
+      const amount = Number(tx.amount || 0)
+      if (amount <= 0) continue
+
+      let deltaIncome = 0
+      let deltaExpense = 0
+
+      if (tx.type === 'income') {
+        if (isAccountInScope(tx.accountId)) deltaIncome = amount
+      } else if (tx.type === 'expense') {
+        if (isAccountInScope(tx.accountId)) deltaExpense = amount
+      } else if (tx.type === 'transfer') {
+        const srcIn = isAccountInScope(tx.accountId)
+        const dstIn = isAccountInScope(tx.transferAccountId)
+        // Transferência que cruza a fronteira do escopo conta como saída ou entrada no escopo
+        if (srcIn && !dstIn) deltaExpense = amount
+        else if (!srcIn && dstIn) deltaIncome = amount
+      }
+
+      if (deltaIncome === 0 && deltaExpense === 0) continue
+
       const mKey = format(txDate, 'yyyy-MM')
       const current = map.get(mKey) || { income: 0, expense: 0, net: 0, date: txDate }
 
-      if (tx.type === 'income') current.income += tx.amount
-      else if (tx.type === 'expense') current.expense += tx.amount
-
+      current.income += deltaIncome
+      current.expense += deltaExpense
       current.net = current.income - current.expense
       map.set(mKey, current)
     }
@@ -236,7 +289,7 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
         label: format(new Date(mKey + '-01T12:00:00'), 'MMM/yy', { locale: ptBR }),
         ...val,
       }))
-  }, [allTransactions, startDate, endDate, scopeType, selectedAccountId, hiddenCategoryIds])
+  }, [allTransactions, activeAccounts, startDate, endDate, scopeType, selectedAccountId, hiddenCategoryIds])
 
   // Estatísticas principais no escopo ativo
   const stats = useMemo(() => {
@@ -252,8 +305,11 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
       }
     }
     const start = getPointValue(points[0])
+    const isProjectionOnly = points.length > 1 && !points[0].isFuture && points[1].isFuture
     const todayOrPast = [...points].reverse().find(p => !p.isFuture)
-    const currentPoint = todayOrPast ?? points[points.length - 1]
+    const currentPoint = isProjectionOnly
+      ? points[points.length - 1]
+      : (todayOrPast ?? points[points.length - 1])
     const current = getPointValue(currentPoint)
     const diff = current - start
     const pct = start !== 0 ? (diff / Math.abs(start)) * 100 : 0
@@ -265,25 +321,29 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
     return { current, start, diff, pct, min, max, avg }
   }, [points, getPointValue])
 
-  // Ponto ativo sob inspeção (quando não estiver inspecionando, seleciona o ponto de Hoje ou último ponto histórico)
+  // Ponto ativo sob inspeção (em projeções puras usa o fim da projeção; nos demais, Hoje ou último histórico)
   const activePoint: NetWorthPoint | null = useMemo(() => {
     if (activePointIndex !== null && points[activePointIndex]) {
       return points[activePointIndex]
     }
     if (points.length === 0) return null
+    const isProjectionOnly = points.length > 1 && !points[0].isFuture && points[1].isFuture
+    if (isProjectionOnly) return points[points.length - 1]
     const todayOrPast = [...points].reverse().find(p => !p.isFuture)
     return todayOrPast ?? points[points.length - 1]
   }, [activePointIndex, points])
 
   const activePointVal = activePoint ? getPointValue(activePoint) : stats.current
 
-  // ── Geometria e Escalas SVG Adaptativas ─────────────────────────────────────
-  const svgWidth = 800
-  const svgHeight = 310
-  const padTop = 30
-  const padBottom = 35
-  const padLeft = 52
-  const padRight = 16
+  // ── Geometria e Escalas SVG Adaptativas (1 unidade SVG = 1px CSS) ───────────
+  const isCompact = containerWidth < 520
+  const svgWidth = Math.max(280, containerWidth)
+  const svgHeight = isCompact ? 235 : 310
+  const padTop = isCompact ? 24 : 30
+  const padBottom = isCompact ? 28 : 34
+  const padLeft = isCompact ? 62 : 68
+  const padRight = isCompact ? 12 : 16
+  const axisFontSize = isCompact ? 11 : 11.5
 
   const chartW = svgWidth - padLeft - padRight
   const chartH = svgHeight - padTop - padBottom
@@ -299,7 +359,9 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
         liabilityCoords: [],
         pathD: '',
         areaD: '',
+        assetsPathD: '',
         assetsAreaD: '',
+        liabilitiesPathD: '',
         liabilitiesAreaD: '',
         yTicks: [],
         zeroY: 0,
@@ -311,23 +373,34 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
     const assetValues = points.map(p => p.assets)
     const liabilityValues = points.map(p => p.liabilities)
 
-    let minVal = viewMode === 'assets_liabilities'
-      ? Math.min(...currentScopeValues, ...liabilityValues.map(v => -v))
-      : Math.min(...currentScopeValues)
+    let minVal: number
+    let maxVal: number
 
-    let maxVal = viewMode === 'assets_liabilities'
-      ? Math.max(...currentScopeValues, ...assetValues)
-      : Math.max(...currentScopeValues)
+    if (effectiveViewMode === 'assets_liabilities') {
+      // Ambos Ativos e Dívidas são exibidos como magnitudes positivas a partir de 0
+      // para comparação visual direta (verde acima do vermelho = patrimônio positivo)
+      minVal = 0
+      maxVal = Math.max(...assetValues, ...liabilityValues, 0)
+      if (maxVal === 0) {
+        maxVal = 1000
+      } else {
+        maxVal += maxVal * 0.1
+      }
+    } else {
+      minVal = Math.min(...currentScopeValues)
+      maxVal = Math.max(...currentScopeValues)
 
-    if (minVal === maxVal) {
-      minVal -= 1000
-      maxVal += 1000
+      if (minVal === maxVal) {
+        minVal -= 1000
+        maxVal += 1000
+      }
+
+      // Margem de respiro de 8% no topo e base
+      const rawRange = maxVal - minVal
+      minVal -= rawRange * 0.08
+      maxVal += rawRange * 0.08
     }
 
-    // Margem de respiro de 8% no topo e base
-    const rawRange = maxVal - minVal
-    minVal -= rawRange * 0.08
-    maxVal += rawRange * 0.08
     const range = maxVal - minVal
 
     const getY = (val: number) => padTop + chartH - ((val - minVal) / range) * chartH
@@ -351,8 +424,9 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
       y: getY(p.liabilities),
     }))
 
-    // Índice do ponto mais próximo de hoje (para linha divisória HOJE)
-    const todayIndex = points.findIndex(p => p.isFuture)
+    // Índice exato do ponto de Hoje quando há transição passado → futuro
+    const firstFutureIndex = points.findIndex(p => p.isFuture)
+    const todayIndex = firstFutureIndex > 0 ? firstFutureIndex - 1 : -1
 
     // Path de Área do Patrimônio Líquido / Escopo
     const pathD = pointCoords.reduce((acc, pt, i) => `${acc} ${i === 0 ? 'M' : 'L'} ${pt.x} ${pt.y}`, '')
@@ -385,13 +459,36 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
       liabilityCoords,
       pathD,
       areaD,
+      assetsPathD,
       assetsAreaD,
+      liabilitiesPathD,
       liabilitiesAreaD,
       yTicks,
       zeroY,
       todayIndex,
     }
-  }, [points, chartW, chartH, padTop, padLeft, viewMode, getPointValue])
+  }, [points, chartW, chartH, padTop, padLeft, effectiveViewMode, getPointValue])
+
+  // Ticks do Eixo X distribuídos com espaçamento mínimo em px para evitar sobreposição
+  const xTicks = useMemo(() => {
+    const coords = chartScale.pointCoords
+    if (coords.length === 0) return []
+    if (coords.length === 1) return [coords[0]]
+
+    const minGap = isCompact ? 64 : 80
+    const selected: typeof coords = []
+    const last = coords[coords.length - 1]
+
+    for (let i = 0; i < coords.length - 1; i++) {
+      const pt = coords[i]
+      const prev = selected[selected.length - 1]
+      if ((!prev || pt.x - prev.x >= minGap) && last.x - pt.x >= minGap * 0.85) {
+        selected.push(pt)
+      }
+    }
+    selected.push(last)
+    return selected
+  }, [chartScale.pointCoords, isCompact])
 
   // Manipulador de movimento do mouse e toque para o Crosshair HUD
   const handleInspectCoord = useCallback((clientX: number, target: SVGSVGElement) => {
@@ -585,6 +682,21 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
           <button
             type="button"
             onClick={() => {
+              setScopeType('type_off_budget')
+              setSelectedAccountId('')
+            }}
+            className={`px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-all ${
+              scopeType === 'type_off_budget'
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            📈 Invest./Dívidas
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
               setScopeType('type_debt_receivable')
               setSelectedAccountId('')
             }}
@@ -663,7 +775,7 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
             type="button"
             onClick={() => setViewMode('area')}
             className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
-              viewMode === 'area'
+              effectiveViewMode === 'area'
                 ? 'bg-indigo-600 text-white shadow-sm'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
@@ -678,11 +790,11 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
               type="button"
               onClick={() => setViewMode('assets_liabilities')}
               className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
-                viewMode === 'assets_liabilities'
+                effectiveViewMode === 'assets_liabilities'
                   ? 'bg-indigo-600 text-white shadow-sm'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
-              title="Ativos vs Passivos"
+              title="Ativos vs Dívidas"
             >
               <Layers className="w-3.5 h-3.5" />
               <span>Ativos/Dívidas</span>
@@ -693,7 +805,7 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
             type="button"
             onClick={() => setViewMode('monthly_flow')}
             className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
-              viewMode === 'monthly_flow'
+              effectiveViewMode === 'monthly_flow'
                 ? 'bg-indigo-600 text-white shadow-sm'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
@@ -706,40 +818,6 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
 
         {/* Timeframes e Indicadores */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 select-none scrollbar-none">
-          
-          {/* Toggle de Projeção Futura */}
-          <button
-            type="button"
-            onClick={() => setIncludeFuture(!includeFuture)}
-            className={`flex items-center gap-1 px-2 py-1 rounded-xl text-[11px] font-bold border transition-all whitespace-nowrap ${
-              includeFuture
-                ? 'bg-indigo-500/25 text-indigo-300 border-indigo-500/50 shadow-sm'
-                : 'bg-slate-950/40 text-slate-500 border-slate-800 hover:text-slate-300'
-            }`}
-            title="Incluir projeção futura"
-          >
-            <Sparkles className="w-3 h-3" />
-            <span>+Futuro</span>
-          </button>
-
-          {/* Toggles de Indicadores */}
-          {viewMode !== 'monthly_flow' && (
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => setShowExtremes(!showExtremes)}
-                className={`px-1.5 py-1 rounded-lg text-[10px] font-bold border transition-colors ${
-                  showExtremes
-                    ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
-                    : 'bg-slate-950/40 text-slate-500 border-slate-800 hover:text-slate-300'
-                }`}
-                title="Máxima e Mínima"
-              >
-                MÁX
-              </button>
-            </div>
-          )}
-
           {/* Presets de Período */}
           <div className="flex items-center gap-0.5 bg-slate-950/80 p-0.5 rounded-xl border border-slate-800">
             {([
@@ -828,47 +906,50 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
               </div>
             ) : (
               <div className="space-y-2.5">
-                {monthlyFlowData.map(item => {
+                {(() => {
                   const maxVal = Math.max(
-                    ...monthlyFlowData.map(d => Math.max(d.income, d.expense))
+                    ...monthlyFlowData.map(d => Math.max(d.income, d.expense)),
+                    0
                   )
-                  const incPct = maxVal > 0 ? (item.income / maxVal) * 100 : 0
-                  const expPct = maxVal > 0 ? (item.expense / maxVal) * 100 : 0
+                  return monthlyFlowData.map(item => {
+                    const incPct = maxVal > 0 ? (item.income / maxVal) * 100 : 0
+                    const expPct = maxVal > 0 ? (item.expense / maxVal) * 100 : 0
 
-                  return (
-                    <div key={item.monthKey} className="p-2.5 bg-slate-950/40 rounded-xl border border-slate-800/80 space-y-1.5">
-                      <div className="flex items-center justify-between text-[11px] sm:text-xs">
-                        <span className="font-bold text-slate-200 capitalize">{item.label}</span>
-                        <div className="flex items-center gap-2.5 tabular-nums">
-                          <span className="text-emerald-400 font-semibold">+{formatCurrency(item.income)}</span>
-                          <span className="text-rose-400 font-semibold">-{formatCurrency(item.expense)}</span>
-                          <span
-                            className={`font-bold ${
-                              item.net >= 0 ? 'text-emerald-300' : 'text-rose-300'
-                            }`}
-                          >
-                            Líq: {formatCurrency(item.net)}
-                          </span>
+                    return (
+                      <div key={item.monthKey} className="p-2.5 bg-slate-950/40 rounded-xl border border-slate-800/80 space-y-1.5">
+                        <div className="flex items-center justify-between flex-wrap gap-x-2.5 gap-y-1 text-[11px] sm:text-xs">
+                          <span className="font-bold text-slate-200 capitalize">{item.label}</span>
+                          <div className="flex items-center flex-wrap gap-x-2.5 gap-y-0.5 tabular-nums">
+                            <span className="text-emerald-400 font-semibold">+{formatCurrency(item.income)}</span>
+                            <span className="text-rose-400 font-semibold">-{formatCurrency(item.expense)}</span>
+                            <span
+                              className={`font-bold ${
+                                item.net >= 0 ? 'text-emerald-300' : 'text-rose-300'
+                              }`}
+                            >
+                              Líq: {formatCurrency(item.net)}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <div className="w-full bg-slate-800/60 rounded-full h-1.5 overflow-hidden flex justify-end">
+                            <div
+                              className="bg-emerald-500 h-full rounded-full transition-all duration-500"
+                              style={{ width: `${incPct}%` }}
+                            />
+                          </div>
+                          <div className="w-full bg-slate-800/60 rounded-full h-1.5 overflow-hidden">
+                            <div
+                              className="bg-rose-500 h-full rounded-full transition-all duration-500"
+                              style={{ width: `${expPct}%` }}
+                            />
+                          </div>
                         </div>
                       </div>
-
-                      <div className="grid grid-cols-2 gap-2">
-                        <div className="w-full bg-slate-800/60 rounded-full h-1.5 overflow-hidden flex justify-end">
-                          <div
-                            className="bg-emerald-500 h-full rounded-full transition-all duration-500"
-                            style={{ width: `${incPct}%` }}
-                          />
-                        </div>
-                        <div className="w-full bg-slate-800/60 rounded-full h-1.5 overflow-hidden">
-                          <div
-                            className="bg-rose-500 h-full rounded-full transition-all duration-500"
-                            style={{ width: `${expPct}%` }}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  )
-                })}
+                    )
+                  })
+                })()}
               </div>
             )}
           </div>
@@ -899,21 +980,28 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
                         </span>
                       )}
                     </div>
-                    <div className="flex items-center gap-2.5">
+                    {effectiveViewMode === 'assets_liabilities' ? (
+                      <div className="flex items-center gap-3 flex-wrap tabular-nums">
+                        <span className="flex items-center gap-1.5 text-emerald-400 font-semibold">
+                          <span className="w-2 h-2 rounded-full bg-emerald-400 flex-shrink-0" />
+                          <span className="text-slate-400 font-normal">Ativos:</span>
+                          {formatCurrency(activePoint.assets)}
+                        </span>
+                        <span className="flex items-center gap-1.5 text-rose-400 font-semibold">
+                          <span className="w-2 h-2 rounded-full bg-rose-400 flex-shrink-0" />
+                          <span className="text-slate-400 font-normal">Dívidas:</span>
+                          {formatCurrency(activePoint.liabilities)}
+                        </span>
+                        <span className="flex items-center gap-1 font-extrabold" style={{ color: scopeConfig.color }}>
+                          <span className="text-slate-400 font-normal">Líquido:</span>
+                          {formatCurrency(activePoint.netWorth)}
+                        </span>
+                      </div>
+                    ) : (
                       <span className="font-extrabold tabular-nums" style={{ color: scopeConfig.color }}>
                         {formatCurrency(activePointVal)}
                       </span>
-                      {viewMode === 'assets_liabilities' && (
-                        <>
-                          <span className="text-emerald-400 font-semibold tabular-nums hidden sm:inline">
-                            Ativos: {formatCurrency(activePoint.assets)}
-                          </span>
-                          <span className="text-rose-400 font-semibold tabular-nums hidden sm:inline">
-                            Dívidas: {formatCurrency(activePoint.liabilities)}
-                          </span>
-                        </>
-                      )}
-                    </div>
+                    )}
                   </div>
                 )}
 
@@ -936,13 +1024,13 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
 
                     {/* Gradiente de Ativos */}
                     <linearGradient id="assetsGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#10b981" stopOpacity="0.35" />
+                      <stop offset="0%" stopColor="#10b981" stopOpacity="0.22" />
                       <stop offset="100%" stopColor="#10b981" stopOpacity="0.0" />
                     </linearGradient>
 
                     {/* Gradiente de Passivos */}
                     <linearGradient id="liabilitiesGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#f43f5e" stopOpacity="0.35" />
+                      <stop offset="0%" stopColor="#f43f5e" stopOpacity="0.22" />
                       <stop offset="100%" stopColor="#f43f5e" stopOpacity="0.0" />
                     </linearGradient>
                   </defs>
@@ -960,9 +1048,9 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
                       />
                       <text
                         x={padLeft - 6}
-                        y={tick.y + 3.5}
-                        fill="#64748b"
-                        fontSize="9.5"
+                        y={tick.y + 4}
+                        fill="#94a3b8"
+                        fontSize={axisFontSize}
                         fontWeight="600"
                         textAnchor="end"
                         className="font-mono"
@@ -998,19 +1086,25 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
                         opacity="0.65"
                       />
                       <rect
-                        x={chartScale.pointCoords[chartScale.todayIndex].x - 16}
-                        y={padTop - 12}
-                        width="32"
-                        height="12"
+                        x={Math.min(
+                          Math.max(chartScale.pointCoords[chartScale.todayIndex].x - 19, padLeft),
+                          svgWidth - padRight - 38
+                        )}
+                        y={padTop - 16}
+                        width="38"
+                        height="14"
                         rx="3"
                         fill="#4f46e5"
                         opacity="0.95"
                       />
                       <text
-                        x={chartScale.pointCoords[chartScale.todayIndex].x}
-                        y={padTop - 3}
+                        x={Math.min(
+                          Math.max(chartScale.pointCoords[chartScale.todayIndex].x, padLeft + 19),
+                          svgWidth - padRight - 19
+                        )}
+                        y={padTop - 5.5}
                         fill="#ffffff"
-                        fontSize="8"
+                        fontSize="9.5"
                         fontWeight="bold"
                         textAnchor="middle"
                       >
@@ -1020,7 +1114,7 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
                   )}
 
                   {/* Renderização do Modo de Visualização */}
-                  {viewMode === 'area' ? (
+                  {effectiveViewMode === 'area' ? (
                     <>
                       {/* Área Preenchida com Gradiente */}
                       <path d={chartScale.areaD} fill="url(#scopeGrad)" />
@@ -1043,10 +1137,10 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
                       {/* Ativos (Verde) */}
                       <path d={chartScale.assetsAreaD} fill="url(#assetsGrad)" />
                       <path
-                        d={chartScale.assetsAreaD}
+                        d={chartScale.assetsPathD}
                         fill="none"
                         stroke="#34d399"
-                        strokeWidth="2"
+                        strokeWidth="2.5"
                         strokeLinecap="round"
                         strokeLinejoin="round"
                       />
@@ -1054,107 +1148,31 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
                       {/* Dívidas / Passivos (Vermelho) */}
                       <path d={chartScale.liabilitiesAreaD} fill="url(#liabilitiesGrad)" />
                       <path
-                        d={chartScale.liabilitiesAreaD}
+                        d={chartScale.liabilitiesPathD}
                         fill="none"
                         stroke="#fb7185"
-                        strokeWidth="2"
+                        strokeWidth="2.5"
                         strokeLinecap="round"
                         strokeLinejoin="round"
                       />
                     </>
                   )}
 
-                  {/* Overlays de Linhas de Máxima e Mínima */}
-                  {showExtremes && points.length > 0 && (
-                    <>
-                      {/* Linha de ATH (Máxima) */}
-                      <g>
-                        {(() => {
-                          const maxCoord = chartScale.pointCoords.find(pt => pt.value === stats.max)
-                          if (!maxCoord) return null
-                          return (
-                            <>
-                              <line
-                                x1={padLeft}
-                                y1={maxCoord.y}
-                                x2={svgWidth - padRight}
-                                y2={maxCoord.y}
-                                stroke="#10b981"
-                                strokeWidth="1"
-                                strokeDasharray="2 4"
-                                opacity="0.6"
-                              />
-                              <text
-                                x={svgWidth - padRight}
-                                y={maxCoord.y - 4}
-                                fill="#34d399"
-                                fontSize="9"
-                                fontWeight="bold"
-                                textAnchor="end"
-                              >
-                                MÁX {formatCompactValue(stats.max)}
-                              </text>
-                            </>
-                          )
-                        })()}
-                      </g>
-
-                      {/* Linha de ATL (Mínima) */}
-                      <g>
-                        {(() => {
-                          const minCoord = chartScale.pointCoords.find(pt => pt.value === stats.min)
-                          if (!minCoord) return null
-                          return (
-                            <>
-                              <line
-                                x1={padLeft}
-                                y1={minCoord.y}
-                                x2={svgWidth - padRight}
-                                y2={minCoord.y}
-                                stroke="#f43f5e"
-                                strokeWidth="1"
-                                strokeDasharray="2 4"
-                                opacity="0.6"
-                              />
-                              <text
-                                x={svgWidth - padRight}
-                                y={minCoord.y + 11}
-                                fill="#fb7185"
-                                fontSize="9"
-                                fontWeight="bold"
-                                textAnchor="end"
-                              >
-                                MÍN {formatCompactValue(stats.min)}
-                              </text>
-                            </>
-                          )
-                        })()}
-                      </g>
-                    </>
-                  )}
-
                   {/* Eixo X com Labels de Datas Adaptativos */}
-                  {chartScale.pointCoords
-                    .filter((_, idx) => {
-                      const total = chartScale.pointCoords.length
-                      if (total <= 5) return true
-                      const step = Math.ceil(total / 5)
-                      return idx % step === 0 || idx === total - 1
-                    })
-                    .map((pt, i) => (
-                      <text
-                        key={i}
-                        x={pt.x}
-                        y={svgHeight - 10}
-                        fill={pt.point.isFuture ? '#818cf8' : '#64748b'}
-                        fontSize="9.5"
-                        fontWeight={pt.point.isFuture ? 'bold' : '600'}
-                        textAnchor="middle"
-                        className="font-mono"
-                      >
-                        {pt.point.dateLabel}
-                      </text>
-                    ))}
+                  {xTicks.map((pt, i) => (
+                    <text
+                      key={pt.index}
+                      x={pt.x}
+                      y={svgHeight - 8}
+                      fill={pt.point.isFuture ? '#818cf8' : '#94a3b8'}
+                      fontSize={axisFontSize}
+                      fontWeight={pt.point.isFuture ? 'bold' : '600'}
+                      textAnchor={i === 0 ? 'start' : i === xTicks.length - 1 ? 'end' : 'middle'}
+                      className="font-mono"
+                    >
+                      {pt.point.dateLabel}
+                    </text>
+                  ))}
 
                   {/* Crosshair (Mira) Interativo para Mouse e Touch */}
                   {activePointIndex !== null && chartScale.pointCoords[activePointIndex] && (
@@ -1171,31 +1189,60 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
                         opacity="0.8"
                       />
 
-                      {/* Linha Horizontal da Mira */}
-                      <line
-                        x1={padLeft}
-                        y1={chartScale.pointCoords[activePointIndex].y}
-                        x2={svgWidth - padRight}
-                        y2={chartScale.pointCoords[activePointIndex].y}
-                        stroke="#a5b4fc"
-                        strokeWidth="1"
-                        strokeDasharray="3 3"
-                        opacity="0.5"
-                      />
+                      {effectiveViewMode === 'assets_liabilities' ? (
+                        <>
+                          {/* Ponto de Ativos (Verde) */}
+                          {chartScale.assetCoords[activePointIndex] && (
+                            <circle
+                              cx={chartScale.assetCoords[activePointIndex].x}
+                              cy={chartScale.assetCoords[activePointIndex].y}
+                              r="5"
+                              fill="#10b981"
+                              stroke="#ffffff"
+                              strokeWidth="2"
+                            />
+                          )}
+                          {/* Ponto de Dívidas (Vermelho) */}
+                          {chartScale.liabilityCoords[activePointIndex] && (
+                            <circle
+                              cx={chartScale.liabilityCoords[activePointIndex].x}
+                              cy={chartScale.liabilityCoords[activePointIndex].y}
+                              r="5"
+                              fill="#f43f5e"
+                              stroke="#ffffff"
+                              strokeWidth="2"
+                            />
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          {/* Linha Horizontal da Mira */}
+                          <line
+                            x1={padLeft}
+                            y1={chartScale.pointCoords[activePointIndex].y}
+                            x2={svgWidth - padRight}
+                            y2={chartScale.pointCoords[activePointIndex].y}
+                            stroke="#a5b4fc"
+                            strokeWidth="1"
+                            strokeDasharray="3 3"
+                            opacity="0.5"
+                          />
 
-                      {/* Ponto de Destaque Pulsante com Cor do Escopo */}
-                      <circle
-                        cx={chartScale.pointCoords[activePointIndex].x}
-                        cy={chartScale.pointCoords[activePointIndex].y}
-                        r="6"
-                        fill={scopeConfig.color}
-                        stroke="#ffffff"
-                        strokeWidth="2.5"
-                        className="animate-pulse"
-                        style={{
-                          filter: `drop-shadow(0 0 8px ${scopeConfig.color})`,
-                        }}
-                      />
+                          {/* Ponto de Destaque Pulsante com Cor do Escopo */}
+                          <circle
+                            cx={chartScale.pointCoords[activePointIndex].x}
+                            cy={chartScale.pointCoords[activePointIndex].y}
+                            r="6"
+                            fill={scopeConfig.color}
+                            stroke="#ffffff"
+                            strokeWidth="2.5"
+                            className="animate-pulse"
+                            style={{
+                              filter: `drop-shadow(0 0 8px ${scopeConfig.color})`,
+                            }}
+                          />
+                        </>
+                      )}
                     </g>
                   )}
                 </svg>

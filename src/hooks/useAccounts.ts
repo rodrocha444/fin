@@ -41,8 +41,8 @@ export function useAccountBalance(accountId: string | undefined): number | undef
       if (tx.accountId === accountId) {
         const amount = Number(tx.amount || 0)
         if (account.type === 'credit_card') {
-          if (tx.type === 'expense') balance -= amount
-          else if (tx.type === 'income' || tx.type === 'transfer') balance += amount
+          if (tx.type === 'expense' || tx.type === 'transfer') balance -= amount
+          else if (tx.type === 'income') balance += amount
         } else {
           if (tx.type === 'income') balance += amount
           else if (tx.type === 'expense' || tx.type === 'transfer') balance -= amount
@@ -89,8 +89,8 @@ export function useAllBalances(): Map<string, number> | undefined {
         if (tx.accountId === acc.id) {
           const amount = Number(tx.amount || 0)
           if (acc.type === 'credit_card') {
-            if (tx.type === 'expense') balance -= amount
-            else if (tx.type === 'income' || tx.type === 'transfer') balance += amount
+            if (tx.type === 'expense' || tx.type === 'transfer') balance -= amount
+            else if (tx.type === 'income') balance += amount
           } else {
             if (tx.type === 'income') balance += amount
             else if (tx.type === 'expense' || tx.type === 'transfer') balance -= amount

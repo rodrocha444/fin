@@ -32,6 +32,7 @@ export default function PieChart({
   onSliceClick,
 }: PieChartProps) {
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null)
+  const [selectedSliceId, setSelectedSliceId] = useState<string | null>(null)
 
   const total = useMemo(() => {
     return data.reduce((sum, item) => sum + (item.value > 0 ? item.value : 0), 0)
@@ -40,6 +41,12 @@ export default function PieChart({
   const validSlices = useMemo(() => {
     return data.filter(d => d.value > 0)
   }, [data])
+
+  const selectedIndex = useMemo(() => {
+    if (!selectedSliceId) return null
+    const idx = validSlices.findIndex(s => s.id === selectedSliceId)
+    return idx >= 0 ? idx : null
+  }, [selectedSliceId, validSlices])
 
   const center = size / 2
   const outerRadius = (size / 2) * 0.92
@@ -110,11 +117,21 @@ export default function PieChart({
     })
   }, [validSlices, total, center, outerRadius, innerRadius])
 
-  const activeSlice = hoveredIndex !== null ? validSlices[hoveredIndex] : null
+  const activeIndex = hoveredIndex !== null ? hoveredIndex : selectedIndex
+  const activeSlice = activeIndex !== null ? validSlices[activeIndex] : null
   const activePercentage =
-    hoveredIndex !== null && total > 0 && activeSlice
+    activeIndex !== null && total > 0 && activeSlice
       ? ((activeSlice.value / total) * 100).toFixed(1)
       : null
+
+  const handleSliceClick = (slice: PieSlice, e: React.MouseEvent) => {
+    e.stopPropagation()
+    if (selectedSliceId === slice.id) {
+      onSliceClick?.(slice)
+    } else {
+      setSelectedSliceId(slice.id)
+    }
+  }
 
   if (total <= 0 || validSlices.length === 0) {
     return (
@@ -131,7 +148,11 @@ export default function PieChart({
   }
 
   return (
-    <div className="relative flex items-center justify-center" style={{ width: size, height: size }}>
+    <div
+      className="relative flex items-center justify-center"
+      style={{ width: size, height: size }}
+      onClick={() => setSelectedSliceId(null)}
+    >
       <svg
         width={size}
         height={size}
@@ -140,19 +161,18 @@ export default function PieChart({
       >
         <g>
           {paths.map((slice) => {
-            const isHovered = hoveredIndex === slice.index
+            const isHighlighted = activeIndex === slice.index
             return (
               <g
                 key={slice.id}
                 className="transition-transform duration-200 ease-out cursor-pointer"
                 style={{
                   transformOrigin: `${center}px ${center}px`,
-                  transform: isHovered ? 'scale(1.045)' : 'scale(1)',
+                  transform: isHighlighted ? 'scale(1.045)' : 'scale(1)',
                 }}
                 onMouseEnter={() => setHoveredIndex(slice.index)}
                 onMouseLeave={() => setHoveredIndex(null)}
-                onTouchStart={() => setHoveredIndex(slice.index)}
-                onClick={() => onSliceClick?.(slice)}
+                onClick={e => handleSliceClick(slice, e)}
               >
                 {slice.paths.map((d, pIdx) => (
                   <path
@@ -161,8 +181,8 @@ export default function PieChart({
                     fill={slice.color}
                     className="transition-all duration-200"
                     style={{
-                      opacity: hoveredIndex === null ? 0.92 : isHovered ? 1 : 0.45,
-                      filter: isHovered ? 'drop-shadow(0 4px 10px rgba(0,0,0,0.5))' : 'none',
+                      opacity: activeIndex === null ? 0.92 : isHighlighted ? 1 : 0.45,
+                      filter: isHighlighted ? 'drop-shadow(0 4px 10px rgba(0,0,0,0.5))' : 'none',
                     }}
                   />
                 ))}

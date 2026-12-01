@@ -3,13 +3,14 @@ import { useMemo } from 'react'
 import {
   useAccountsQuery,
   useTransactionsQuery,
+  useInstallmentGroupsQuery,
   useDebtAccountsQuery,
   useDebtItemsQuery,
 } from '@/hooks/queries'
 import { format, addDays, addWeeks, addMonths, subDays, subWeeks, subMonths } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { getAccountingStartDate } from '@/utils/accountingPeriod'
-import { getDebtItemAmountAtDate } from '@/utils/debts'
+import { getDebtItemStateAtDate } from '@/utils/debts'
 
 export type Granularity = 'daily' | 'weekly' | 'monthly'
 
@@ -40,9 +41,10 @@ export function useNetWorthHistory(
 ): NetWorthPoint[] | undefined {
   const { data: accounts = [], isLoading: l1 } = useAccountsQuery()
   const { data: transactions = [], isLoading: l2 } = useTransactionsQuery()
+  const { data: installmentGroups = [], isLoading: l5 } = useInstallmentGroupsQuery()
   const { data: debtAccounts = [], isLoading: l3 } = useDebtAccountsQuery()
   const { data: debtItems = [], isLoading: l4 } = useDebtItemsQuery()
-  const isLoading = l1 || l2 || l3 || l4
+  const isLoading = l1 || l2 || l3 || l4 || l5
 
   return useMemo(() => {
     if (isLoading && accounts.length === 0) return undefined
@@ -94,7 +96,7 @@ export function useNetWorthHistory(
       addDate(limit)
       let curr = new Date(limit)
       let safety = 0
-      while (safety++ < 200) {
+      while (safety++ < 2000) {
         if (granularity === 'daily') curr = subDays(curr, 1)
         else if (granularity === 'weekly') curr = subWeeks(curr, 1)
         else curr = subMonths(curr, 1)
@@ -108,7 +110,7 @@ export function useNetWorthHistory(
       addDate(effectiveStart)
       let curr = new Date(effectiveStart)
       let safety = 0
-      while (safety++ < 200) {
+      while (safety++ < 2000) {
         if (granularity === 'daily') curr = addDays(curr, 1)
         else if (granularity === 'weekly') curr = addWeeks(curr, 1)
         else curr = addMonths(curr, 1)
@@ -123,7 +125,7 @@ export function useNetWorthHistory(
 
       let currPast = new Date(today)
       let safetyPast = 0
-      while (safetyPast++ < 150) {
+      while (safetyPast++ < 2000) {
         if (granularity === 'daily') currPast = subDays(currPast, 1)
         else if (granularity === 'weekly') currPast = subWeeks(currPast, 1)
         else currPast = subMonths(currPast, 1)
@@ -135,7 +137,7 @@ export function useNetWorthHistory(
 
       let currFuture = new Date(today)
       let safetyFuture = 0
-      while (safetyFuture++ < 150) {
+      while (safetyFuture++ < 2000) {
         if (granularity === 'daily') currFuture = addDays(currFuture, 1)
         else if (granularity === 'weekly') currFuture = addWeeks(currFuture, 1)
         else currFuture = addMonths(currFuture, 1)
@@ -153,9 +155,106 @@ export function useNetWorthHistory(
       return Math.abs(r) < 0.005 ? 0 : r
     }
 
+    // ── Pré-indexação para precisão contábil e performance ──────────────
+    // Mapa de data da compra (startDate) por grupo de parcelamento:
+    // Em cartões de crédito, o passivo total da compra parcelada surge na data da compra,
+    // mantendo 100% de paridade com AccountsPage, AccountDetailPage e KPI de Patrimônio Líquido.
+    const installmentStartMap = new Map<string, Date>()
+    for (const g of installmentGroups) {
+      if (g.id && g.startDate) {
+        installmentStartMap.set(g.id, new Date(g.startDate))
+      }
+    }
+    const knownGroupIds = new Set(installmentStartMap.keys())
+    for (const tx of transactions) {
+      if (tx.installmentGroupId && !knownGroupIds.has(tx.installmentGroupId)) {
+        const txDate = new Date(tx.date)
+        const existing = installmentStartMap.get(tx.installmentGroupId)
+        if (!existing || txDate < existing) {
+          installmentStartMap.set(tx.installmentGroupId, txDate)
+        }
+      }
+    }
+
+    const accountTypeMap = new Map(activeAccounts.map(a => [a.id!, a.type]))
+
+    // Eventos pré-agrupados por conta (com data efetiva e delta assinado)
+    const accountEventsMap = new Map<string, { effectiveTime: number; delta: number }[]>()
+    for (const acc of activeAccounts) {
+      if (acc.id) accountEventsMap.set(acc.id, [])
+    }
+
+    for (const tx of transactions) {
+      const amount = Number(tx.amount || 0)
+      const rawDate = new Date(tx.date)
+
+      // 1. Impacto na conta de origem
+      const srcType = accountTypeMap.get(tx.accountId)
+      if (srcType) {
+        const effectiveDate =
+          srcType === 'credit_card' && tx.installmentGroupId
+            ? (installmentStartMap.get(tx.installmentGroupId) ?? rawDate)
+            : rawDate
+
+        let delta = 0
+        if (srcType === 'credit_card') {
+          if (tx.type === 'expense' || tx.type === 'transfer') delta = -amount
+          else if (tx.type === 'income') delta = amount
+        } else {
+          if (tx.type === 'income') delta = amount
+          else if (tx.type === 'expense' || tx.type === 'transfer') delta = -amount
+        }
+
+        if (delta !== 0) {
+          accountEventsMap.get(tx.accountId)!.push({
+            effectiveTime: effectiveDate.getTime(),
+            delta,
+          })
+        }
+      }
+
+      // 2. Impacto na conta destino (transferência de entrada)
+      if (tx.type === 'transfer' && tx.transferAccountId && accountTypeMap.has(tx.transferAccountId)) {
+        accountEventsMap.get(tx.transferAccountId)!.push({
+          effectiveTime: rawDate.getTime(),
+          delta: amount,
+        })
+      }
+    }
+
+    // Data efetiva de início de cada conta: menor data entre createdAt e sua primeira movimentação
+    // Assim, contas criadas depois não projetam saldo inicial retroativamente para dias antes de existirem,
+    // mas contas com lançamentos retroativos mantêm o saldo inicial desde o primeiro lançamento.
+    const accountStartTimeMap = new Map<string, number>()
+    for (const acc of activeAccounts) {
+      if (!acc.id) continue
+      const created = new Date(acc.createdAt)
+      created.setHours(0, 0, 0, 0)
+      let startTime = created.getTime()
+
+      const events = accountEventsMap.get(acc.id) || []
+      for (const ev of events) {
+        const evDay = new Date(ev.effectiveTime)
+        evDay.setHours(0, 0, 0, 0)
+        if (evDay.getTime() < startTime) {
+          startTime = evDay.getTime()
+        }
+      }
+      accountStartTimeMap.set(acc.id, startTime)
+    }
+
+    // Pré-agrupa itens de cobrança por conta de cobrança
+    const debtItemsByAccount = new Map<string, typeof debtItems>()
+    for (const item of debtItems) {
+      const list = debtItemsByAccount.get(item.debtAccountId)
+      if (list) list.push(item)
+      else debtItemsByAccount.set(item.debtAccountId, [item])
+    }
+
     const points: NetWorthPoint[] = []
 
     for (const pDate of targetDates) {
+      const pTime = pDate.getTime()
       const isFuture = pDate > today
 
       let totalNetWorth = 0
@@ -173,32 +272,24 @@ export function useNetWorthHistory(
 
       const accountBalances: Record<string, number> = {}
 
-      // 1. Contas Bancárias e Cartões
+      // 1. Contas Bancárias, Cartões e Dívidas/Investimentos Off-Budget
       for (const acc of activeAccounts) {
         if (!acc.id) continue
-        let bal = Number(acc.initialBalance || 0)
-        // Se for cartão de crédito e tiver saldo inicial positivo, é saldo devedor inicial
-        if (acc.type === 'credit_card' && bal > 0) {
-          bal = -bal
-        }
+        const accStartTime = accountStartTimeMap.get(acc.id) ?? 0
 
-        // Transações reais até a data do ponto (todas as transações compõem o saldo acumulado)
-        for (const tx of transactions) {
-          const txDate = new Date(tx.date)
-          if (txDate > pDate) continue
-
-          if (tx.accountId === acc.id) {
-            if (acc.type === 'credit_card') {
-              if (tx.type === 'expense') bal -= tx.amount
-              else if (tx.type === 'income' || tx.type === 'transfer') bal += tx.amount
-            } else {
-              if (tx.type === 'income') bal += tx.amount
-              else if (tx.type === 'expense' || tx.type === 'transfer') bal -= tx.amount
-            }
+        let bal = 0
+        if (pTime >= accStartTime) {
+          bal = Number(acc.initialBalance || 0)
+          // Se for cartão de crédito e tiver saldo inicial positivo, é saldo devedor inicial
+          if (acc.type === 'credit_card' && bal > 0) {
+            bal = -bal
           }
 
-          if (tx.transferAccountId === acc.id && tx.type === 'transfer') {
-            bal += tx.amount
+          const events = accountEventsMap.get(acc.id) || []
+          for (const ev of events) {
+            if (ev.effectiveTime <= pTime) {
+              bal += ev.delta
+            }
           }
         }
 
@@ -224,33 +315,36 @@ export function useNetWorthHistory(
       // 2. Contas de Cobrança / Dívidas (Receivables & Payables)
       for (const dAcc of activeDebtAccounts) {
         if (!dAcc.id) continue
-        const items = debtItems.filter(i => i.debtAccountId === dAcc.id)
+        const items = debtItemsByAccount.get(dAcc.id) || []
         let dBal = 0
 
         for (const item of items) {
           const itemCreatedAt = new Date(item.createdAt)
           if (itemCreatedAt > pDate) continue
 
-          // Se estiver cancelado, ignora
-          if (item.status === 'cancelled') continue
-
-          // Se estiver liquidado:
-          if (item.status === 'settled') {
-            // Se não tem data de liquidação informada, considera liquidado e não entra no saldo
+          // Se estiver liquidado ou cancelado:
+          if (item.status === 'settled' || item.status === 'cancelled') {
+            // Se não tem data de baixa/cancelamento informada, não entra no saldo
             if (!item.settledDate) continue
-            // Se foi liquidado antes ou na data do ponto, já foi quitado
+            // Se foi liquidado/cancelado antes ou na data do ponto, já foi encerrado
             if (new Date(item.settledDate) <= pDate) continue
           }
 
-          const effectiveAmount = getDebtItemAmountAtDate(item, pDate)
+          // Em projeção futura, itens pendentes com vencimento futuro são projetados como liquidados no vencimento
+          if (isFuture && item.status === 'pending' && item.dueDate) {
+            const dueDate = new Date(item.dueDate)
+            if (dueDate > today && dueDate <= pDate) continue
+          }
+
+          const { amount: effectiveAmount, type: effectiveType } = getDebtItemStateAtDate(item, pDate)
           if (effectiveAmount > 0) {
-            if (item.type === 'receivable') {
+            if (effectiveType === 'receivable') {
               dBal += effectiveAmount
               debtReceivableTotal += effectiveAmount
               totalAssets += effectiveAmount
               totalNetWorth += effectiveAmount
               offBudgetTotal += effectiveAmount
-            } else if (item.type === 'payable') {
+            } else if (effectiveType === 'payable') {
               dBal -= effectiveAmount
               debtPayableTotal += effectiveAmount
               totalLiabilities += effectiveAmount
@@ -303,5 +397,5 @@ export function useNetWorthHistory(
     }
 
     return points
-  }, [accounts, transactions, debtAccounts, debtItems, startDate, endDate, granularity, isLoading])
+  }, [accounts, transactions, installmentGroups, debtAccounts, debtItems, startDate, endDate, granularity, isLoading])
 }
