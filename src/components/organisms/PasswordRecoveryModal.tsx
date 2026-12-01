@@ -16,6 +16,14 @@ export default function PasswordRecoveryModal() {
 
   if (!isPasswordRecovery) return null
 
+  const handleClose = () => {
+    setPassword('')
+    setConfirmPassword('')
+    setErrorMsg(null)
+    setSuccessMsg(null)
+    clearPasswordRecovery()
+  }
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     setErrorMsg(null)
@@ -36,7 +44,7 @@ export default function PasswordRecoveryModal() {
       await updateUserPassword(password)
       setSuccessMsg('Senha redefinida com sucesso!')
       setTimeout(() => {
-        clearPasswordRecovery()
+        handleClose()
       }, 1500)
     } catch (err: unknown) {
       const msg = (err as { message?: string })?.message || 'Falha ao redefinir a senha.'
@@ -49,7 +57,7 @@ export default function PasswordRecoveryModal() {
   return (
     <Modal
       isOpen={isPasswordRecovery}
-      onClose={clearPasswordRecovery}
+      onClose={handleClose}
       size="sm"
       title="Redefinir Senha"
       icon={
@@ -140,14 +148,14 @@ export default function PasswordRecoveryModal() {
         <div className="pt-2 flex justify-end gap-2">
           <button
             type="button"
-            onClick={clearPasswordRecovery}
+            onClick={handleClose}
             className="btn-secondary py-2 px-3 text-xs"
           >
             Depois
           </button>
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || Boolean(successMsg)}
             className="btn-primary py-2 px-4 text-xs font-semibold flex items-center gap-1.5"
           >
             {loading ? 'Salvando…' : 'Salvar Senha'}

@@ -8,11 +8,11 @@ import Logo from '@/components/atoms/Logo'
 
 type AuthMode = 'login' | 'register' | 'forgot'
 
-// Controle de acesso: auto-cadastro público desativado por padrão em instâncias privadas
-const ALLOW_PUBLIC_REGISTRATION = false
+// Controle de acesso: auto-cadastro público habilitado
+const ALLOW_PUBLIC_REGISTRATION = true
 
 export default function LoginPage() {
-  const { user, signIn, signUp, resetPassword, isConfigured } = useAuth()
+  const { user, signIn, signUp, resendConfirmation, resetPassword, isConfigured, authError, clearAuthError } = useAuth()
   const { resolvedTheme, toggleTheme } = useTheme()
   const location = useLocation()
   const navigate = useNavigate()
@@ -24,8 +24,12 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [resendingConfirmation, setResendingConfirmation] = useState(false)
+  const [pendingConfirmationEmail, setPendingConfirmationEmail] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
+
+  const displayedError = errorMsg || authError
 
   // Redireciona se já estiver autenticado
   if (user) {
@@ -33,20 +37,59 @@ export default function LoginPage() {
     return <Navigate to={from} replace />
   }
 
+  const switchMode = (nextMode: AuthMode) => {
+    setErrorMsg(null)
+    setSuccessMsg(null)
+    setPendingConfirmationEmail(null)
+    setPassword('')
+    setConfirmPassword('')
+    clearAuthError()
+    setMode(nextMode)
+  }
+
   const parseErrorMessage = (err: unknown): string => {
+    console.error('Erro na autenticação:', err)
     if (!err || typeof err !== 'object') return 'Ocorreu um erro inesperado.'
     const msg = (err as { message?: string }).message || ''
+    const lower = msg.toLowerCase()
     if (msg.includes('Invalid login credentials')) return 'E-mail ou senha incorretos.'
+    if (msg.includes('Email not confirmed')) return 'E-mail ainda não confirmado. Verifique sua caixa de entrada ou reenvie o link abaixo.'
     if (msg.includes('User already registered')) return 'Este e-mail já está cadastrado.'
     if (msg.includes('Password should be at least')) return 'A senha deve ter pelo menos 8 caracteres.'
-    if (msg.includes('rate limit')) return 'Muitas tentativas. Aguarde alguns instantes.'
+    if (msg.includes('Signups not allowed') || msg.includes('Signup is disabled')) return 'O cadastro de novas contas está desabilitado no servidor.'
+    if (msg.includes('Unable to validate email address')) return 'Informe um endereço de e-mail válido.'
+    if (lower.includes('rate limit')) return 'Muitas tentativas. Aguarde alguns instantes.'
+    if (
+      lower.includes('load failed') ||
+      lower.includes('failed to fetch') ||
+      lower.includes('networkerror') ||
+      lower.includes('network request failed')
+    ) {
+      return 'Falha de conexão com o Supabase (Load failed). Verifique a rede/VPN do dispositivo ou o envio de e-mail (SMTP) no painel do Supabase.'
+    }
     return msg || 'Falha ao autenticar. Tente novamente.'
+  }
+
+  const handleResendConfirmation = async () => {
+    if (!pendingConfirmationEmail || resendingConfirmation) return
+    setErrorMsg(null)
+    try {
+      setResendingConfirmation(true)
+      await resendConfirmation(pendingConfirmationEmail)
+      setSuccessMsg(`Novo link de confirmação enviado para ${pendingConfirmationEmail}. Verifique sua caixa de entrada.`)
+    } catch (err) {
+      setErrorMsg(parseErrorMessage(err))
+    } finally {
+      setResendingConfirmation(false)
+    }
   }
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     setErrorMsg(null)
     setSuccessMsg(null)
+    setPendingConfirmationEmail(null)
+    clearAuthError()
 
     if (!email.trim()) {
       setErrorMsg('Informe seu e-mail.')
@@ -89,10 +132,24 @@ export default function LoginPage() {
         const from = (location.state as { from?: { pathname?: string } })?.from?.pathname || '/budget'
         navigate(from, { replace: true })
       } else {
-        await signUp(email, password)
-        setSuccessMsg('Cadastro realizado! Se a confirmação de e-mail estiver ativa, cheque seu e-mail.')
+        const { needsEmailConfirmation } = await signUp(email, password)
+        if (needsEmailConfirmation) {
+          setPendingConfirmationEmail(email.trim())
+          setPassword('')
+          setConfirmPassword('')
+          setSuccessMsg(
+            'Conta criada! Enviamos um link de confirmação para o seu e-mail. Confirme seu cadastro para entrar.'
+          )
+        } else {
+          const from = (location.state as { from?: { pathname?: string } })?.from?.pathname || '/budget'
+          navigate(from, { replace: true })
+        }
       }
     } catch (err) {
+      const rawMsg = (err as { message?: string })?.message || ''
+      if (mode === 'login' && rawMsg.includes('Email not confirmed')) {
+        setPendingConfirmationEmail(email.trim())
+      }
       setErrorMsg(parseErrorMessage(err))
     } finally {
       setLoading(false)
@@ -155,10 +212,10 @@ export default function LoginPage() {
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-xl shadow-black/40">
           
           {/* Mensagens de Alerta */}
-          {errorMsg && (
+          {displayedError && (
             <div className="mb-6 p-3.5 bg-red-950/50 border border-red-800/80 rounded-xl flex items-start gap-2.5 text-xs text-red-200">
               <AlertCircle className="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5" />
-              <span>{errorMsg}</span>
+              <span>{displayedError}</span>
             </div>
           )}
 
@@ -166,6 +223,19 @@ export default function LoginPage() {
             <div className="mb-6 p-3.5 bg-emerald-950/50 border border-emerald-800/80 rounded-xl flex items-start gap-2.5 text-xs text-emerald-200">
               <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" />
               <span>{successMsg}</span>
+            </div>
+          )}
+
+          {pendingConfirmationEmail && (
+            <div className="mb-6 text-center">
+              <button
+                type="button"
+                disabled={resendingConfirmation}
+                onClick={handleResendConfirmation}
+                className="text-xs font-medium text-indigo-400 hover:text-indigo-300 disabled:opacity-50 transition-colors cursor-pointer"
+              >
+                {resendingConfirmation ? 'Reenviando confirmação...' : 'Reenviar e-mail de confirmação'}
+              </button>
             </div>
           )}
 
@@ -208,11 +278,7 @@ export default function LoginPage() {
                   {mode === 'login' && (
                     <button
                       type="button"
-                      onClick={() => {
-                        setErrorMsg(null)
-                        setSuccessMsg(null)
-                        setMode('forgot')
-                      }}
+                      onClick={() => switchMode('forgot')}
                       className="text-[11px] text-indigo-400 hover:text-indigo-300 transition-colors"
                     >
                       Esqueceu a senha?
@@ -231,7 +297,7 @@ export default function LoginPage() {
                     autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder={mode === 'register' ? 'No mínimo 8 caracteres' : '••••••••'}
+                    placeholder="••••••••"
                     className="w-full bg-slate-950 border border-slate-700/80 rounded-xl pl-9 pr-10 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all"
                   />
                   <button
@@ -327,11 +393,7 @@ export default function LoginPage() {
                 Não tem uma conta?{' '}
                 <button
                   type="button"
-                  onClick={() => {
-                    setErrorMsg(null)
-                    setSuccessMsg(null)
-                    setMode('register')
-                  }}
+                  onClick={() => switchMode('register')}
                   className="font-medium text-indigo-400 hover:text-indigo-300 transition-colors"
                 >
                   Cadastre-se gratuitamente
@@ -344,11 +406,7 @@ export default function LoginPage() {
                 Já possui uma conta?{' '}
                 <button
                   type="button"
-                  onClick={() => {
-                    setErrorMsg(null)
-                    setSuccessMsg(null)
-                    setMode('login')
-                  }}
+                  onClick={() => switchMode('login')}
                   className="font-medium text-indigo-400 hover:text-indigo-300 transition-colors"
                 >
                   Fazer login
@@ -359,11 +417,7 @@ export default function LoginPage() {
             {mode === 'forgot' && (
               <button
                 type="button"
-                onClick={() => {
-                  setErrorMsg(null)
-                  setSuccessMsg(null)
-                  setMode('login')
-                }}
+                onClick={() => switchMode('login')}
                 className="text-xs font-medium text-indigo-400 hover:text-indigo-300 transition-colors"
               >
                 Voltar para o login

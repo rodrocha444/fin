@@ -3,7 +3,7 @@ import { lazy, Suspense } from 'react'
 import { HashRouter, Routes, Route, Navigate } from 'react-router-dom'
 import Layout from '@/components/templates/Layout'
 import ProtectedRoute from '@/components/organisms/ProtectedRoute'
-import { AuthProvider } from '@/context/AuthContext'
+import { AuthProvider, useAuth } from '@/context/AuthContext'
 import { FinancialDataProvider } from '@/context/FinancialDataContext'
 import { ConfirmProvider } from '@/context/ConfirmContext'
 import { ThemeProvider } from '@/context/ThemeContext'
@@ -30,6 +30,47 @@ function PageFallback() {
   )
 }
 
+function AppRouter() {
+  const { isLoading } = useAuth()
+
+  // Aguarda a inicialização do Supabase Auth antes de montar o HashRouter,
+  // evitando que o redirecionamento de rota sobrescreva #access_token=...&type=recovery
+  if (isLoading) {
+    return <PageFallback />
+  }
+
+  return (
+    <HashRouter>
+      <Suspense fallback={<PageFallback />}>
+        <Routes>
+          {/* Rota pública de Autenticação */}
+          <Route path="/login" element={<LoginPage />} />
+
+          {/* Rotas protegidas (exigem sessão ativa) */}
+          <Route element={<ProtectedRoute />}>
+            <Route path="/" element={<Layout />}>
+              <Route index element={<Navigate to="/budget" replace />} />
+              <Route path="budget" element={<BudgetPage />} />
+              <Route path="accounts" element={<AccountsPage />} />
+              <Route path="accounts/:id" element={<AccountDetailPage />} />
+              <Route path="accounts/debt/:id" element={<DebtAccountPage />} />
+              <Route path="transactions" element={<Navigate to="/accounts" replace />} />
+              <Route path="debts" element={<Navigate to="/accounts" replace />} />
+              <Route path="debts/:id" element={<DebtAccountPage />} />
+              <Route path="scheduled" element={<Navigate to="/budget" replace />} />
+              <Route path="reports" element={<ReportsPage />} />
+              <Route path="settings" element={<SettingsPage />} />
+            </Route>
+          </Route>
+
+          {/* Fallback de rotas desconhecidas */}
+          <Route path="*" element={<Navigate to="/budget" replace />} />
+        </Routes>
+      </Suspense>
+    </HashRouter>
+  )
+}
+
 export default function App() {
   return (
     <ThemeProvider>
@@ -37,34 +78,7 @@ export default function App() {
         <ConfirmProvider>
           <FinancialDataProvider>
             <PasswordRecoveryModal />
-            <HashRouter>
-              <Suspense fallback={<PageFallback />}>
-                <Routes>
-                  {/* Rota pública de Autenticação */}
-                  <Route path="/login" element={<LoginPage />} />
-
-                  {/* Rotas protegidas (exigem sessão ativa) */}
-                  <Route element={<ProtectedRoute />}>
-                    <Route path="/" element={<Layout />}>
-                      <Route index element={<Navigate to="/budget" replace />} />
-                      <Route path="budget" element={<BudgetPage />} />
-                      <Route path="accounts" element={<AccountsPage />} />
-                      <Route path="accounts/:id" element={<AccountDetailPage />} />
-                      <Route path="accounts/debt/:id" element={<DebtAccountPage />} />
-                      <Route path="transactions" element={<Navigate to="/accounts" replace />} />
-                      <Route path="debts" element={<Navigate to="/accounts" replace />} />
-                      <Route path="debts/:id" element={<DebtAccountPage />} />
-                      <Route path="scheduled" element={<Navigate to="/budget" replace />} />
-                      <Route path="reports" element={<ReportsPage />} />
-                      <Route path="settings" element={<SettingsPage />} />
-                    </Route>
-                  </Route>
-
-                  {/* Fallback de rotas desconhecidas */}
-                  <Route path="*" element={<Navigate to="/budget" replace />} />
-                </Routes>
-              </Suspense>
-            </HashRouter>
+            <AppRouter />
           </FinancialDataProvider>
         </ConfirmProvider>
       </AuthProvider>
