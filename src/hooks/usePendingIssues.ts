@@ -16,16 +16,16 @@ export function usePendingIssues(
   month?: string,
   regime: AccountingRegime = 'cash'
 ): PendingIssue[] | undefined {
-  const { data: accounts = [], isLoading: l0 } = useAccountsQuery()
-  const { data: transactions = [], isLoading: l1 } = useTransactionsQuery()
-  const { data: categories = [], isLoading: l2 } = useCategoriesQuery()
-  const { data: categoryGroups = [], isLoading: l3 } = useCategoryGroupsQuery()
-  const { data: budgetMonths = [], isLoading: l4 } = useBudgetMonthsQuery()
-  const { data: installmentGroups = [], isLoading: l5 } = useInstallmentGroupsQuery()
-  const isLoading = l0 || l1 || l2 || l3 || l4 || l5
+  const { data: accounts = [], isPending: p0 } = useAccountsQuery()
+  const { data: transactions = [], isPending: p1 } = useTransactionsQuery()
+  const { data: categories = [], isPending: p2 } = useCategoriesQuery()
+  const { data: categoryGroups = [], isPending: p3 } = useCategoryGroupsQuery()
+  const { data: budgetMonths = [], isPending: p4 } = useBudgetMonthsQuery()
+  const { data: installmentGroups = [], isPending: p5 } = useInstallmentGroupsQuery()
+  const isPending = p0 || p1 || p2 || p3 || p4 || p5
 
   return useMemo(() => {
-    if (isLoading && transactions.length === 0) return undefined
+    if (isPending) return undefined
     return computePendingIssues(
       transactions,
       categories,
@@ -45,6 +45,6 @@ export function usePendingIssues(
     month,
     regime,
     installmentGroups,
-    isLoading,
+    isPending,
   ])
 }

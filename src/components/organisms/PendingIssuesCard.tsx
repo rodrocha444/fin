@@ -6,6 +6,7 @@ import { usePendingIssues } from '@/hooks/usePendingIssues'
 import { useCategoriesWithGroups } from '@/hooks/useBudget'
 import { useFinancialData } from '@/context/FinancialDataContext'
 import TransactionForm from '@/components/organisms/TransactionForm'
+import Select from '@/components/atoms/Select'
 import { updateTransaction } from '@/services/api/transactions'
 import { formatCurrency } from '@/utils/format'
 import type { PendingIssue, Transaction } from '@/types'
@@ -141,33 +142,21 @@ export default function PendingIssuesCard({ month, regime = 'cash' }: PendingIss
                     {activeIssue.ruleId === 'uncategorized_transactions' && groupedCategories.length > 0 && (
                       <div className="flex items-center gap-1.5">
                         <Tag className="w-4 h-4 text-amber-400/80 flex-shrink-0" />
-                        <select
-                          onChange={e => handleAssignCategory(item.id, e.target.value)}
-                          defaultValue=""
-                          style={{ colorScheme: 'dark' }}
-                          className="w-full sm:w-48 px-2.5 py-1 text-xs font-medium text-slate-100 bg-slate-800 hover:bg-slate-700/80 border border-slate-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500/50 cursor-pointer shadow-sm"
-                        >
-                          <option value="" disabled className="text-slate-400 bg-slate-800">
-                            Atribuir categoria…
-                          </option>
-                          {groupedCategories.map(({ group, cats }) => (
-                            <optgroup
-                              key={group.id}
-                              label={group.name}
-                              className="bg-slate-900 text-amber-300 font-semibold text-xs py-1"
-                            >
-                              {cats.map(c => (
-                                <option
-                                  key={c.id}
-                                  value={c.id}
-                                  className="bg-slate-800 text-slate-100 py-1 font-normal"
-                                >
-                                  {c.name}
-                                </option>
-                              ))}
-                            </optgroup>
-                          ))}
-                        </select>
+                        <Select
+                          value=""
+                          onChange={val => handleAssignCategory(item.id, val)}
+                          placeholder="Atribuir categoria…"
+                          size="sm"
+                          variant="default"
+                          align="right"
+                          dropdownMinWidth={220}
+                          className="w-full sm:w-48"
+                          triggerClassName="bg-slate-800 hover:bg-slate-700/80 border-slate-600 focus-visible:ring-amber-500/50 font-medium shadow-sm"
+                          groups={groupedCategories.map(({ group, cats }) => ({
+                            label: group.name,
+                            options: cats.map(c => ({ value: c.id ?? '', label: c.name })),
+                          }))}
+                        />
                       </div>
                     )}
 

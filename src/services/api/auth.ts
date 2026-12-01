@@ -127,3 +127,43 @@ export function onAuthStateChange(callback: (event: AuthChangeEvent, session: Se
   const { data: { subscription } } = client.auth.onAuthStateChange(callback)
   return { unsubscribe: () => subscription.unsubscribe() }
 }
+
+/** Traduz mensagens de erro comuns do Supabase Auth para português */
+export function parseAuthErrorMessage(
+  err: unknown,
+  fallback = 'Falha ao autenticar. Tente novamente.'
+): string {
+  console.error('Erro na autenticação:', err)
+  if (!err || typeof err !== 'object') return 'Ocorreu um erro inesperado.'
+
+  const { message = '', code = '' } = err as { message?: string; code?: string }
+  const lower = message.toLowerCase()
+
+  if (code === 'same_password' || lower.includes('new password should be different from the old password')) {
+    return 'A nova senha deve ser diferente da senha anterior.'
+  }
+  if (message.includes('Invalid login credentials')) return 'E-mail ou senha incorretos.'
+  if (message.includes('Email not confirmed')) {
+    return 'E-mail ainda não confirmado. Verifique sua caixa de entrada ou reenvie o link abaixo.'
+  }
+  if (message.includes('User already registered')) return 'Este e-mail já está cadastrado.'
+  if (message.includes('Password should be at least')) return 'A senha deve ter pelo menos 8 caracteres.'
+  if (message.includes('Signups not allowed') || message.includes('Signup is disabled')) {
+    return 'O cadastro de novas contas está desabilitado no servidor.'
+  }
+  if (message.includes('Unable to validate email address')) return 'Informe um endereço de e-mail válido.'
+  if (lower.includes('auth session missing')) {
+    return 'Sessão de recuperação expirada ou inválida. Solicite um novo link.'
+  }
+  if (lower.includes('rate limit')) return 'Muitas tentativas. Aguarde alguns instantes.'
+  if (
+    lower.includes('load failed') ||
+    lower.includes('failed to fetch') ||
+    lower.includes('networkerror') ||
+    lower.includes('network request failed')
+  ) {
+    return 'Falha de conexão com o Supabase (Load failed). Verifique a rede/VPN do dispositivo ou o envio de e-mail (SMTP) no painel do Supabase.'
+  }
+
+  return message || fallback
+}

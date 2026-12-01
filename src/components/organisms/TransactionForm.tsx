@@ -23,6 +23,7 @@ import {
 } from '@/services/api/transactions'
 import { getOrCreatePayee } from '@/services/api/payees'
 import PriceInput from '@/components/atoms/PriceInput'
+import Select, { type SelectGroup, type SelectOption } from '@/components/atoms/Select'
 import { formatCurrency } from '@/utils/format'
 import type { Transaction } from '@/types'
 
@@ -307,10 +308,33 @@ export default function TransactionForm({
     setInstallmentAmountType(type)
   }
 
-  const groupedCategories = groups?.map(g => ({
-    group: g,
-    cats: categories?.filter(c => c.groupId === g.id && !c.isHidden) ?? [],
-  })).filter(g => g.cats.length > 0) ?? []
+  const categorySelectGroups = useMemo<SelectGroup[]>(
+    () =>
+      groups
+        ?.map(g => ({
+          label: g.name,
+          options: (categories?.filter(c => c.groupId === g.id && !c.isHidden) ?? []).map(c => ({
+            value: c.id ?? '',
+            label: c.name,
+          })),
+        }))
+        .filter(g => g.options.length > 0) ?? [],
+    [groups, categories]
+  )
+
+  const accountSelectData = useMemo<{ options?: SelectOption[]; groups?: SelectGroup[] }>(() => {
+    const onBudgetAccs = accounts.filter(a => a.type !== 'off_budget')
+    const offBudgetAccs = accounts.filter(a => a.type === 'off_budget')
+    if (offBudgetAccs.length > 0) {
+      return {
+        groups: [
+          { label: 'No Orçamento', options: onBudgetAccs.map(a => ({ value: a.id ?? '', label: a.name })) },
+          { label: 'Fora do Orçamento', options: offBudgetAccs.map(a => ({ value: a.id ?? '', label: a.name })) },
+        ].filter(g => g.options.length > 0),
+      }
+    }
+    return { options: accounts.map(a => ({ value: a.id ?? '', label: a.name })) }
+  }, [accounts])
 
   const isInstallment = (mode === 'expense' && expensePaymentType === 'installment') || isExistingInstallment
 
@@ -832,32 +856,16 @@ export default function TransactionForm({
             <Controller
               name="accountId"
               control={control}
-              render={({ field }) => {
-                const onBudgetAccs = accounts.filter(a => a.type !== 'off_budget')
-                const offBudgetAccs = accounts.filter(a => a.type === 'off_budget')
-                return (
-                  <select
-                    value={field.value ?? ''}
-                    onChange={e => field.onChange(e.target.value)}
-                    onBlur={field.onBlur}
-                    className="input-base"
-                  >
-                    <option value="">Selecione…</option>
-                    {offBudgetAccs.length > 0 ? (
-                      <>
-                        <optgroup label="No Orçamento">
-                          {onBudgetAccs.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
-                        </optgroup>
-                        <optgroup label="Fora do Orçamento">
-                          {offBudgetAccs.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
-                        </optgroup>
-                      </>
-                    ) : (
-                      accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)
-                    )}
-                  </select>
-                )
-              }}
+              render={({ field }) => (
+                <Select
+                  value={field.value ?? ''}
+                  onChange={val => field.onChange(val)}
+                  onBlur={field.onBlur}
+                  placeholder="Selecione…"
+                  options={accountSelectData.options}
+                  groups={accountSelectData.groups}
+                />
+              )}
             />
             {errors.accountId && <p className="text-rose-400 text-xs mt-1">{errors.accountId.message}</p>}
           </div>
@@ -869,32 +877,16 @@ export default function TransactionForm({
               <Controller
                 name="transferAccountId"
                 control={control}
-                render={({ field }) => {
-                  const onBudgetAccs = accounts.filter(a => a.type !== 'off_budget')
-                  const offBudgetAccs = accounts.filter(a => a.type === 'off_budget')
-                  return (
-                    <select
-                      value={field.value ?? ''}
-                      onChange={e => field.onChange(e.target.value || undefined)}
-                      onBlur={field.onBlur}
-                      className="input-base"
-                    >
-                      <option value="">Selecione…</option>
-                      {offBudgetAccs.length > 0 ? (
-                        <>
-                          <optgroup label="No Orçamento">
-                            {onBudgetAccs.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
-                          </optgroup>
-                          <optgroup label="Fora do Orçamento">
-                            {offBudgetAccs.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
-                          </optgroup>
-                        </>
-                      ) : (
-                        accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)
-                      )}
-                    </select>
-                  )
-                }}
+                render={({ field }) => (
+                  <Select
+                    value={field.value ?? ''}
+                    onChange={val => field.onChange(val || undefined)}
+                    onBlur={field.onBlur}
+                    placeholder="Selecione…"
+                    options={accountSelectData.options}
+                    groups={accountSelectData.groups}
+                  />
+                )}
               />
             </div>
           )}
@@ -952,24 +944,13 @@ export default function TransactionForm({
                   name="categoryId"
                   control={control}
                   render={({ field }) => (
-                    <select
+                    <Select
                       value={field.value ?? ''}
-                      onChange={e => field.onChange(e.target.value || undefined)}
+                      onChange={val => field.onChange(val || undefined)}
                       onBlur={field.onBlur}
-                      style={{ colorScheme: 'dark' }}
-                      className="input-base"
-                    >
-                      <option value="" className="text-slate-400 bg-slate-900">Sem categoria</option>
-                      {groupedCategories.map(({ group: g, cats }) => (
-                        <optgroup key={g.id} label={g.name} className="bg-slate-950 text-indigo-300 font-semibold">
-                          {cats.map(c => (
-                            <option key={c.id} value={c.id} className="bg-slate-900 text-slate-100 py-1">
-                              {c.name}
-                            </option>
-                          ))}
-                        </optgroup>
-                      ))}
-                    </select>
+                      emptyOptionLabel="Sem categoria"
+                      groups={categorySelectGroups}
+                    />
                   )}
                 />
               ) : (
@@ -1009,21 +990,14 @@ export default function TransactionForm({
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          <select
+                          <Select
                             value={split.categoryId}
-                            onChange={e => handleUpdateSplit(split.id, { categoryId: e.target.value })}
-                            className="input-base text-xs py-2"
-                            style={{ colorScheme: 'dark' }}
-                          >
-                            <option value="">Sem categoria</option>
-                            {groupedCategories.map(({ group: g, cats }) => (
-                              <optgroup key={g.id} label={g.name}>
-                                {cats.map(c => (
-                                  <option key={c.id} value={c.id}>{c.name}</option>
-                                ))}
-                              </optgroup>
-                            ))}
-                          </select>
+                            onChange={val => handleUpdateSplit(split.id, { categoryId: val })}
+                            emptyOptionLabel="Sem categoria"
+                            groups={categorySelectGroups}
+                            size="sm"
+                            triggerClassName="min-h-[44px]"
+                          />
 
                           <PriceInput
                             value={split.amount}
@@ -1116,26 +1090,13 @@ export default function TransactionForm({
                 name="categoryId"
                 control={control}
                 render={({ field }) => (
-                  <select
+                  <Select
                     value={field.value ?? ''}
-                    onChange={e => field.onChange(e.target.value || undefined)}
+                    onChange={val => field.onChange(val || undefined)}
                     onBlur={field.onBlur}
-                    style={{ colorScheme: 'dark' }}
-                    className="input-base"
-                  >
-                    <option value="" className="text-slate-400 bg-slate-900">
-                      Selecione uma categoria…
-                    </option>
-                    {groupedCategories.map(({ group: g, cats }) => (
-                      <optgroup key={g.id} label={g.name} className="bg-slate-950 text-indigo-300 font-semibold">
-                        {cats.map(c => (
-                          <option key={c.id} value={c.id} className="bg-slate-900 text-slate-100 py-1">
-                            {c.name}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </select>
+                    placeholder="Selecione uma categoria…"
+                    groups={categorySelectGroups}
+                  />
                 )}
               />
             </div>

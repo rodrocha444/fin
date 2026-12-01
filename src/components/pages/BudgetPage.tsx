@@ -5,10 +5,8 @@ import {
   Trash2,
   MoreHorizontal,
   CheckCheck,
-  CheckCircle2,
   Loader2,
   HelpCircle,
-  Sparkles,
   ChevronDown,
   ArrowUpRight,
   Layers,
@@ -20,11 +18,9 @@ import { useAccountingPeriod } from '@/utils/accountingPeriod'
 import { getSavedBudgetRegime, saveBudgetRegime, type AccountingRegime } from '@/utils/accountingRegime'
 import { useConfirm, useAlert } from '@/context/ConfirmContext'
 import MonthNavigator from '@/components/atoms/MonthNavigator'
-import SyncStatusBadge from '@/components/atoms/SyncStatusBadge'
 import PendingIssuesCard from '@/components/organisms/PendingIssuesCard'
 import CategoryTransactionsModal from '@/components/organisms/CategoryTransactionsModal'
 import AdjustEnvelopeModal from '@/components/organisms/AdjustEnvelopeModal'
-import OnboardingWizardModal from '@/components/organisms/OnboardingWizardModal'
 import Modal from '@/components/atoms/Modal'
 import type {
   Category,
@@ -61,13 +57,12 @@ function IncomeCategoryRow({
   onAdjustIncome?: (row: IncomeCategoryBudgetRow) => void
   isRowSaving?: boolean
 }) {
-  const diff = Math.round((row.expected - row.received) * 100) / 100
-  const hasGoal = row.expected > 0.005
-  const percentReceived = hasGoal
-    ? Math.min(100, Math.round((row.received / row.expected) * 100))
-    : row.received > 0
-    ? 100
-    : 0
+  const toReceive = Math.max(0, Math.round((row.expected - row.received) * 100) / 100)
+  const hasToReceive = toReceive > 0.005
+
+  const toReceiveColor = hasToReceive
+    ? 'text-emerald-400 bg-emerald-950/40 border-emerald-800/40'
+    : 'text-slate-400 bg-slate-800/50 border-slate-700/50'
 
   return (
     <tr className="group hover:bg-slate-800/30 transition-colors border-b border-slate-800/40">
@@ -130,7 +125,7 @@ function IncomeCategoryRow({
             }
           }}
           className="py-2.5 pl-2 pr-3 sm:pr-6 text-right cursor-pointer select-none"
-          title="Toque para definir a meta desta receita"
+          title="Toque para ajustar o valor a receber desta receita"
         >
           <div className="flex items-center justify-end">
             {isRowSaving ? (
@@ -140,24 +135,10 @@ function IncomeCategoryRow({
               </div>
             ) : (
               <div
-                className={`inline-flex items-center justify-center px-2.5 py-1 rounded-lg border text-xs sm:text-sm tabular-nums font-semibold transition-colors hover:brightness-110 active:scale-95 ${
-                  diff > 0.005
-                    ? 'bg-amber-950/40 border-amber-800/40 text-amber-400'
-                    : diff < -0.005
-                    ? 'bg-emerald-950/50 border-emerald-800/40 text-emerald-400'
-                    : hasGoal
-                    ? 'bg-emerald-950/30 border-emerald-800/30 text-emerald-400'
-                    : 'bg-slate-800/50 border-slate-700/50 text-slate-400'
-                }`}
+                className={`inline-flex items-center justify-center px-2.5 py-1 rounded-lg border text-xs sm:text-sm tabular-nums font-semibold transition-colors hover:brightness-110 active:scale-95 ${toReceiveColor}`}
               >
-                {diff > 0.005
-                  ? formatCurrency(diff)
-                  : diff < -0.005
-                  ? formatCurrency(Math.abs(diff))
-                  : hasGoal
-                  ? 'Concluído'
-                  : row.received > 0
-                  ? formatCurrency(row.received)
+                {hasToReceive
+                  ? formatCurrency(toReceive)
                   : <span className="text-slate-500 font-normal">R$ 0,00</span>}
               </div>
             )}
@@ -324,10 +305,8 @@ function CategoryRow({
               <div
                 className={`inline-flex items-center justify-center px-2.5 py-1 rounded-lg border text-xs sm:text-sm tabular-nums font-semibold transition-colors hover:brightness-110 active:scale-95 ${availColor}`}
               >
-                {isOverspent
-                  ? `-${formatCurrency(Math.abs(available))}`
-                  : available > 0.005
-                  ? formatCurrency(available)
+                {isOverspent || available > 0.005
+                  ? formatCurrency(Math.abs(available))
                   : <span className="text-slate-500 font-normal">R$ 0,00</span>}
               </div>
             )}
@@ -406,10 +385,8 @@ function GroupRow({
             title="Subtotal disponível neste grupo"
           >
             <span className={`inline-block pr-2.5 text-xs sm:text-sm font-bold tabular-nums ${totalAvailColor}`}>
-              {isOverspent
-                ? `-${formatCurrency(Math.abs(totalAvailable))}`
-                : totalAvailable > 0.005
-                ? formatCurrency(totalAvailable)
+              {isOverspent || totalAvailable > 0.005
+                ? formatCurrency(Math.abs(totalAvailable))
                 : 'R$ 0,00'}
             </span>
           </td>
@@ -448,7 +425,6 @@ export default function BudgetPage() {
   } | null>(null)
   const [savingCategoryId, setSavingCategoryId] = useState<string | null>(null)
   const [showHelpModal, setShowHelpModal] = useState(false)
-  const [showOnboardingModal, setShowOnboardingModal] = useState(false)
   const [viewMode, setViewMode] = useState<'projected' | 'cash'>(() => {
     try {
       const saved = localStorage.getItem('fin_budget_view_mode')
@@ -489,6 +465,7 @@ export default function BudgetPage() {
   const rows = useBudgetRows(month, budgetRegime)
   const incomeRows = useIncomeBudgetRows(month, budgetRegime)
   const summary = useBudgetSummary(month, budgetRegime)
+  const isBudgetLoading = !summary || !rows || !incomeRows
 
   const handleBudgetRegimeChange = (newRegime: AccountingRegime) => {
     setBudgetRegime(newRegime)
@@ -496,6 +473,7 @@ export default function BudgetPage() {
   }
 
   const handleMonthChange = (newMonth: string) => {
+    setShowMenu(false)
     setMonth(newMonth)
   }
 
@@ -505,6 +483,7 @@ export default function BudgetPage() {
 
   const handleCopy = async () => {
     setShowMenu(false)
+    if (isPastMonth) return
     const prevMonth = shiftMonth(month, -1)
     const prevLabel = formatMonthLabel(prevMonth)
     const currentLabel = formatMonthLabel(month)
@@ -549,6 +528,7 @@ export default function BudgetPage() {
 
   const handleCoverSpent = async () => {
     setShowMenu(false)
+    if (isPastMonth) return
     const ok = await confirm({
       title: 'Cobrir Gastos do Mês?',
       message: `Deseja ajustar o valor orçado de cada categoria para cobrir exatamente o que foi gasto neste mês (${budgetRegime === 'accrual' ? 'Regime de Competência' : 'Regime de Caixa'})?`,
@@ -573,6 +553,7 @@ export default function BudgetPage() {
 
   const handleClear = async () => {
     setShowMenu(false)
+    if (isPastMonth) return
     const ok = await confirm({
       title: 'Zerar Orçamento?',
       message: `Deseja zerar todos os valores orçados deste mês no modelo ${budgetRegime === 'accrual' ? 'de Competência' : 'de Caixa'}?`,
@@ -637,40 +618,31 @@ export default function BudgetPage() {
 
       {/* ── Header Principal ─────────────────────────────────── */}
       <div className="bg-slate-900 border-b border-slate-800/80 flex-shrink-0 relative z-20">
-        {/* Linha de topo: navegação de mês */}
-        <div className={`flex items-center justify-between px-3 sm:px-6 pt-3 gap-2 sm:gap-3 ${isPastMonth ? 'pb-3' : 'pb-2'}`}>
+        {/* Linha de topo: navegação de mês centralizada */}
+        <div className={`grid grid-cols-[1fr_auto_1fr] items-center px-3 sm:px-6 pt-3 gap-2 sm:gap-3 ${isPastMonth ? 'pb-3' : 'pb-2'}`}>
+          <div aria-hidden="true" />
 
-          {/* Esquerda: navegador de mês + badge de finalizado */}
-          <div className="flex items-center gap-2 min-w-0">
-            <MonthNavigator
-              month={month}
-              onChangeMonth={handleMonthChange}
-              minMonth={startMonth}
-            />
-            {isPastMonth && (
-              <span
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] sm:text-xs font-semibold bg-slate-800/90 text-slate-300 border border-slate-700/80 whitespace-nowrap select-none flex-shrink-0"
-                title="Este mês já foi encerrado. Exibindo apenas valores realizados."
-              >
-                <CheckCircle2 className="w-3 h-3 text-emerald-400 flex-shrink-0" />
-                Finalizado
-              </span>
-            )}
-          </div>
+          {/* Centro: navegador de mês */}
+          <MonthNavigator
+            month={month}
+            onChangeMonth={handleMonthChange}
+            minMonth={startMonth}
+            size="lg"
+            showStatusBadge
+          />
 
-          {/* Direita: sync + menu */}
-          <div className="flex items-center gap-2 flex-shrink-0">
-            <SyncStatusBadge compact={true} />
+          {/* Direita: menu */}
+          <div className="flex items-center gap-2 flex-shrink-0 justify-self-end">
             <div className="relative">
               <button
                 type="button"
                 onClick={() => setShowMenu(s => !s)}
-                disabled={isProcessingBudget}
+                disabled={isProcessingBudget || isBudgetLoading}
                 className={`p-1.5 rounded-lg transition-all duration-150 border ${
                   showMenu
                     ? 'bg-indigo-950/60 border-indigo-500/50 text-indigo-300'
                     : 'bg-slate-800/60 hover:bg-slate-800 border-slate-700/60 text-slate-400 hover:text-slate-200'
-                } ${isProcessingBudget ? 'opacity-50 cursor-not-allowed' : ''}`}
+                } ${isProcessingBudget || isBudgetLoading ? 'opacity-50 cursor-not-allowed' : ''}`}
                 title="Funções extras do orçamento"
                 aria-label="Opções do orçamento"
               >
@@ -685,36 +657,42 @@ export default function BudgetPage() {
                 <>
                   <div className="fixed inset-0 z-30" onClick={() => setShowMenu(false)} />
                   <div className="absolute right-0 top-full mt-1.5 bg-slate-900/95 backdrop-blur-md border border-slate-700/90 rounded-xl shadow-2xl z-40 p-1.5 min-w-[210px] animate-in fade-in zoom-in-95 duration-150">
-                    <button
-                      onClick={handleCoverSpent}
-                      disabled={isProcessingBudget}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800/80 rounded-lg transition-colors disabled:opacity-50"
-                    >
-                      <CheckCheck className="w-4 h-4 text-emerald-400 flex-shrink-0" />
-                      <span>Cobrir gastos do mês</span>
-                    </button>
-                    <button
-                      onClick={handleCopy}
-                      disabled={isProcessingBudget}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800/80 rounded-lg transition-colors border-t border-slate-800/80 mt-1 pt-2 disabled:opacity-50"
-                    >
-                      <Copy className="w-4 h-4 text-indigo-400 flex-shrink-0" />
-                      <span>Copiar mês anterior</span>
-                    </button>
-                    <button
-                      onClick={handleClear}
-                      disabled={isProcessingBudget}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-rose-400 hover:bg-rose-950/40 rounded-lg transition-colors border-t border-slate-800/80 mt-1 pt-2 disabled:opacity-50"
-                    >
-                      <Trash2 className="w-4 h-4 text-rose-400 flex-shrink-0" />
-                      <span>Zerar orçamento</span>
-                    </button>
+                    {!isPastMonth && (
+                      <>
+                        <button
+                          onClick={handleCoverSpent}
+                          disabled={isProcessingBudget}
+                          className="w-full flex items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-slate-200 hover:bg-slate-800/80 rounded-lg transition-colors disabled:opacity-50"
+                        >
+                          <CheckCheck className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+                          <span>Cobrir gastos do mês</span>
+                        </button>
+                        <button
+                          onClick={handleCopy}
+                          disabled={isProcessingBudget}
+                          className="w-full flex items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-slate-200 hover:bg-slate-800/80 rounded-lg transition-colors border-t border-slate-800/80 mt-1 pt-2 disabled:opacity-50"
+                        >
+                          <Copy className="w-4 h-4 text-indigo-400 flex-shrink-0" />
+                          <span>Copiar mês anterior</span>
+                        </button>
+                        <button
+                          onClick={handleClear}
+                          disabled={isProcessingBudget}
+                          className="w-full flex items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-rose-400 hover:bg-rose-950/40 rounded-lg transition-colors border-t border-slate-800/80 mt-1 pt-2 disabled:opacity-50"
+                        >
+                          <Trash2 className="w-4 h-4 text-rose-400 flex-shrink-0" />
+                          <span>Zerar orçamento</span>
+                        </button>
+                      </>
+                    )}
                     <button
                       onClick={() => {
                         setShowMenu(false)
                         setShowHelpModal(true)
                       }}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-indigo-300 hover:bg-slate-800/80 rounded-lg transition-colors border-t border-slate-800/80 mt-1 pt-2"
+                      className={`w-full flex items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-indigo-300 hover:bg-slate-800/80 rounded-lg transition-colors ${
+                        !isPastMonth ? 'border-t border-slate-800/80 mt-1 pt-2' : ''
+                      }`}
                     >
                       <HelpCircle className="w-4 h-4 text-indigo-400 flex-shrink-0" />
                       <span>Como funciona o Orçamento</span>
@@ -727,7 +705,27 @@ export default function BudgetPage() {
         </div>
 
         {/* Linha de resumo: hero card (oculto em meses finalizados) */}
-        {summary && !isPastMonth && (
+        {!isPastMonth && isBudgetLoading && (
+          <div className="px-3 sm:px-6 pb-3 flex items-center gap-2" aria-busy="true" aria-label="Carregando resumo do orçamento">
+            <div className="flex-1 flex flex-col px-3.5 py-2.5 rounded-xl border bg-slate-800/40 border-slate-800/80 shadow-sm">
+              {!isAccrual && (
+                <div className="w-full h-7 rounded-lg bg-slate-800/70 border border-slate-800 animate-pulse mb-2.5" />
+              )}
+              <div className="flex items-center justify-between w-full">
+                <div className="flex flex-col gap-1.5">
+                  <div className="h-2.5 w-24 rounded bg-slate-800 animate-pulse" />
+                  <div className="h-7 w-36 rounded-md bg-slate-700/70 animate-pulse" />
+                </div>
+                <div className="flex flex-col items-end gap-1.5 ml-3 flex-shrink-0">
+                  <div className="h-3 w-20 rounded bg-slate-800 animate-pulse" />
+                  <div className="h-3 w-20 rounded bg-slate-800 animate-pulse" />
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {!isPastMonth && !isBudgetLoading && summary && (
           <div className="px-3 sm:px-6 pb-3 flex items-center gap-2">
             {/* Hero card — valor principal */}
             <div className={`flex-1 flex flex-col px-3.5 py-2.5 rounded-xl border shadow-sm transition-all duration-300 ${heroBgBorder}`}>
@@ -895,37 +893,56 @@ export default function BudgetPage() {
 
       {/* ── Tabela ─────────────────────────────────────────── */}
       <div className="flex-1 overflow-y-auto overflow-x-hidden">
-        {/* Banner de inconsistências / pendências (oculto em meses finalizados) */}
-        {!isPastMonth && <PendingIssuesCard month={month} regime={budgetRegime} />}
+        {/* Banner de inconsistências / pendências (oculto em meses finalizados e durante carregamento) */}
+        {!isPastMonth && !isBudgetLoading && <PendingIssuesCard month={month} regime={budgetRegime} />}
 
-        {!rows && !incomeRows ? (
-          <div className="flex items-center justify-center h-32 text-slate-600 text-sm">Carregando…</div>
-        ) : (rows?.length === 0 && incomeRows?.length === 0) ? (
+        {isBudgetLoading ? (
+          <div className="flex flex-col" aria-busy="true" aria-label="Carregando orçamento">
+            <div className="flex items-center justify-center gap-2 py-3 text-slate-400 text-xs font-medium border-b border-slate-800/60 bg-slate-950/60">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-400" />
+              <span>Carregando orçamento…</span>
+            </div>
+            <div className="divide-y divide-slate-800/40 animate-pulse">
+              {[0, 1].map(groupIdx => (
+                <div key={groupIdx}>
+                  <div className="flex items-center justify-between px-3 sm:px-6 py-3 bg-indigo-950/30 border-t border-indigo-900/40">
+                    <div className="h-3.5 w-32 rounded bg-slate-800" />
+                    <div className="flex items-center gap-6">
+                      <div className="h-3.5 w-16 rounded bg-slate-800" />
+                      {!isPastMonth && <div className="h-3.5 w-16 rounded bg-slate-800" />}
+                    </div>
+                  </div>
+                  {[0, 1, 2].map(rowIdx => (
+                    <div key={rowIdx} className="flex items-center justify-between px-3 sm:px-6 py-3 border-b border-slate-800/40">
+                      <div className="h-3.5 w-36 sm:w-44 rounded bg-slate-800/70" />
+                      <div className="flex items-center gap-4 sm:gap-6">
+                        <div className="h-3.5 w-16 rounded bg-slate-800/70" />
+                        {!isPastMonth && <div className="h-7 w-20 rounded-lg bg-slate-800/80 border border-slate-800" />}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (rows.length === 0 && incomeRows.length === 0) ? (
           <div className="flex flex-col items-center justify-center py-12 px-4 text-center max-w-md mx-auto space-y-4">
             <div className="w-16 h-16 rounded-3xl bg-gradient-to-tr from-indigo-600/30 to-indigo-500/10 border border-indigo-500/30 flex items-center justify-center text-indigo-400 shadow-xl shadow-indigo-950/40">
-              <Sparkles className="w-8 h-8" />
+              <Layers className="w-8 h-8" />
             </div>
             <div className="space-y-1.5">
-              <h3 className="text-base font-bold text-slate-100">Bem-vindo ao seu Novo Orçamento!</h3>
+              <h3 className="text-base font-bold text-slate-100">Nenhuma categoria cadastrada</h3>
               <p className="text-xs text-slate-400 leading-relaxed">
-                O Fin funciona com <strong>Envelopes Virtuais</strong>. Você distribui o dinheiro que tem hoje nas categorias que precisa pagar este mês e acompanha os gastos em tempo real.
+                O Fin funciona com <strong>Envelopes Virtuais</strong>. Crie suas categorias nas configurações para começar a distribuir e acompanhar seu orçamento.
               </p>
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-2.5 w-full pt-2">
-              <button
-                type="button"
-                onClick={() => setShowOnboardingModal(true)}
-                className="btn-primary flex-1 py-2.5 px-4 text-xs font-semibold flex items-center justify-center gap-2 shadow-lg shadow-indigo-950/50"
-              >
-                <Sparkles className="w-4 h-4" />
-                <span>Configuração Guiada (1 min)</span>
-              </button>
+            <div className="flex justify-center pt-2">
               <Link
                 to="/settings"
-                className="btn-secondary py-2.5 px-4 text-xs flex items-center justify-center"
+                className="btn-primary py-2.5 px-5 text-xs font-semibold flex items-center justify-center"
               >
-                Criar Manualmente
+                Gerenciar Categorias
               </Link>
             </div>
           </div>
@@ -1019,7 +1036,7 @@ export default function BudgetPage() {
                       Recebido
                     </th>
                     {!isPastMonth && (
-                      <th className="py-2.5 sm:py-3 pl-2 pr-3 sm:pr-6 text-right text-emerald-300 font-bold" title="Diferença ou saldo a receber">
+                      <th className="py-2.5 sm:py-3 pl-2 pr-3 sm:pr-6 text-right text-emerald-300 font-bold" title="Valor previsto que ainda será recebido no mês">
                         A Receber
                       </th>
                     )}
@@ -1038,7 +1055,7 @@ export default function BudgetPage() {
                           category: cat.category,
                           budgeted: cat.expected,
                           activity: cat.received,
-                          available: Math.round((cat.expected - cat.received) * 100) / 100,
+                          available: Math.max(0, Math.round((cat.expected - cat.received) * 100) / 100),
                           isIncome: true,
                         })
                       }
@@ -1113,24 +1130,28 @@ export default function BudgetPage() {
           <div className="p-5 space-y-4 text-xs leading-relaxed text-slate-300">
             <div className="p-3.5 bg-indigo-950/30 border border-indigo-500/30 rounded-2xl space-y-2">
               <h4 className="font-bold text-slate-100 flex items-center gap-1.5 text-sm">
-                💡 Como orçar o mês com Receitas Previstas?
+                💡 Como funciona o saldo a orçar?
               </h4>
               <p className="text-slate-300 text-[11px] leading-relaxed">
-                Você pode planejar todos os seus gastos do mês antes mesmo do salário cair na conta!
+                Você pode planejar todos os seus gastos do mês antes mesmo do salário cair na conta.
               </p>
               <div className="space-y-1.5 pt-1 text-[11px]">
                 <div className="flex items-start gap-1.5">
                   <span className="text-indigo-400 font-bold whitespace-nowrap">• Com Previsto:</span>
-                  <span className="text-slate-300">Soma o saldo atual com as receitas previstas que ainda vão entrar no mês. Permite planejar seus envelopes até zerar o valor a orçar (<strong>R$ 0,00</strong>).</span>
+                  <span className="text-slate-300">
+                    Soma o caixa livre com as receitas ainda <strong>A Receber</strong> no mês, permitindo distribuir os envelopes até zerar (<strong>R$ 0,00</strong>).
+                  </span>
                 </div>
                 <div className="flex items-start gap-1.5">
                   <span className="text-indigo-400 font-bold whitespace-nowrap">• Em Caixa:</span>
-                  <span className="text-slate-300">Mostra estritamente o dinheiro físico que você já tem na conta hoje. Conforme os recebimentos entram, o caixa físico é preenchido.</span>
+                  <span className="text-slate-300">
+                    Mostra apenas o saldo livre já disponível nas contas correntes, descontando o reservado nos envelopes e faturas de cartão em aberto.
+                  </span>
                 </div>
                 <div className="flex items-start gap-1.5 pt-1.5 border-t border-indigo-900/40">
                   <span className="text-indigo-400 font-bold whitespace-nowrap">• Meses Futuros:</span>
                   <span className="text-slate-300">
-                    Você pode alternar entre <strong>Com Saldos Anteriores</strong> (acumula sobras e déficits de meses anteriores com receitas previstas) e <strong>Isolado no Mês</strong> (considera apenas as receitas e despesas previstas deste mês).
+                    Alterne entre <strong>Com Saldos Anteriores</strong> (acumula sobras e déficits projetados dos meses anteriores) e <strong>Isolado no Mês</strong> (considera apenas as receitas e despesas previstas deste mês).
                   </span>
                 </div>
               </div>
@@ -1138,22 +1159,26 @@ export default function BudgetPage() {
 
             <div className="space-y-3">
               <h4 className="font-bold text-slate-200 text-xs uppercase tracking-wider">
-                As 3 Colunas dos seus Envelopes:
+                Como ler e editar os Envelopes:
               </h4>
 
-              <div className="space-y-2 bg-slate-950/60 p-3.5 rounded-2xl border border-slate-800">
+              <div className="space-y-2.5 bg-slate-950/60 p-3.5 rounded-2xl border border-slate-800">
                 <div>
-                  <span className="font-bold text-slate-200">1. Orçado:</span>
-                  <p className="text-[11px] text-slate-400">Quanto você colocou no envelope desta categoria para o mês.</p>
+                  <span className="font-bold text-indigo-300">Despesas — Gasto e Disponível:</span>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    <strong>Gasto</strong> mostra o total já lançado no mês (toque na categoria ou no valor para ver as transações). <strong>Disponível</strong> é o saldo restante no envelope: verde indica saldo livre e vermelho indica estouro. Toque no valor de <strong>Disponível</strong> para ajustar pelo <strong>Saldo Disponível</strong> ou pelo <strong>Teto Orçado</strong>.
+                  </p>
                 </div>
-                <div className="border-t border-slate-800 pt-2">
-                  <span className="font-bold text-slate-200">2. Gasto:</span>
-                  <p className="text-[11px] text-slate-400">O total de despesas e compras já lançadas nesta categoria.</p>
+                <div className="border-t border-slate-800 pt-2.5">
+                  <span className="font-bold text-emerald-300">Receitas — Recebido e A Receber:</span>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    <strong>Recebido</strong> mostra o que já entrou no mês. <strong>A Receber</strong> é o previsto que ainda vai entrar e alimenta o modo <strong>Com Previsto</strong>. Toque no valor para ajustar o <strong>A Receber</strong> ou a <strong>Meta Prevista</strong>.
+                  </p>
                 </div>
-                <div className="border-t border-slate-800 pt-2">
-                  <span className="font-bold text-slate-200">3. Disponível:</span>
-                  <p className="text-[11px] text-slate-400">
-                    O que restou no envelope. Se estiver verde, você ainda tem saldo. Se ficar vermelho, você gastou mais do que havia planejado e deve remanejar de outro envelope.
+                <div className="border-t border-slate-800 pt-2.5">
+                  <span className="font-bold text-slate-200">Meses Finalizados:</span>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    Meses anteriores ao atual exibem apenas os valores realizados (<strong>Gasto</strong> e <strong>Recebido</strong>), ocultando o planejamento.
                   </p>
                 </div>
               </div>
@@ -1173,12 +1198,6 @@ export default function BudgetPage() {
           </div>
         </Modal>
       )}
-
-      {/* Assistente de Onboarding Guiado */}
-      <OnboardingWizardModal
-        isOpen={showOnboardingModal}
-        onClose={() => setShowOnboardingModal(false)}
-      />
 
     </div>
   )

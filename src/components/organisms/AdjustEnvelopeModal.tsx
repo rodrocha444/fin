@@ -54,17 +54,21 @@ export default function AdjustEnvelopeModal({
   const safeTargetAvailable = Math.max(0, targetAvailable || 0)
   const safeTargetBudgeted = Math.max(0, targetBudgeted || 0)
 
-  const calculatedBudgeted = isIncome
-    ? safeTargetBudgeted
-    : mode === 'available'
-    ? Math.max(0, Math.round((currentActivity + safeTargetAvailable) * 100) / 100)
-    : safeTargetBudgeted
+  const calculatedBudgeted =
+    mode === 'available'
+      ? Math.max(0, Math.round((currentActivity + safeTargetAvailable) * 100) / 100)
+      : safeTargetBudgeted
 
+  const rawResultingAvailable = Math.round((calculatedBudgeted - currentActivity) * 100) / 100
   const resultingAvailable = isIncome
-    ? Math.round((calculatedBudgeted - currentActivity) * 100) / 100
+    ? Math.max(0, rawResultingAvailable)
     : mode === 'available'
     ? safeTargetAvailable
-    : Math.round((calculatedBudgeted - currentActivity) * 100) / 100
+    : rawResultingAvailable
+
+  const displayCurrentAvailable = isIncome
+    ? Math.max(0, Math.round(currentAvailable * 100) / 100)
+    : currentAvailable
 
   const handleSave = async () => {
     if (isSaving || !category.id) return
@@ -123,40 +127,38 @@ export default function AdjustEnvelopeModal({
         </div>
       }
     >
-      <div className="space-y-4 py-1">
+      <div className="p-5 space-y-4">
         {errorMessage && (
           <div className="p-2.5 rounded-xl bg-rose-950/40 border border-rose-800/60 text-xs text-rose-300">
             {errorMessage}
           </div>
         )}
 
-        {/* Alternador de Modo: Disponível vs Orçado (Apenas despesas) */}
-        {!isIncome && (
-          <div className="flex p-0.5 bg-slate-900 border border-slate-800 rounded-xl">
-            <button
-              type="button"
-              onClick={() => setMode('available')}
-              className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-colors ${
-                mode === 'available'
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              Saldo Disponível
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('budgeted')}
-              className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-colors ${
-                mode === 'budgeted'
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              Teto Orçado
-            </button>
-          </div>
-        )}
+        {/* Alternador de Modo: Disponível/A Receber vs Orçado/Meta Prevista */}
+        <div className="flex p-0.5 bg-slate-900 border border-slate-800 rounded-xl">
+          <button
+            type="button"
+            onClick={() => setMode('available')}
+            className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-colors ${
+              mode === 'available'
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            {isIncome ? 'A Receber' : 'Saldo Disponível'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode('budgeted')}
+            className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-colors ${
+              mode === 'budgeted'
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            {isIncome ? 'Meta Prevista' : 'Teto Orçado'}
+          </button>
+        </div>
 
         {/* Resumo da situação atual */}
         <div className="grid grid-cols-2 gap-2 p-2.5 bg-slate-950/60 rounded-xl border border-slate-800/80 text-xs">
@@ -174,16 +176,16 @@ export default function AdjustEnvelopeModal({
             </span>
             <span
               className={`font-semibold tabular-nums ${
-                currentAvailable < -0.005
+                displayCurrentAvailable < -0.005
                   ? 'text-rose-400 font-bold'
-                  : currentAvailable > 0.005
+                  : displayCurrentAvailable > 0.005
                   ? 'text-emerald-400'
                   : 'text-slate-300'
               }`}
             >
-              {currentAvailable < -0.005
-                ? `-${formatCurrency(Math.abs(currentAvailable))}`
-                : formatCurrency(currentAvailable)}
+              {displayCurrentAvailable < -0.005
+                ? `-${formatCurrency(Math.abs(displayCurrentAvailable))}`
+                : formatCurrency(displayCurrentAvailable)}
             </span>
           </div>
         </div>
@@ -212,12 +214,14 @@ export default function AdjustEnvelopeModal({
         <div>
           <label className="text-xs font-medium text-slate-200 mb-1.5 block">
             {isIncome
-              ? 'Qual a meta prevista a receber?'
+              ? mode === 'available'
+                ? 'Quanto ainda será recebido?'
+                : 'Qual a meta total prevista para este mês?'
               : mode === 'available'
               ? 'Quanto deve ficar disponível no envelope?'
               : 'Qual o valor total orçado para este mês?'}
           </label>
-          {isIncome || mode === 'budgeted' ? (
+          {mode === 'budgeted' ? (
             <PriceInput
               autoFocus
               value={safeTargetBudgeted}
@@ -242,24 +246,6 @@ export default function AdjustEnvelopeModal({
               className="input-base text-right text-xl font-bold py-2.5 bg-slate-900/90 border-slate-700 focus:border-indigo-500 tabular-nums"
             />
           )}
-
-          {availableToBudget !== undefined && availableToBudget > 0.005 && !isIncome && (
-            <div className="flex items-center gap-1.5 pt-2">
-              <button
-                type="button"
-                onClick={() => {
-                  if (mode === 'available') {
-                    setTargetAvailable(Math.max(0, Math.round((currentAvailable + availableToBudget) * 100) / 100))
-                  } else {
-                    setTargetBudgeted(Math.max(0, Math.round((currentBudgeted + availableToBudget) * 100) / 100))
-                  }
-                }}
-                className="text-[11px] font-semibold text-indigo-300 hover:text-indigo-100 bg-indigo-950/70 hover:bg-indigo-900/80 border border-indigo-700/60 rounded-lg px-2.5 py-1 transition-colors flex items-center gap-1 active:scale-95"
-              >
-                <span>+ Alocar restante ({formatCurrency(availableToBudget)})</span>
-              </button>
-            </div>
-          )}
         </div>
 
         {/* Informação do resultado */}
@@ -270,24 +256,22 @@ export default function AdjustEnvelopeModal({
               {formatCurrency(calculatedBudgeted)}
             </strong>
           </div>
-          {!isIncome && (
-            <div className="flex items-center justify-between">
-              <span>Disponível resultante:</span>
-              <strong
-                className={`tabular-nums font-semibold ${
-                  resultingAvailable < -0.005
-                    ? 'text-rose-400'
-                    : resultingAvailable > 0.005
-                    ? 'text-emerald-400'
-                    : 'text-slate-300'
-                }`}
-              >
-                {resultingAvailable < -0.005
-                  ? `-${formatCurrency(Math.abs(resultingAvailable))}`
-                  : formatCurrency(resultingAvailable)}
-              </strong>
-            </div>
-          )}
+          <div className="flex items-center justify-between">
+            <span>{isIncome ? 'A receber resultante:' : 'Disponível resultante:'}</span>
+            <strong
+              className={`tabular-nums font-semibold ${
+                resultingAvailable < -0.005
+                  ? 'text-rose-400'
+                  : resultingAvailable > 0.005
+                  ? 'text-emerald-400'
+                  : 'text-slate-300'
+              }`}
+            >
+              {resultingAvailable < -0.005
+                ? `-${formatCurrency(Math.abs(resultingAvailable))}`
+                : formatCurrency(resultingAvailable)}
+            </strong>
+          </div>
         </div>
       </div>
     </Modal>

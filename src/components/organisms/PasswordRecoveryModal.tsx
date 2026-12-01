@@ -2,6 +2,7 @@
 import { useState, type FormEvent } from 'react'
 import { Lock, Eye, EyeOff, CheckCircle2, AlertCircle, KeyRound } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
+import { parseAuthErrorMessage } from '@/services/api/auth'
 import Modal from '@/components/atoms/Modal'
 
 export default function PasswordRecoveryModal() {
@@ -47,8 +48,7 @@ export default function PasswordRecoveryModal() {
         handleClose()
       }, 1500)
     } catch (err: unknown) {
-      const msg = (err as { message?: string })?.message || 'Falha ao redefinir a senha.'
-      setErrorMsg(msg)
+      setErrorMsg(parseAuthErrorMessage(err, 'Falha ao redefinir a senha.'))
     } finally {
       setLoading(false)
     }

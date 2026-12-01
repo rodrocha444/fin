@@ -23,6 +23,7 @@ import { usePwaInstall } from '@/hooks/usePwaInstall'
 import ResetDatabaseModal from '@/components/organisms/ResetDatabaseModal'
 import Modal from '@/components/atoms/Modal'
 import Logo from '@/components/atoms/Logo'
+import Select from '@/components/atoms/Select'
 import { APP_VERSION, BUILD_DATE } from '@/version'
 import type { Category } from '@/types'
 
@@ -1006,19 +1007,13 @@ export default function SettingsPage() {
                 <label htmlFor="edit-category-group" className="block text-xs font-medium text-slate-400">
                   Grupo de despesas
                 </label>
-                <select
+                <Select
                   id="edit-category-group"
-                  className="input-base w-full"
                   value={editCatGroupId}
-                  onChange={e => setEditCatGroupId(e.target.value)}
+                  onChange={setEditCatGroupId}
                   disabled={isSavingCategory}
-                >
-                  {expenseGroups.map(g => (
-                    <option key={g.id} value={g.id}>
-                      {g.name}
-                    </option>
-                  ))}
-                </select>
+                  options={expenseGroups.map(g => ({ value: g.id ?? '', label: g.name }))}
+                />
               </div>
             )}
 
@@ -1145,26 +1140,22 @@ export default function SettingsPage() {
 
                 {deleteTxAction === 'transfer' && (
                   <div className="pl-6">
-                    <select
+                    <Select
                       id="delete-category-target"
                       data-autofocus
-                      className="input-base w-full text-sm"
                       value={transferTargetCategoryId}
-                      onChange={e => setTransferTargetCategoryId(e.target.value)}
+                      onChange={setTransferTargetCategoryId}
                       disabled={isDeletingCategory}
                       required
-                    >
-                      <option value="">Selecione a categoria de destino…</option>
-                      {deletingCategoryTargetGroups.map(({ group, categories: groupCats }) => (
-                        <optgroup key={group.id} label={group.name}>
-                          {groupCats.map(c => (
-                            <option key={c.id} value={c.id}>
-                              {c.name}{c.isHidden ? ' (oculta)' : ''}
-                            </option>
-                          ))}
-                        </optgroup>
-                      ))}
-                    </select>
+                      placeholder="Selecione a categoria de destino…"
+                      groups={deletingCategoryTargetGroups.map(({ group, categories: groupCats }) => ({
+                        label: group.name,
+                        options: groupCats.map(c => ({
+                          value: c.id ?? '',
+                          label: `${c.name}${c.isHidden ? ' (oculta)' : ''}`,
+                        })),
+                      }))}
+                    />
                   </div>
                 )}
               </div>

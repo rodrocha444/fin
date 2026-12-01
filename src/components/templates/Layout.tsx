@@ -1,5 +1,5 @@
 // src/components/templates/Layout.tsx — Template principal de Layout da aplicação
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   LayoutGrid,
@@ -16,11 +16,9 @@ import Logo from '@/components/atoms/Logo'
 import SyncStatusBadge from '@/components/atoms/SyncStatusBadge'
 import { useAuth } from '@/context/AuthContext'
 import { useTheme } from '@/context/ThemeContext'
-import { useFinancialData } from '@/context/FinancialDataContext'
 import { useConfirm } from '@/context/ConfirmContext'
 import TransactionForm from '@/components/organisms/TransactionForm'
 import PwaInstallPrompt from '@/components/organisms/PwaInstallPrompt'
-import OnboardingWizardModal from '@/components/organisms/OnboardingWizardModal'
 import { APP_VERSION } from '@/version'
 
 const NAV = [
@@ -35,7 +33,6 @@ const TAB_BAR_ROUTES = new Set(NAV.map(item => item.to))
 export default function Layout() {
   const { user, signOut } = useAuth()
   const { resolvedTheme, toggleTheme } = useTheme()
-  const { accounts, isLoading } = useFinancialData()
   const confirm = useConfirm()
   const navigate = useNavigate()
   const { pathname } = useLocation()
@@ -44,24 +41,6 @@ export default function Layout() {
   const showTabBar = TAB_BAR_ROUTES.has(normalizedPath)
 
   const [showQuickAddModal, setShowQuickAddModal] = useState(false)
-  const [showOnboarding, setShowOnboarding] = useState(false)
-
-  // Verifica se é primeiro acesso de novo usuário (sem contas cadastradas)
-  useEffect(() => {
-    if (isLoading || !user) return
-    const completed =
-      localStorage.getItem(`fin_onboarding_completed_${user.id}`) ||
-      localStorage.getItem(`finplan_onboarding_completed_${user.id}`) ||
-      localStorage.getItem('fin_onboarding_completed') ||
-      localStorage.getItem('finplan_onboarding_completed')
-
-    if (!completed && accounts && accounts.length === 0) {
-      const timer = setTimeout(() => {
-        setShowOnboarding(true)
-      }, 500)
-      return () => clearTimeout(timer)
-    }
-  }, [isLoading, user, accounts])
 
   const handleLogout = async () => {
     const confirmed = await confirm({
@@ -207,12 +186,6 @@ export default function Layout() {
 
       {/* Banner de Instalação PWA */}
       <PwaInstallPrompt />
-
-      {/* Onboarding Guiado para Novos Usuários */}
-      <OnboardingWizardModal
-        isOpen={showOnboarding}
-        onClose={() => setShowOnboarding(false)}
-      />
     </div>
   )
 }

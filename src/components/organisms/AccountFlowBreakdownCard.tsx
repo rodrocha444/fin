@@ -1,16 +1,26 @@
-// src/components/organisms/AccountFlowBreakdownCard.tsx — Fluxo Detalhado por Conta (No Orçamento e Fora do Orçamento)
+// src/components/organisms/AccountFlowBreakdownCard.tsx — Fluxo Detalhado por Conta (No Orçamento, Fora do Orçamento e Cobranças)
 import { useState, useMemo } from 'react'
-import { ChevronRight, Layers } from 'lucide-react'
-import { parseISO, startOfMonth, endOfMonth, subMonths } from 'date-fns'
-import type { Account, Transaction } from '@/types'
+import { ArrowLeftRight, ChevronRight, Layers } from 'lucide-react'
+import { parseISO, startOfMonth, endOfMonth } from 'date-fns'
+import type { Account, DebtAccount, DebtItem, InstallmentGroup, Transaction } from '@/types'
 import { formatCurrency, formatMonthLabel } from '@/utils/format'
 import { getAccountingStartDate } from '@/utils/accountingPeriod'
+import {
+  buildInstallmentStartMap,
+  getDebtItemSignedBalanceAtDate,
+  getEffectiveTransactionDate,
+} from '@/hooks/useNetWorthHistory'
 
-type PeriodMode = 'month' | '3m' | '6m' | '1y'
 type ScopeFilter = 'all' | 'on_budget' | 'off_budget'
 
 export interface AccountFlowRow {
-  account: Account
+  id: string
+  name: string
+  color: string
+  kind: 'account' | 'debt'
+  accountType: Account['type'] | 'debt'
+  account?: Account
+  debtAccount?: DebtAccount
   incomes: number
   expenses: number
   transfersIn: number
@@ -25,10 +35,25 @@ interface AccountFlowBreakdownCardProps {
   month: string // 'YYYY-MM'
   accounts: Account[]
   transactions: Transaction[]
+  installmentGroups?: InstallmentGroup[]
+  debtAccounts?: DebtAccount[]
+  debtItems?: DebtItem[]
   onSelectAccount?: (row: AccountFlowRow, periodLabel: string) => void
+  onSelectDebtAccount?: (debtAccount: DebtAccount) => void
 }
 
-function getAccountTypeBadge(type: Account['type']): { label: string; className: string } {
+function round2(v: number): number {
+  const r = Math.round(v * 100) / 100
+  return Math.abs(r) < 0.005 ? 0 : r
+}
+
+function getAccountTypeBadge(type: Account['type'] | 'debt'): { label: string; className: string } {
+  if (type === 'debt') {
+    return {
+      label: 'Cobrança',
+      className: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+    }
+  }
   if (type === 'off_budget') {
     return {
       label: 'Fora Orçamento',
@@ -51,30 +76,18 @@ export default function AccountFlowBreakdownCard({
   month,
   accounts,
   transactions,
+  installmentGroups = [],
+  debtAccounts = [],
+  debtItems = [],
   onSelectAccount,
+  onSelectDebtAccount,
 }: AccountFlowBreakdownCardProps) {
-  const [periodMode, setPeriodMode] = useState<PeriodMode>('month')
   const [scopeFilter, setScopeFilter] = useState<ScopeFilter>('all')
 
   const { periodStart, periodEnd, periodLabel } = useMemo(() => {
     const refDate = parseISO(`${month}-01`)
     const end = endOfMonth(refDate)
-    let start: Date
-    let label: string
-
-    if (periodMode === 'month') {
-      start = startOfMonth(refDate)
-      label = formatMonthLabel(month)
-    } else if (periodMode === '3m') {
-      start = startOfMonth(subMonths(refDate, 2))
-      label = `Últimos 3 meses até ${formatMonthLabel(month)}`
-    } else if (periodMode === '6m') {
-      start = startOfMonth(subMonths(refDate, 5))
-      label = `Últimos 6 meses até ${formatMonthLabel(month)}`
-    } else {
-      start = startOfMonth(subMonths(refDate, 11))
-      label = `Últimos 12 meses até ${formatMonthLabel(month)}`
-    }
+    let start = startOfMonth(refDate)
 
     const accountingStartStr = getAccountingStartDate()
     if (accountingStartStr) {
@@ -87,15 +100,25 @@ export default function AccountFlowBreakdownCard({
     start.setHours(0, 0, 0, 0)
     end.setHours(23, 59, 59, 999)
 
-    return { periodStart: start, periodEnd: end, periodLabel: label }
-  }, [month, periodMode])
+    return {
+      periodStart: start,
+      periodEnd: end,
+      periodLabel: formatMonthLabel(month),
+    }
+  }, [month])
 
   const { rows, summary, maxAbsNet } = useMemo(() => {
     const activeAccounts = accounts.filter(a => a.isActive !== false && a.id)
-    const rowMap = new Map<string, AccountFlowRow>()
+    const activeDebtAccounts = debtAccounts.filter(d => d.isActive !== false && d.id)
 
+    const rowMap = new Map<string, AccountFlowRow>()
     for (const acc of activeAccounts) {
       rowMap.set(acc.id!, {
+        id: acc.id!,
+        name: acc.name,
+        color: acc.color || '#6366f1',
+        kind: 'account',
+        accountType: acc.type,
         account: acc,
         incomes: 0,
         expenses: 0,
@@ -108,81 +131,156 @@ export default function AccountFlowBreakdownCard({
       })
     }
 
-    const matchesScope = (acc: Account): boolean => {
-      if (scopeFilter === 'on_budget') return acc.type === 'checking' || acc.type === 'credit_card'
-      if (scopeFilter === 'off_budget') return acc.type === 'off_budget'
+    const debtRowMap = new Map<string, AccountFlowRow>()
+    for (const dAcc of activeDebtAccounts) {
+      debtRowMap.set(dAcc.id!, {
+        id: `debt_${dAcc.id!}`,
+        name: dAcc.name,
+        color: dAcc.color || '#f59e0b',
+        kind: 'debt',
+        accountType: 'debt',
+        debtAccount: dAcc,
+        incomes: 0,
+        expenses: 0,
+        transfersIn: 0,
+        transfersOut: 0,
+        totalIn: 0,
+        totalOut: 0,
+        netChange: 0,
+        transactions: [],
+      })
+    }
+
+    const matchesScope = (row: Pick<AccountFlowRow, 'kind' | 'accountType'>): boolean => {
+      if (scopeFilter === 'on_budget') {
+        return row.kind === 'account' && (row.accountType === 'checking' || row.accountType === 'credit_card')
+      }
+      if (scopeFilter === 'off_budget') {
+        return row.accountType === 'off_budget' || row.kind === 'debt'
+      }
       return true
     }
+
+    const installmentStartMap = buildInstallmentStartMap(transactions, installmentGroups)
 
     let scopeInflow = 0
     let scopeOutflow = 0
 
+    // 1. Transações bancárias e cartões (cartões parcelados alocados na data da compra)
     for (const tx of transactions) {
-      const txDate = new Date(tx.date)
-      if (txDate < periodStart || txDate > periodEnd) continue
-
       const amount = Number(tx.amount || 0)
       if (amount <= 0) continue
 
       const srcRow = rowMap.get(tx.accountId)
       const dstRow = tx.transferAccountId ? rowMap.get(tx.transferAccountId) : undefined
 
-      if (tx.type === 'income' && srcRow) {
+      const srcDate = getEffectiveTransactionDate(tx, srcRow?.account?.type, installmentStartMap)
+      const srcInPeriod = srcDate >= periodStart && srcDate <= periodEnd
+
+      if (tx.type === 'income' && srcRow && srcInPeriod) {
         srcRow.incomes += amount
         srcRow.totalIn += amount
         srcRow.netChange += amount
         srcRow.transactions.push(tx)
-        if (matchesScope(srcRow.account)) scopeInflow += amount
-      } else if (tx.type === 'expense' && srcRow) {
+        if (matchesScope(srcRow)) scopeInflow += amount
+      } else if (tx.type === 'expense' && srcRow && srcInPeriod) {
         srcRow.expenses += amount
         srcRow.totalOut += amount
         srcRow.netChange -= amount
         srcRow.transactions.push(tx)
-        if (matchesScope(srcRow.account)) scopeOutflow += amount
+        if (matchesScope(srcRow)) scopeOutflow += amount
       } else if (tx.type === 'transfer') {
-        if (srcRow) {
+        const dstDate = new Date(tx.date)
+        const dstInPeriod = dstDate >= periodStart && dstDate <= periodEnd
+
+        if (srcRow && srcInPeriod) {
           srcRow.transfersOut += amount
           srcRow.totalOut += amount
           srcRow.netChange -= amount
           srcRow.transactions.push(tx)
         }
-        if (dstRow) {
+        if (dstRow && dstInPeriod) {
           dstRow.transfersIn += amount
           dstRow.totalIn += amount
           dstRow.netChange += amount
           dstRow.transactions.push(tx)
         }
 
-        const srcInScope = srcRow ? matchesScope(srcRow.account) : false
-        const dstInScope = dstRow ? matchesScope(dstRow.account) : false
-        if (srcInScope && !dstInScope) scopeOutflow += amount
-        else if (!srcInScope && dstInScope) scopeInflow += amount
+        const srcCounts = Boolean(srcRow && srcInPeriod && matchesScope(srcRow))
+        const dstCounts = Boolean(dstRow && dstInPeriod && matchesScope(dstRow))
+        if (srcCounts && !dstCounts) scopeOutflow += amount
+        else if (!srcCounts && dstCounts) scopeInflow += amount
       }
     }
 
-    const filteredRows = Array.from(rowMap.values())
-      .filter(r => matchesScope(r.account) && (r.totalIn > 0 || r.totalOut > 0))
+    // 2. Contas de cobrança e dívidas (debtAccounts / debtItems)
+    const prevPeriodEnd = new Date(periodStart.getTime() - 1)
+    for (const item of debtItems) {
+      const dRow = debtRowMap.get(item.debtAccountId)
+      if (!dRow) continue
+
+      const balBefore = getDebtItemSignedBalanceAtDate(item, prevPeriodEnd)
+      const balAfter = getDebtItemSignedBalanceAtDate(item, periodEnd)
+      const delta = round2(balAfter - balBefore)
+
+      if (delta > 0) {
+        dRow.incomes += delta
+        dRow.totalIn += delta
+        dRow.netChange += delta
+        if (matchesScope(dRow)) scopeInflow += delta
+      } else if (delta < 0) {
+        const absDelta = Math.abs(delta)
+        dRow.expenses += absDelta
+        dRow.totalOut += absDelta
+        dRow.netChange -= absDelta
+        if (matchesScope(dRow)) scopeOutflow += absDelta
+      }
+    }
+
+    const allRows = [...rowMap.values(), ...debtRowMap.values()].map(r => ({
+      ...r,
+      incomes: round2(r.incomes),
+      expenses: round2(r.expenses),
+      transfersIn: round2(r.transfersIn),
+      transfersOut: round2(r.transfersOut),
+      totalIn: round2(r.totalIn),
+      totalOut: round2(r.totalOut),
+      netChange: round2(r.netChange),
+    }))
+
+    const filteredRows = allRows
+      .filter(r => matchesScope(r) && (r.totalIn > 0 || r.totalOut > 0))
       .sort((a, b) => Math.abs(b.netChange) - Math.abs(a.netChange) || (b.totalIn + b.totalOut) - (a.totalIn + a.totalOut))
 
-    const totalNet = filteredRows.reduce((s, r) => s + r.netChange, 0)
+    const totalNet = round2(filteredRows.reduce((s, r) => s + r.netChange, 0))
     const maxAbs = filteredRows.reduce((m, r) => Math.max(m, Math.abs(r.netChange)), 0)
 
     return {
       rows: filteredRows,
       summary: {
-        inflow: scopeInflow,
-        outflow: scopeOutflow,
+        inflow: round2(scopeInflow),
+        outflow: round2(scopeOutflow),
         net: totalNet,
       },
       maxAbsNet: maxAbs,
     }
-  }, [accounts, transactions, periodStart, periodEnd, scopeFilter])
+  }, [accounts, transactions, installmentGroups, debtAccounts, debtItems, periodStart, periodEnd, scopeFilter])
 
   return (
     <div className="card !p-3 sm:!p-6 bg-slate-900 border border-slate-800 space-y-4">
-      {/* ── Controles: Escopo (Todas / No Orçamento / Fora Orçamento) + Período ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-800">
-        <div className="flex items-center gap-1 bg-slate-950/70 p-0.5 rounded-xl border border-slate-800 self-start">
+      {/* ── Cabeçalho do Card e Controles: Escopo (Todas / No Orçamento / Fora Orçamento) ── */}
+      <div className="flex items-center justify-between gap-3 flex-wrap pb-3 border-b border-slate-800/80">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="p-2 rounded-xl border flex-shrink-0 bg-cyan-500/10 text-cyan-400 border-cyan-500/20">
+            <ArrowLeftRight className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <h3 className="text-sm font-semibold text-slate-100 truncate">Fluxo Detalhado por Conta</h3>
+            {periodLabel && <p className="text-[11px] text-slate-500 truncate">{periodLabel}</p>}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1 bg-slate-950/70 p-0.5 rounded-xl border border-slate-800 flex-shrink-0">
           {([
             { id: 'all', label: 'Todas as Contas' },
             { id: 'on_budget', label: 'No Orçamento' },
@@ -201,28 +299,6 @@ export default function AccountFlowBreakdownCard({
               }`}
             >
               {opt.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex items-center gap-0.5 bg-slate-950/80 p-0.5 rounded-xl border border-slate-800 self-start sm:self-auto">
-          {([
-            { id: 'month', label: 'Mês' },
-            { id: '3m', label: '3M' },
-            { id: '6m', label: '6M' },
-            { id: '1y', label: '1A' },
-          ] as const).map(p => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => setPeriodMode(p.id)}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold uppercase transition-all ${
-                periodMode === p.id
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              {p.label}
             </button>
           ))}
         </div>
@@ -270,21 +346,27 @@ export default function AccountFlowBreakdownCard({
           </div>
 
           {rows.map(row => {
-            const badge = getAccountTypeBadge(row.account.type)
+            const badge = getAccountTypeBadge(row.accountType)
             const barPct = maxAbsNet > 0 ? Math.min(100, (Math.abs(row.netChange) / maxAbsNet) * 100) : 0
             const isPositive = row.netChange >= 0
-            const isClickable = Boolean(onSelectAccount)
+            const handleRowClick = () => {
+              if (row.kind === 'account') onSelectAccount?.(row, periodLabel)
+              else if (row.kind === 'debt' && row.debtAccount) onSelectDebtAccount?.(row.debtAccount)
+            }
+            const isClickable =
+              (row.kind === 'account' && Boolean(onSelectAccount)) ||
+              (row.kind === 'debt' && Boolean(onSelectDebtAccount && row.debtAccount))
 
             return (
               <div
-                key={row.account.id}
+                key={row.id}
                 role={isClickable ? 'button' : undefined}
                 tabIndex={isClickable ? 0 : undefined}
-                onClick={() => onSelectAccount?.(row, periodLabel)}
+                onClick={isClickable ? handleRowClick : undefined}
                 onKeyDown={e => {
                   if (isClickable && (e.key === 'Enter' || e.key === ' ')) {
                     e.preventDefault()
-                    onSelectAccount?.(row, periodLabel)
+                    handleRowClick()
                   }
                 }}
                 className={`p-2.5 sm:p-3 bg-slate-950/50 rounded-xl border border-slate-800/80 space-y-2 transition-colors ${
@@ -296,10 +378,10 @@ export default function AccountFlowBreakdownCard({
                   <div className="flex items-center gap-2 min-w-0">
                     <span
                       className="w-2.5 h-2.5 rounded-full flex-shrink-0"
-                      style={{ backgroundColor: row.account.color || '#6366f1' }}
+                      style={{ backgroundColor: row.color }}
                     />
                     <span className="text-xs sm:text-sm font-bold text-slate-100 truncate">
-                      {row.account.name}
+                      {row.name}
                     </span>
                     <span
                       className={`px-1.5 py-0.5 text-[9px] sm:text-[10px] font-bold rounded-md border whitespace-nowrap flex-shrink-0 ${badge.className}`}
@@ -342,7 +424,7 @@ export default function AccountFlowBreakdownCard({
                     {isPositive && row.netChange > 0 && (
                       <div
                         className={`h-full rounded-r-full transition-all duration-500 ${
-                          row.account.type === 'off_budget' ? 'bg-cyan-400' : 'bg-emerald-500'
+                          row.accountType === 'off_budget' || row.accountType === 'debt' ? 'bg-cyan-400' : 'bg-emerald-500'
                         }`}
                         style={{ width: `${barPct}%` }}
                       />

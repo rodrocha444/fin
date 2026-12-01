@@ -7,13 +7,11 @@ const USER_SESSION_KEYS = [
   'fin_report_hidden_categories',
   'fin_last_tx_date',
   'fin_paid_invoices_map',
-  'fin_onboarding_completed',
   'finplan_accounting_regime',
   'finplan_budget_regime',
   'finplan_report_hidden_categories',
   'finplan_last_tx_date',
   'finplan_paid_invoices_map',
-  'finplan_onboarding_completed',
 ] as const
 
 /**

@@ -1,5 +1,5 @@
 // src/services/api/backup.ts — Exportação e Importação de Backup direto no Supabase
-import { getClient } from './client'
+import { getClient, fetchAllRows, type PublicTableName } from './client'
 import { format } from 'date-fns'
 import {
   accountToRow,
@@ -25,7 +25,7 @@ export interface DatabaseBackup {
   data: Record<string, any[]>
 }
 
-const TABLES = [
+const TABLES: readonly PublicTableName[] = [
   'accounts',
   'category_groups',
   'categories',
@@ -166,10 +166,12 @@ export async function exportDatabase(): Promise<DatabaseBackup> {
   let totalRecords = 0
 
   for (const tableName of TABLES) {
-    const { data: rows, error } = await client.from(tableName).select('*')
-    if (!error && rows) {
+    try {
+      const rows = await fetchAllRows(tableName, { client })
       data[tableName] = rows
       totalRecords += rows.length
+    } catch {
+      // Ignora tabela indisponível para manter compatibilidade na exportação
     }
   }
 

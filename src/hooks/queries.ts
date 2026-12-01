@@ -1,7 +1,8 @@
 // src/hooks/queries.ts — Hooks de consulta dedicados do TanStack Query v5
 import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '@/context/AuthContext'
-import { getSupabaseClient, getSupabaseConfig } from '@/services/supabase'
+import { getSupabaseConfig } from '@/services/supabase'
+import { fetchAllRows } from '@/services/api/client'
 import {
   rowToAccount,
   rowToCategoryGroup,
@@ -54,75 +55,48 @@ export const TABLE_INVALIDATION_MAP: Record<string, ReadonlyArray<readonly strin
 
 // ── Funções de Fetch ─────────────────────────────────────────────────────────
 export async function fetchAccounts(): Promise<Account[]> {
-  const client = getSupabaseClient()
-  if (!client) return []
-  const { data, error } = await client.from('accounts').select('*')
-  if (error) throw new Error(`accounts: ${error.message}`)
-  return (data ?? []).map(rowToAccount)
+  const rows = await fetchAllRows('accounts')
+  return rows.map(rowToAccount)
 }
 
 export async function fetchCategoryGroups(): Promise<CategoryGroup[]> {
-  const client = getSupabaseClient()
-  if (!client) return []
-  const { data, error } = await client.from('category_groups').select('*').order('sort_order', { ascending: true })
-  if (error) throw new Error(`category_groups: ${error.message}`)
-  return (data ?? []).map(rowToCategoryGroup)
+  const rows = await fetchAllRows('category_groups', { orderBy: 'sort_order' })
+  return rows.map(rowToCategoryGroup)
 }
 
 export async function fetchCategories(): Promise<Category[]> {
-  const client = getSupabaseClient()
-  if (!client) return []
-  const { data, error } = await client.from('categories').select('*').order('sort_order', { ascending: true })
-  if (error) throw new Error(`categories: ${error.message}`)
-  return (data ?? []).map(rowToCategory)
+  const rows = await fetchAllRows('categories', { orderBy: 'sort_order' })
+  return rows.map(rowToCategory)
 }
 
 export async function fetchBudgetMonths(): Promise<BudgetMonth[]> {
-  const client = getSupabaseClient()
-  if (!client) return []
-  const { data, error } = await client.from('budget_months').select('*')
-  if (error) throw new Error(`budget_months: ${error.message}`)
-  return (data ?? []).map(rowToBudgetMonth)
+  const rows = await fetchAllRows('budget_months')
+  return rows.map(rowToBudgetMonth)
 }
 
 export async function fetchTransactions(): Promise<Transaction[]> {
-  const client = getSupabaseClient()
-  if (!client) return []
-  const { data, error } = await client.from('transactions').select('*')
-  if (error) throw new Error(`transactions: ${error.message}`)
-  return (data ?? []).map(rowToTransaction)
+  const rows = await fetchAllRows('transactions')
+  return rows.map(rowToTransaction)
 }
 
 export async function fetchInstallmentGroups(): Promise<InstallmentGroup[]> {
-  const client = getSupabaseClient()
-  if (!client) return []
-  const { data, error } = await client.from('installment_groups').select('*')
-  if (error) throw new Error(`installment_groups: ${error.message}`)
-  return (data ?? []).map(rowToInstallmentGroup)
+  const rows = await fetchAllRows('installment_groups')
+  return rows.map(rowToInstallmentGroup)
 }
 
 export async function fetchDebtAccounts(): Promise<DebtAccount[]> {
-  const client = getSupabaseClient()
-  if (!client) return []
-  const { data, error } = await client.from('debt_accounts').select('*')
-  if (error) throw new Error(`debt_accounts: ${error.message}`)
-  return (data ?? []).map(rowToDebtAccount)
+  const rows = await fetchAllRows('debt_accounts')
+  return rows.map(rowToDebtAccount)
 }
 
 export async function fetchDebtItems(): Promise<DebtItem[]> {
-  const client = getSupabaseClient()
-  if (!client) return []
-  const { data, error } = await client.from('debt_items').select('*')
-  if (error) throw new Error(`debt_items: ${error.message}`)
-  return (data ?? []).map(rowToDebtItem)
+  const rows = await fetchAllRows('debt_items')
+  return rows.map(rowToDebtItem)
 }
 
 export async function fetchPayees(): Promise<Payee[]> {
-  const client = getSupabaseClient()
-  if (!client) return []
-  const { data, error } = await client.from('payees').select('*')
-  if (error) throw new Error(`payees: ${error.message}`)
-  return ((data as any[]) ?? [])
+  const rows = await fetchAllRows('payees')
+  return rows
     .filter(r => !r.id?.startsWith('system_'))
     .map(rowToPayee)
 }

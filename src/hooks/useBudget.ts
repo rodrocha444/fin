@@ -24,16 +24,16 @@ import type {
 
 /** Linhas do orçamento de despesas agrupadas por grupo/categoria para um mês */
 export function useBudgetRows(month: string, regime: AccountingRegime = 'cash'): GroupBudgetRow[] | undefined {
-  const { data: accounts = [], isLoading: l0 } = useAccountsQuery()
-  const { data: categoryGroups = [], isLoading: l1 } = useCategoryGroupsQuery()
-  const { data: categories = [], isLoading: l2 } = useCategoriesQuery()
-  const { data: budgetMonths = [], isLoading: l3 } = useBudgetMonthsQuery()
-  const { data: transactions = [], isLoading: l4 } = useTransactionsQuery()
-  const { data: installmentGroups = [], isLoading: l5 } = useInstallmentGroupsQuery()
-  const isLoading = l0 || l1 || l2 || l3 || l4 || l5
+  const { data: accounts = [], isPending: p0 } = useAccountsQuery()
+  const { data: categoryGroups = [], isPending: p1 } = useCategoryGroupsQuery()
+  const { data: categories = [], isPending: p2 } = useCategoriesQuery()
+  const { data: budgetMonths = [], isPending: p3 } = useBudgetMonthsQuery()
+  const { data: transactions = [], isPending: p4 } = useTransactionsQuery()
+  const { data: installmentGroups = [], isPending: p5 } = useInstallmentGroupsQuery()
+  const isPending = p0 || p1 || p2 || p3 || p4 || p5
 
   return useMemo(() => {
-    if (isLoading && categoryGroups.length === 0) return undefined
+    if (isPending) return undefined
     return calculateBudgetRows(
       month,
       categoryGroups,
@@ -44,20 +44,20 @@ export function useBudgetRows(month: string, regime: AccountingRegime = 'cash'):
       regime,
       installmentGroups
     )
-  }, [month, categoryGroups, categories, budgetMonths, transactions, accounts, regime, installmentGroups, isLoading])
+  }, [month, categoryGroups, categories, budgetMonths, transactions, accounts, regime, installmentGroups, isPending])
 }
 
 /** Linhas do orçamento de receitas/rendas para um mês */
 export function useIncomeBudgetRows(month: string, regime: AccountingRegime = 'cash'): IncomeGroupBudgetRow[] | undefined {
-  const { data: accounts = [], isLoading: l0 } = useAccountsQuery()
-  const { data: categoryGroups = [], isLoading: l1 } = useCategoryGroupsQuery()
-  const { data: categories = [], isLoading: l2 } = useCategoriesQuery()
-  const { data: budgetMonths = [], isLoading: l3 } = useBudgetMonthsQuery()
-  const { data: transactions = [], isLoading: l4 } = useTransactionsQuery()
-  const isLoading = l0 || l1 || l2 || l3 || l4
+  const { data: accounts = [], isPending: p0 } = useAccountsQuery()
+  const { data: categoryGroups = [], isPending: p1 } = useCategoryGroupsQuery()
+  const { data: categories = [], isPending: p2 } = useCategoriesQuery()
+  const { data: budgetMonths = [], isPending: p3 } = useBudgetMonthsQuery()
+  const { data: transactions = [], isPending: p4 } = useTransactionsQuery()
+  const isPending = p0 || p1 || p2 || p3 || p4
 
   return useMemo(() => {
-    if (isLoading && categoryGroups.length === 0) return undefined
+    if (isPending) return undefined
     return calculateIncomeBudgetRows(
       month,
       categoryGroups,
@@ -67,21 +67,21 @@ export function useIncomeBudgetRows(month: string, regime: AccountingRegime = 'c
       accounts,
       regime
     )
-  }, [month, categoryGroups, categories, budgetMonths, transactions, accounts, regime, isLoading])
+  }, [month, categoryGroups, categories, budgetMonths, transactions, accounts, regime, isPending])
 }
 
 /** Resumo "To Be Budgeted" de um mês */
 export function useBudgetSummary(month: string, regime: AccountingRegime = 'cash'): BudgetSummary | undefined {
-  const { data: accounts = [], isLoading: l1 } = useAccountsQuery()
-  const { data: categoryGroups = [], isLoading: l2 } = useCategoryGroupsQuery()
-  const { data: categories = [], isLoading: l3 } = useCategoriesQuery()
-  const { data: budgetMonths = [], isLoading: l4 } = useBudgetMonthsQuery()
-  const { data: transactions = [], isLoading: l5 } = useTransactionsQuery()
-  const { data: installmentGroups = [], isLoading: l6 } = useInstallmentGroupsQuery()
-  const isLoading = l1 || l2 || l3 || l4 || l5 || l6
+  const { data: accounts = [], isPending: p1 } = useAccountsQuery()
+  const { data: categoryGroups = [], isPending: p2 } = useCategoryGroupsQuery()
+  const { data: categories = [], isPending: p3 } = useCategoriesQuery()
+  const { data: budgetMonths = [], isPending: p4 } = useBudgetMonthsQuery()
+  const { data: transactions = [], isPending: p5 } = useTransactionsQuery()
+  const { data: installmentGroups = [], isPending: p6 } = useInstallmentGroupsQuery()
+  const isPending = p1 || p2 || p3 || p4 || p5 || p6
 
   return useMemo(() => {
-    if (isLoading && accounts.length === 0) return undefined
+    if (isPending) return undefined
     return calculateBudgetSummary(
       month,
       accounts,
@@ -101,7 +101,7 @@ export function useBudgetSummary(month: string, regime: AccountingRegime = 'cash
     transactions,
     regime,
     installmentGroups,
-    isLoading,
+    isPending,
   ])
 }
 
@@ -110,16 +110,16 @@ export function useCategoriesWithGroups(type?: 'expense' | 'income'): {
   groups: CategoryGroup[]
   categories: Category[]
 } | undefined {
-  const { data: categoryGroups = [], isLoading: l1 } = useCategoryGroupsQuery()
-  const { data: categories = [], isLoading: l2 } = useCategoriesQuery()
-  const isLoading = l1 || l2
+  const { data: categoryGroups = [], isPending: p1 } = useCategoryGroupsQuery()
+  const { data: categories = [], isPending: p2 } = useCategoriesQuery()
+  const isPending = p1 || p2
 
   return useMemo(() => {
-    if (isLoading && categoryGroups.length === 0) return undefined
+    if (isPending) return undefined
     const groups = type
       ? categoryGroups.filter(g => (type === 'income' ? g.type === 'income' : g.type !== 'income'))
       : categoryGroups
 
     return { groups, categories }
-  }, [categoryGroups, categories, type, isLoading])
+  }, [categoryGroups, categories, type, isPending])
 }

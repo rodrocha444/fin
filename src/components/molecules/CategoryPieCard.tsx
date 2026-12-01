@@ -255,19 +255,6 @@ export default function CategoryPieCard({
               <BarChart2 className="w-3.5 h-3.5" />
             </button>
           </div>
-
-          <div className="text-right">
-            <span className="text-[10px] uppercase tracking-wider text-slate-500 block font-semibold">
-              {noneSelected ? 'Filtrado' : 'Total Filtrado'}
-            </span>
-            <span
-              className={`text-sm sm:text-base font-extrabold tabular-nums ${
-                isExpense ? 'text-rose-400' : 'text-emerald-400'
-              }`}
-            >
-              {formatCurrency(activeTotal)}
-            </span>
-          </div>
         </div>
       </div>
 

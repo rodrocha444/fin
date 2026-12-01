@@ -6,9 +6,7 @@ import {
   addMonths,
   startOfYear,
   format,
-  isBefore,
 } from 'date-fns'
-import { ptBR } from 'date-fns/locale'
 import {
   TrendingUp,
   TrendingDown,
@@ -18,10 +16,16 @@ import {
   LineChart,
   Filter,
 } from 'lucide-react'
-import { useNetWorthHistory, type Granularity, type NetWorthPoint } from '@/hooks/useNetWorthHistory'
-import { useTransactionsQuery, useAccountsQuery, useDebtAccountsQuery } from '@/hooks/queries'
+import {
+  useNetWorthHistory,
+  useMonthlyNetWorthSnapshots,
+  type Granularity,
+  type NetWorthPoint,
+} from '@/hooks/useNetWorthHistory'
+import { useAccountsQuery, useDebtAccountsQuery } from '@/hooks/queries'
 import { getAccountingStartDate } from '@/utils/accountingPeriod'
 import { formatCurrency, formatDate } from '@/utils/format'
+import Select, { type SelectGroup } from '@/components/atoms/Select'
 
 type RangePreset =
   | '1m'
@@ -34,7 +38,7 @@ type RangePreset =
   | 'all'
   | 'custom'
 
-type ViewMode = 'area' | 'assets_liabilities' | 'monthly_flow'
+type ViewMode = 'area' | 'assets_liabilities' | 'monthly_variation'
 
 export type ChartScopeType =
   | 'all'
@@ -61,11 +65,7 @@ function formatCompactValue(val: number): string {
   return `R$ ${Math.round(val)}`
 }
 
-interface AdvancedFinancialChartProps {
-  hiddenCategoryIds?: Set<string>
-}
-
-export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFinancialChartProps = {}) {
+export default function AdvancedFinancialChart() {
   const [preset, setPreset] = useState<RangePreset>('6m')
   const [granularity, setGranularity] = useState<Granularity>('weekly')
   const [viewMode, setViewMode] = useState<ViewMode>('area')
@@ -104,8 +104,7 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
     return () => window.removeEventListener('resize', updateWidth)
   }, [])
 
-  // Transações e dados do banco
-  const { data: allTransactions = [] } = useTransactionsQuery()
+  // Dados de contas para seletores de escopo
   const { data: accounts = [] } = useAccountsQuery()
   const { data: debtAccounts = [] } = useDebtAccountsQuery()
 
@@ -142,6 +141,7 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
   // Dados de histórico patrimonial multi-conta
   const rawPoints = useNetWorthHistory(startDate, endDate, granularity)
   const points = useMemo(() => rawPoints ?? [], [rawPoints])
+  const monthlySnapshots = useMonthlyNetWorthSnapshots(startDate, endDate)
 
   // Informações da conta selecionada (caso scopeType === 'account')
   const selectedAccount = useMemo(() => {
@@ -201,95 +201,28 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
     return p.netWorth
   }, [scopeType, selectedAccountId])
 
-  // Fluxo mensal agregado filtrado pelo escopo
-  const monthlyFlowData = useMemo(() => {
-    const activeAccountMap = new Map(activeAccounts.filter(a => a.id).map(a => [a.id!, a]))
+  // Variação patrimonial mensal filtrada pelo escopo ativo
+  const monthlyVariationData = useMemo(() => {
+    if (!monthlySnapshots) return []
 
-    const isAccountInScope = (accountId?: string): boolean => {
-      if (!accountId) return false
-      const acc = activeAccountMap.get(accountId)
-      if (!acc) return false
-      if (scopeType === 'all') return true
-      if (scopeType === 'macro_on_budget') return acc.type === 'checking' || acc.type === 'credit_card'
-      if (scopeType === 'macro_off_budget') return acc.type === 'off_budget'
-      if (scopeType === 'type_checking') return acc.type === 'checking'
-      if (scopeType === 'type_credit_card') return acc.type === 'credit_card'
-      if (scopeType === 'type_off_budget') return acc.type === 'off_budget'
-      if (scopeType === 'account') return acc.id === selectedAccountId
-      return false
-    }
+    return monthlySnapshots.map(snap => {
+      const startVal = getPointValue(snap.prevPoint)
+      const endVal = getPointValue(snap.endPoint)
+      const rawDiff = Math.round((endVal - startVal) * 100) / 100
+      const diff = Math.abs(rawDiff) < 0.005 ? 0 : rawDiff
+      const pct = startVal !== 0 ? (diff / Math.abs(startVal)) * 100 : 0
 
-    // Normaliza limites de data (00:00:00 até 23:59:59) e respeita início contábil
-    const flowStart = new Date(startDate)
-    const accountingStartStr = getAccountingStartDate()
-    if (accountingStartStr) {
-      const [y, m, d] = accountingStartStr.split('-').map(Number)
-      const accStartDate = new Date(y, m - 1, d)
-      if (accStartDate > flowStart) {
-        flowStart.setTime(accStartDate.getTime())
+      return {
+        monthKey: snap.monthKey,
+        label: snap.label,
+        isFuture: snap.isFuture,
+        startVal,
+        endVal,
+        diff,
+        pct,
       }
-    }
-    flowStart.setHours(0, 0, 0, 0)
-
-    const flowEnd = new Date(endDate)
-    flowEnd.setHours(23, 59, 59, 999)
-
-    const map = new Map<string, { income: number; expense: number; net: number; date: Date }>()
-
-    for (const tx of allTransactions) {
-      const txDate = new Date(tx.date)
-      if (isBefore(txDate, flowStart) || isBefore(flowEnd, txDate)) continue
-
-      // Respeita categorias ocultas nos relatórios
-      if (hiddenCategoryIds && hiddenCategoryIds.size > 0) {
-        if (tx.categoryId && hiddenCategoryIds.has(tx.categoryId)) continue
-        if (!tx.categoryId && tx.type === 'expense' && hiddenCategoryIds.has('uncategorized_expense')) continue
-        if (
-          !tx.categoryId &&
-          tx.type === 'income' &&
-          (hiddenCategoryIds.has('uncategorized_income') || (tx.payee && hiddenCategoryIds.has(`payee_${tx.payee}`)))
-        ) {
-          continue
-        }
-      }
-
-      const amount = Number(tx.amount || 0)
-      if (amount <= 0) continue
-
-      let deltaIncome = 0
-      let deltaExpense = 0
-
-      if (tx.type === 'income') {
-        if (isAccountInScope(tx.accountId)) deltaIncome = amount
-      } else if (tx.type === 'expense') {
-        if (isAccountInScope(tx.accountId)) deltaExpense = amount
-      } else if (tx.type === 'transfer') {
-        const srcIn = isAccountInScope(tx.accountId)
-        const dstIn = isAccountInScope(tx.transferAccountId)
-        // Transferência que cruza a fronteira do escopo conta como saída ou entrada no escopo
-        if (srcIn && !dstIn) deltaExpense = amount
-        else if (!srcIn && dstIn) deltaIncome = amount
-      }
-
-      if (deltaIncome === 0 && deltaExpense === 0) continue
-
-      const mKey = format(txDate, 'yyyy-MM')
-      const current = map.get(mKey) || { income: 0, expense: 0, net: 0, date: txDate }
-
-      current.income += deltaIncome
-      current.expense += deltaExpense
-      current.net = current.income - current.expense
-      map.set(mKey, current)
-    }
-
-    return Array.from(map.entries())
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([mKey, val]) => ({
-        monthKey: mKey,
-        label: format(new Date(mKey + '-01T12:00:00'), 'MMM/yy', { locale: ptBR }),
-        ...val,
-      }))
-  }, [allTransactions, activeAccounts, startDate, endDate, scopeType, selectedAccountId, hiddenCategoryIds])
+    })
+  }, [monthlySnapshots, getPointValue])
 
   // Estatísticas principais no escopo ativo
   const stats = useMemo(() => {
@@ -529,22 +462,26 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
   return (
     <div className="card !p-3 sm:!p-6 bg-slate-900 border border-slate-800 space-y-3 sm:space-y-4 overflow-hidden">
       
-      {/* ── 1. Ticker Bar Superior (Responsivo Mobile-First) ───────────────── */}
-      <div className="flex flex-col gap-3 pb-3 border-b border-slate-800">
-        
-        {/* Bloco Principal de Cotação */}
-        <div className="flex items-start justify-between gap-2 flex-wrap">
-          <div className="space-y-1 min-w-0">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span
-                className="w-2.5 h-2.5 rounded-full flex-shrink-0"
-                style={{ backgroundColor: scopeConfig.color, boxShadow: `0 0 8px ${scopeConfig.color}66` }}
-              />
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-300 truncate max-w-[170px] sm:max-w-none">
+      {/* ── 1. Cabeçalho do Card e Ticker Superior (Responsivo Mobile-First) ─── */}
+      <div className="flex items-center justify-between gap-3 flex-wrap pb-3 border-b border-slate-800/80">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div
+            className="p-2 rounded-xl border flex-shrink-0"
+            style={{
+              backgroundColor: `${scopeConfig.color}1a`,
+              borderColor: `${scopeConfig.color}33`,
+              color: scopeConfig.color,
+            }}
+          >
+            <Activity className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <h3 className="text-sm font-semibold text-slate-100 truncate">
                 {scopeConfig.label}
-              </span>
+              </h3>
               <span
-                className="px-1.5 py-0.2 text-[10px] font-bold rounded-md border"
+                className="px-1.5 py-0.2 text-[10px] font-bold rounded-md border flex-shrink-0"
                 style={{
                   backgroundColor: `${scopeConfig.color}20`,
                   borderColor: `${scopeConfig.color}40`,
@@ -553,49 +490,49 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
               >
                 {scopeConfig.badge}
               </span>
-              {activePoint && (
-                <span className="text-[11px] font-mono text-slate-400">
-                  · {formatDate(activePoint.date)}
-                </span>
-              )}
             </div>
-
-            <div className="flex items-baseline gap-2.5 flex-wrap">
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-100 tabular-nums tracking-tight">
-                {formatCurrency(activePointVal)}
-              </h2>
-
-              <div
-                className={`flex items-center gap-1 text-[11px] sm:text-xs font-bold px-2 py-0.5 rounded-lg border tabular-nums ${
-                  isPositive
-                    ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'
-                    : 'bg-rose-500/10 text-rose-400 border-rose-500/25'
-                }`}
-              >
-                {isPositive ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
-                <span>
-                  {isPositive ? '+' : ''}
-                  {formatCurrency(stats.diff)} ({isPositive ? '+' : ''}{stats.pct.toFixed(1)}%)
-                </span>
-              </div>
-            </div>
+            {activePoint && (
+              <p className="text-[11px] text-slate-500 truncate">
+                {formatDate(activePoint.date)}
+              </p>
+            )}
           </div>
         </div>
 
-        {/* Métricas Rápidas */}
-        <div className="grid grid-cols-3 gap-1.5 bg-slate-950/60 p-2 rounded-xl border border-slate-800/80">
-          <div className="px-1.5 py-0.5">
-            <p className="text-[9px] sm:text-[10px] uppercase font-semibold text-slate-500">Máxima</p>
-            <p className="text-xs font-bold text-emerald-400 tabular-nums truncate">{formatCurrency(stats.max)}</p>
+        <div className="flex items-baseline gap-2.5 flex-wrap">
+          <h2 className="text-xl sm:text-2xl font-extrabold text-slate-100 tabular-nums tracking-tight">
+            {formatCurrency(activePointVal)}
+          </h2>
+
+          <div
+            className={`flex items-center gap-1 text-[11px] sm:text-xs font-bold px-2 py-0.5 rounded-lg border tabular-nums ${
+              isPositive
+                ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'
+                : 'bg-rose-500/10 text-rose-400 border-rose-500/25'
+            }`}
+          >
+            {isPositive ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+            <span>
+              {isPositive ? '+' : ''}
+              {formatCurrency(stats.diff)} ({isPositive ? '+' : ''}{stats.pct.toFixed(1)}%)
+            </span>
           </div>
-          <div className="px-1.5 py-0.5">
-            <p className="text-[9px] sm:text-[10px] uppercase font-semibold text-slate-500">Mínima</p>
-            <p className="text-xs font-bold text-rose-400 tabular-nums truncate">{formatCurrency(stats.min)}</p>
-          </div>
-          <div className="px-1.5 py-0.5">
-            <p className="text-[9px] sm:text-[10px] uppercase font-semibold text-slate-500">Média Geral</p>
-            <p className="text-xs font-bold text-slate-300 tabular-nums truncate">{formatCurrency(stats.avg)}</p>
-          </div>
+        </div>
+      </div>
+
+      {/* Métricas Rápidas */}
+      <div className="grid grid-cols-3 gap-1.5 bg-slate-950/60 p-2 rounded-xl border border-slate-800/80">
+        <div className="px-1.5 py-0.5">
+          <p className="text-[9px] sm:text-[10px] uppercase font-semibold text-slate-500">Máxima</p>
+          <p className="text-xs font-bold text-emerald-400 tabular-nums truncate">{formatCurrency(stats.max)}</p>
+        </div>
+        <div className="px-1.5 py-0.5">
+          <p className="text-[9px] sm:text-[10px] uppercase font-semibold text-slate-500">Mínima</p>
+          <p className="text-xs font-bold text-rose-400 tabular-nums truncate">{formatCurrency(stats.min)}</p>
+        </div>
+        <div className="px-1.5 py-0.5">
+          <p className="text-[9px] sm:text-[10px] uppercase font-semibold text-slate-500">Média Geral</p>
+          <p className="text-xs font-bold text-slate-300 tabular-nums truncate">{formatCurrency(stats.avg)}</p>
         </div>
       </div>
 
@@ -728,10 +665,9 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
         {/* Dropdown de Conta Individual */}
         <div className="flex items-center gap-1.5 flex-shrink-0">
           <Filter className="w-3.5 h-3.5 text-slate-500 hidden sm:inline" />
-          <select
+          <Select
             value={scopeType === 'account' ? selectedAccountId : ''}
-            onChange={e => {
-              const val = e.target.value
+            onChange={val => {
               if (!val) {
                 setScopeType('all')
                 setSelectedAccountId('')
@@ -740,28 +676,34 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
                 setSelectedAccountId(val)
               }
             }}
-            className="w-full sm:w-auto bg-slate-900 border border-slate-700/80 rounded-xl px-2.5 py-1 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 font-medium"
-          >
-            <option value="">🎯 Filtrar por conta...</option>
-            
-            <optgroup label="Contas Bancárias & Cartões">
-              {activeAccounts.map(acc => (
-                <option key={acc.id} value={acc.id}>
-                  {acc.type === 'credit_card' ? '💳' : acc.type === 'checking' ? '🏦' : '💼'} {acc.name}
-                </option>
-              ))}
-            </optgroup>
-
-            {activeDebtAccounts.length > 0 && (
-              <optgroup label="Cobranças & Dívidas">
-                {activeDebtAccounts.map(d => (
-                  <option key={d.id} value={d.id}>
-                    📄 {d.name}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-          </select>
+            size="sm"
+            variant="default"
+            align="right"
+            dropdownMinWidth={240}
+            className="w-full sm:w-52"
+            triggerClassName="font-medium"
+            emptyOptionLabel="🎯 Filtrar por conta..."
+            groups={[
+              {
+                label: 'Contas Bancárias & Cartões',
+                options: activeAccounts.map(acc => ({
+                  value: acc.id,
+                  label: `${acc.type === 'credit_card' ? '💳' : acc.type === 'checking' ? '🏦' : '💼'} ${acc.name}`,
+                })),
+              },
+              ...(activeDebtAccounts.length > 0
+                ? [
+                    {
+                      label: 'Cobranças & Dívidas',
+                      options: activeDebtAccounts.map(d => ({
+                        value: d.id,
+                        label: `📄 ${d.name}`,
+                      })),
+                    },
+                  ]
+                : []),
+            ] as SelectGroup[]}
+          />
         </div>
 
       </div>
@@ -803,16 +745,16 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
 
           <button
             type="button"
-            onClick={() => setViewMode('monthly_flow')}
+            onClick={() => setViewMode('monthly_variation')}
             className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
-              effectiveViewMode === 'monthly_flow'
+              effectiveViewMode === 'monthly_variation'
                 ? 'bg-indigo-600 text-white shadow-sm'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
-            title="Fluxo Mensal"
+            title="Variação Mensal de Patrimônio"
           >
             <BarChart2 className="w-3.5 h-3.5" />
-            <span>Fluxo</span>
+            <span>Variação</span>
           </button>
         </div>
 
@@ -853,16 +795,23 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
           </div>
 
           {/* Granularidade */}
-          {viewMode !== 'monthly_flow' && (
-            <select
+          {effectiveViewMode !== 'monthly_variation' && (
+            <Select
               value={granularity}
-              onChange={e => setGranularity(e.target.value as Granularity)}
-              className="bg-slate-950/80 border border-slate-800 rounded-xl px-2 py-1 text-[11px] text-slate-300 focus:outline-none focus:border-indigo-500 font-medium"
-            >
-              <option value="daily">D</option>
-              <option value="weekly">S</option>
-              <option value="monthly">M</option>
-            </select>
+              onChange={val => setGranularity(val as Granularity)}
+              size="xs"
+              variant="subtle"
+              searchable={false}
+              align="right"
+              dropdownMinWidth={120}
+              aria-label="Granularidade do gráfico"
+              triggerClassName="font-medium text-slate-300"
+              options={[
+                { value: 'daily', label: 'Diário', triggerLabel: 'D' },
+                { value: 'weekly', label: 'Semanal', triggerLabel: 'S' },
+                { value: 'monthly', label: 'Mensal', triggerLabel: 'M' },
+              ]}
+            />
           )}
         </div>
       </div>
@@ -896,54 +845,90 @@ export default function AdvancedFinancialChart({ hiddenCategoryIds }: AdvancedFi
       {/* ── 4. Canvas SVG com Touch Tracking Otimizado e Crosshair HUD ─────── */}
       <div ref={containerRef} className="relative w-full overflow-hidden select-none">
         
-        {viewMode === 'monthly_flow' ? (
-          /* Modo Fluxo Mensal */
+        {effectiveViewMode === 'monthly_variation' ? (
+          /* Modo Variação Mensal de Patrimônio */
           <div className="space-y-3 pt-2">
-            {monthlyFlowData.length === 0 ? (
+            {monthlySnapshots === undefined ? (
+              <div className="py-16 flex flex-col items-center justify-center text-slate-500 text-xs">
+                <Activity className="w-8 h-8 text-slate-700 mb-2 animate-pulse" />
+                <p>Carregando variação mensal...</p>
+              </div>
+            ) : monthlyVariationData.length === 0 ? (
               <div className="py-16 flex flex-col items-center justify-center text-slate-500 text-xs">
                 <BarChart2 className="w-8 h-8 text-slate-700 mb-2" />
                 <p>Nenhuma movimentação registrada no período</p>
               </div>
             ) : (
               <div className="space-y-2.5">
+                <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-500 px-1">
+                  <span>← Redução</span>
+                  <span>Aumento →</span>
+                </div>
+
                 {(() => {
-                  const maxVal = Math.max(
-                    ...monthlyFlowData.map(d => Math.max(d.income, d.expense)),
+                  const maxAbsDiff = monthlyVariationData.reduce(
+                    (m, d) => Math.max(m, Math.abs(d.diff)),
                     0
                   )
-                  return monthlyFlowData.map(item => {
-                    const incPct = maxVal > 0 ? (item.income / maxVal) * 100 : 0
-                    const expPct = maxVal > 0 ? (item.expense / maxVal) * 100 : 0
+                  return monthlyVariationData.map(item => {
+                    const barPct = maxAbsDiff > 0 ? Math.min(100, (Math.abs(item.diff) / maxAbsDiff) * 100) : 0
+                    const isItemPositive = item.diff >= 0
 
                     return (
                       <div key={item.monthKey} className="p-2.5 bg-slate-950/40 rounded-xl border border-slate-800/80 space-y-1.5">
                         <div className="flex items-center justify-between flex-wrap gap-x-2.5 gap-y-1 text-[11px] sm:text-xs">
-                          <span className="font-bold text-slate-200 capitalize">{item.label}</span>
-                          <div className="flex items-center flex-wrap gap-x-2.5 gap-y-0.5 tabular-nums">
-                            <span className="text-emerald-400 font-semibold">+{formatCurrency(item.income)}</span>
-                            <span className="text-rose-400 font-semibold">-{formatCurrency(item.expense)}</span>
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-bold text-slate-200 capitalize">{item.label}</span>
+                            {item.isFuture && (
+                              <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                                PROJEÇÃO
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 tabular-nums">
                             <span
-                              className={`font-bold ${
-                                item.net >= 0 ? 'text-emerald-300' : 'text-rose-300'
+                              className={`font-extrabold ${
+                                item.diff > 0
+                                  ? 'text-emerald-400'
+                                  : item.diff < 0
+                                  ? 'text-rose-400'
+                                  : 'text-slate-400'
                               }`}
                             >
-                              Líq: {formatCurrency(item.net)}
+                              {item.diff > 0 ? '+' : ''}
+                              {formatCurrency(item.diff)}
                             </span>
+                            {item.startVal !== 0 && (
+                              <span
+                                className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md border ${
+                                  isItemPositive
+                                    ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                                    : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                                }`}
+                              >
+                                {item.pct > 0 ? '+' : ''}
+                                {item.pct.toFixed(1)}%
+                              </span>
+                            )}
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-2">
-                          <div className="w-full bg-slate-800/60 rounded-full h-1.5 overflow-hidden flex justify-end">
-                            <div
-                              className="bg-emerald-500 h-full rounded-full transition-all duration-500"
-                              style={{ width: `${incPct}%` }}
-                            />
+                        <div className="grid grid-cols-2 items-center gap-0">
+                          <div className="w-full bg-slate-800/40 rounded-l-full h-2 overflow-hidden flex justify-end border-r border-slate-600/80">
+                            {!isItemPositive && (
+                              <div
+                                className="bg-rose-500 h-full rounded-l-full transition-all duration-500"
+                                style={{ width: `${barPct}%` }}
+                              />
+                            )}
                           </div>
-                          <div className="w-full bg-slate-800/60 rounded-full h-1.5 overflow-hidden">
-                            <div
-                              className="bg-rose-500 h-full rounded-full transition-all duration-500"
-                              style={{ width: `${expPct}%` }}
-                            />
+                          <div className="w-full bg-slate-800/40 rounded-r-full h-2 overflow-hidden flex justify-start">
+                            {isItemPositive && item.diff > 0 && (
+                              <div
+                                className="bg-emerald-500 h-full rounded-r-full transition-all duration-500"
+                                style={{ width: `${barPct}%` }}
+                              />
+                            )}
                           </div>
                         </div>
                       </div>

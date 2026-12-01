@@ -7,7 +7,6 @@ import {
   Pencil,
   Trash2,
   Phone,
-  Sparkles,
   TrendingUp,
 } from 'lucide-react'
 import { useAccounts, useAllBalances } from '@/hooks/useAccounts'
@@ -17,8 +16,6 @@ import { deleteDebtAccount } from '@/services/api/debts'
 import { formatCurrency } from '@/utils/format'
 import { useConfirm, useAlert } from '@/context/ConfirmContext'
 import AccountForm from '@/components/organisms/AccountForm'
-import OnboardingWizardModal from '@/components/organisms/OnboardingWizardModal'
-import SyncStatusBadge from '@/components/atoms/SyncStatusBadge'
 import type { Account, DebtAccount } from '@/types'
 
 function accountIcon(type: string) {
@@ -35,7 +32,6 @@ export default function AccountsPage() {
   const debtSummary = useDebtsSummary()
 
   const [showForm, setShowForm] = useState(false)
-  const [showOnboarding, setShowOnboarding] = useState(false)
   const [editingAccount, setEditingAccount] = useState<Account | undefined>()
   const [editingDebtAccount, setEditingDebtAccount] = useState<DebtAccount | undefined>()
   const [formCategory, setFormCategory] = useState<'on_budget' | 'off_budget'>('on_budget')
@@ -176,11 +172,8 @@ export default function AccountsPage() {
             </div>
           </div>
 
-          {/* Ações (Sync + Botão Nova Conta) */}
+          {/* Ações (Botão Nova Conta) */}
           <div className="flex items-center gap-2 flex-shrink-0">
-            <div className="lg:hidden">
-              <SyncStatusBadge compact={true} />
-            </div>
             <button
               onClick={() => handleOpenNew('on_budget')}
               className="btn-primary flex items-center justify-center py-1.5 px-3 sm:px-3.5 text-xs font-semibold shadow-sm transition-all rounded-lg"
@@ -222,7 +215,7 @@ export default function AccountsPage() {
           ) : onBudgetAccounts.length === 0 ? (
             <div className="card flex flex-col items-center justify-center py-10 px-4 text-center gap-3 bg-slate-900/60 border-dashed border-slate-800">
               <div className="w-12 h-12 rounded-2xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
-                <Sparkles className="w-6 h-6" />
+                <Landmark className="w-6 h-6" />
               </div>
               <div className="space-y-1">
                 <h4 className="text-sm font-bold text-slate-200">Comece cadastrando sua conta principal</h4>
@@ -232,18 +225,10 @@ export default function AccountsPage() {
               </div>
               <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                 <button
-                  type="button"
-                  onClick={() => setShowOnboarding(true)}
-                  className="btn-primary text-xs py-2 px-4 font-semibold flex items-center gap-1.5 shadow-lg shadow-indigo-950/50"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>Configuração Guiada (1 min)</span>
-                </button>
-                <button
                   onClick={() => handleOpenNew('on_budget')}
-                  className="btn-secondary text-xs py-2 px-3"
+                  className="btn-primary text-xs py-2 px-4 font-semibold"
                 >
-                  + Adicionar Manualmente
+                  + Adicionar Conta
                 </button>
               </div>
             </div>
@@ -588,12 +573,6 @@ export default function AccountsPage() {
           onClose={closeForm}
         />
       )}
-
-      {/* Assistente de Onboarding Guiado */}
-      <OnboardingWizardModal
-        isOpen={showOnboarding}
-        onClose={() => setShowOnboarding(false)}
-      />
     </div>
   )
 }

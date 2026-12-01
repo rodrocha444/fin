@@ -1,23 +1,15 @@
 // src/components/pages/ReportsPage.tsx — Página de Relatórios Financeiros com Evolução Temporal, Detalhamento e Ocultação de Categorias
 import { useState, useMemo, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
   TrendingUp,
   TrendingDown,
-  Wallet,
-  PiggyBank,
-  ChevronLeft,
-  ChevronRight,
-  Sparkles,
-  PieChart as PieIcon,
-  EyeOff,
   Settings,
-  ArrowLeftRight,
 } from 'lucide-react'
-import { useAllBalances } from '@/hooks/useAccounts'
-import { useDebtsSummary } from '@/hooks/useDebts'
+import { useMonthlyNetWorthVariation } from '@/hooks/useNetWorthHistory'
 import { useFinancialData } from '@/context/FinancialDataContext'
 import { formatCurrency, formatMonthLabel, currentMonth } from '@/utils/format'
-import { isMonthBeforeAccountingStart } from '@/utils/accountingPeriod'
+import { useAccountingPeriod } from '@/utils/accountingPeriod'
 import {
   type AccountingRegime,
   getSavedAccountingRegime,
@@ -29,18 +21,17 @@ import {
   REPORT_HIDDEN_CATEGORIES_STORAGE_KEY,
   calculateReportExpensesByCategory,
   calculateReportIncomeByCategory,
-  calculateReportSummary,
   buildExpensePieItems,
   buildIncomePieItems,
   getReportTransactionsForMonth,
 } from '@/utils/accountingRegime'
+import MonthNavigator from '@/components/atoms/MonthNavigator'
 import CategoryPieCard, { type CategoryPieItem } from '@/components/molecules/CategoryPieCard'
 import MonthlyEvolutionCard from '@/components/organisms/MonthlyEvolutionCard'
 import CategoryTransactionsModal from '@/components/organisms/CategoryTransactionsModal'
 import ReportSettingsModal, { type ReportSettingsTab } from '@/components/organisms/ReportSettingsModal'
 import AdvancedFinancialChart from '@/components/organisms/AdvancedFinancialChart'
 import AccountFlowBreakdownCard, { type AccountFlowRow } from '@/components/organisms/AccountFlowBreakdownCard'
-import { addMonths, subMonths, parseISO, format } from 'date-fns'
 import type { Transaction } from '@/types'
 
 interface TransactionsModalState {
@@ -54,6 +45,7 @@ interface TransactionsModalState {
 }
 
 export default function ReportsPage() {
+  const navigate = useNavigate()
   const [month, setMonth] = useState(() => currentMonth())
   const [regime, setRegime] = useState<AccountingRegime>(() => getSavedAccountingRegime())
   const [modalState, setModalState] = useState<TransactionsModalState | null>(null)
@@ -98,10 +90,11 @@ export default function ReportsPage() {
     categories = [],
     categoryGroups = [],
     installmentGroups = [],
+    debtAccounts = [],
+    debtItems = [],
   } = useFinancialData()
 
-  const balances = useAllBalances()
-  const debtSummary = useDebtsSummary()
+  const monthlyVariation = useMonthlyNetWorthVariation(month)
 
   const handleRegimeChange = (newRegime: AccountingRegime) => {
     setRegime(newRegime)
@@ -149,43 +142,20 @@ export default function ReportsPage() {
   const handleAccountFlowSelect = (row: AccountFlowRow, periodLabel: string) => {
     setModalState({
       isOpen: true,
-      title: row.account.name,
-      description: `Movimentações em ${row.account.name} (${periodLabel})`,
+      title: row.name,
+      description: `Movimentações em ${row.name} (${periodLabel})`,
       month,
       transactions: row.transactions,
       isIncome: row.netChange >= 0,
     })
   }
 
-  // Navegação de mês
-  const handlePrevMonth = () => {
-    const d = parseISO(`${month}-01`)
-    const prev = format(subMonths(d, 1), 'yyyy-MM')
-    if (!isMonthBeforeAccountingStart(prev)) {
-      setMonth(prev)
-    }
-  }
+  const { startMonth } = useAccountingPeriod()
 
-  const handleNextMonth = () => {
-    const d = parseISO(`${month}-01`)
-    setMonth(format(addMonths(d, 1), 'yyyy-MM'))
-  }
-
-  const handleCurrentMonth = () => {
-    setMonth(currentMonth())
-  }
-
-  // Patrimônio líquido total consolidado
-  const netWorth = useMemo(() => {
-    const bankTotal = balances ? Array.from(balances.values()).reduce((sum, v) => sum + v, 0) : 0
-    const debtNet = debtSummary?.netBalance ?? 0
-    return bankTotal + debtNet
-  }, [balances, debtSummary])
-
-  // Métricas consolidadas do mês conforme o regime contábil ativo e categorias ocultas
-  const { income, expense, netSavings, savingsRate } = useMemo(() => {
-    return calculateReportSummary(transactions, installmentGroups, month, regime, hiddenCategoryIds, accounts)
-  }, [transactions, installmentGroups, month, regime, hiddenCategoryIds, accounts])
+  const variationValue = monthlyVariation?.variation ?? 0
+  const isPositiveVariation = variationValue >= 0
+  const onBudgetVariation = monthlyVariation?.onBudgetVariation ?? 0
+  const offBudgetVariation = monthlyVariation?.offBudgetVariation ?? 0
 
   // ── 1. Itens de Despesa do Mês para o Gráfico de Pizza/Barras ────────────────
   const expensePieItems: CategoryPieItem[] = useMemo(() => {
@@ -295,57 +265,27 @@ export default function ReportsPage() {
     })
   }
 
-  const isCurrentMonth = month === currentMonth()
-
   return (
     <div className="fade-in pb-16">
       {/* ── Header com Seletor de Mês e Configurações ──────────────────────── */}
-      <div className="px-3 sm:px-6 py-2 border-b border-slate-800/80 bg-slate-900/95 backdrop-blur-sm sticky top-0 z-20">
-        <div className="flex items-center justify-between gap-2">
-          {/* Seletor de Mês e Botão de Mês Atual */}
-          <div className="flex items-center gap-1.5">
-            <div className="h-8 flex items-center bg-slate-950/80 rounded-lg border border-slate-800 p-0.5 shadow-inner">
-              <button
-                type="button"
-                onClick={handlePrevMonth}
-                disabled={isMonthBeforeAccountingStart(month)}
-                className="h-full px-1.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-slate-800 disabled:opacity-30 disabled:hover:bg-transparent transition-colors"
-                title="Mês anterior"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
+      <div className="px-3 sm:px-6 py-2.5 border-b border-slate-800/80 bg-slate-900/95 backdrop-blur-sm sticky top-0 z-20">
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+          <div aria-hidden="true" />
 
-              <span className="px-2 sm:px-3 text-xs sm:text-sm font-semibold text-slate-200 capitalize min-w-[86px] sm:min-w-[104px] text-center select-none truncate">
-                {formatMonthLabel(month)}
-              </span>
-
-              <button
-                type="button"
-                onClick={handleNextMonth}
-                className="h-full px-1.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition-colors"
-                title="Próximo mês"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-
-            {!isCurrentMonth && (
-              <button
-                type="button"
-                onClick={handleCurrentMonth}
-                className="h-8 px-2.5 rounded-lg text-xs font-semibold bg-indigo-600/15 hover:bg-indigo-600/25 active:bg-indigo-600/40 text-indigo-300 hover:text-indigo-100 border border-indigo-500/40 hover:border-indigo-500/60 shadow-sm transition-all whitespace-nowrap"
-                title="Ir para o mês atual"
-              >
-                Ir para mês atual
-              </button>
-            )}
-          </div>
+          {/* Seletor de Mês */}
+          <MonthNavigator
+            month={month}
+            onChangeMonth={setMonth}
+            minMonth={startMonth}
+            size="lg"
+            showStatusBadge
+          />
 
           {/* Botão de Configurações dos Relatórios (Regime e Filtro de Categorias) */}
           <button
             type="button"
             onClick={() => setSettingsModal({ isOpen: true, tab: 'regime' })}
-            className={`relative h-8 w-8 flex items-center justify-center rounded-lg border transition-all flex-shrink-0 ${
+            className={`relative justify-self-end h-8 w-8 flex items-center justify-center rounded-lg border transition-all flex-shrink-0 cursor-pointer ${
               hiddenCategoryIds.size > 0
                 ? 'bg-rose-950/50 text-rose-300 border-rose-800/60 hover:bg-rose-900/40 shadow-sm'
                 : 'bg-slate-950/80 text-slate-400 border-slate-800 hover:text-slate-200 hover:bg-slate-800/50'
@@ -366,91 +306,134 @@ export default function ReportsPage() {
       </div>
 
       <div className="p-3 sm:p-5 space-y-4 sm:space-y-5">
-        {/* Aviso se houver categorias ocultadas */}
-        {hiddenCategoryIds.size > 0 && (
-          <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-rose-950/30 border border-rose-900/40 text-xs text-rose-300 animate-in fade-in duration-150">
-            <div className="flex items-center gap-2">
-              <EyeOff className="w-3.5 h-3.5 text-rose-400 flex-shrink-0" />
-              <span>
-                <strong>{hiddenCategoryIds.size}</strong> {hiddenCategoryIds.size === 1 ? 'categoria está oculta' : 'categorias estão ocultas'} nos cálculos dos relatórios e gráficos.
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setSettingsModal({ isOpen: true, tab: 'categories' })}
-              className="underline hover:text-slate-100 font-semibold flex-shrink-0"
-            >
-              Gerenciar
-            </button>
-          </div>
-        )}
-
-        {/* ── Cards de KPIs Principais do Mês ───────────────────────────────── */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {/* Receitas */}
-          <div className="card !p-3.5 sm:!p-4 bg-slate-900 border border-slate-800 space-y-1.5">
+        {/* ── Resumo: Variação de Patrimônio no Mês ─────────────────────────── */}
+        <div className="card !p-3.5 sm:!p-4 bg-slate-900 border border-slate-800 space-y-3">
+          <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-slate-400">Receitas</span>
-              <div className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                <TrendingUp className="w-3.5 h-3.5" />
+              <span className="text-[11px] font-semibold text-slate-400">Variação de Patrimônio</span>
+              <div
+                className={`p-1.5 rounded-lg border ${
+                  isPositiveVariation
+                    ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                    : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                }`}
+              >
+                {isPositiveVariation ? (
+                  <TrendingUp className="w-3.5 h-3.5" />
+                ) : (
+                  <TrendingDown className="w-3.5 h-3.5" />
+                )}
               </div>
             </div>
-            <p className="text-base sm:text-xl font-extrabold text-emerald-400 tabular-nums">
-              {formatCurrency(income)}
-            </p>
-            <p className="text-[10px] text-slate-500">Entradas em {formatMonthLabel(month)}</p>
+            <div className="flex items-baseline gap-2 flex-wrap">
+              <p
+                className={`text-lg sm:text-2xl font-extrabold tabular-nums ${
+                  !monthlyVariation
+                    ? 'text-slate-400'
+                    : variationValue > 0
+                    ? 'text-emerald-400'
+                    : variationValue < 0
+                    ? 'text-rose-400'
+                    : 'text-slate-100'
+                }`}
+              >
+                {monthlyVariation
+                  ? `${variationValue > 0 ? '+' : ''}${formatCurrency(variationValue)}`
+                  : '—'}
+              </p>
+              {monthlyVariation && monthlyVariation.startNetWorth !== 0 && (
+                <span
+                  className={`text-[11px] font-bold px-1.5 py-0.5 rounded-md border tabular-nums ${
+                    isPositiveVariation
+                      ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                      : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                  }`}
+                >
+                  {monthlyVariation.variationPct > 0 ? '+' : ''}
+                  {monthlyVariation.variationPct.toFixed(1)}%
+                </span>
+              )}
+            </div>
           </div>
 
-          {/* Despesas */}
-          <div className="card !p-3.5 sm:!p-4 bg-slate-900 border border-slate-800 space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-slate-400">Despesas</span>
-              <div className="p-1.5 rounded-lg bg-rose-500/10 text-rose-400 border border-rose-500/20">
-                <TrendingDown className="w-3.5 h-3.5" />
+          <div className="grid grid-cols-2 gap-2 pt-2.5 border-t border-slate-800/80">
+            {/* Contas no Orçamento */}
+            <div className="bg-slate-950/60 border border-slate-800/80 rounded-xl p-2.5 space-y-1">
+              <div className="flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 flex-shrink-0" />
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 truncate">
+                  No Orçamento
+                </span>
+              </div>
+              <div className="flex items-baseline gap-1.5 flex-wrap">
+                <p
+                  className={`text-sm sm:text-base font-extrabold tabular-nums ${
+                    !monthlyVariation
+                      ? 'text-slate-400'
+                      : onBudgetVariation > 0
+                      ? 'text-emerald-400'
+                      : onBudgetVariation < 0
+                      ? 'text-rose-400'
+                      : 'text-slate-100'
+                  }`}
+                >
+                  {monthlyVariation
+                    ? `${onBudgetVariation > 0 ? '+' : ''}${formatCurrency(onBudgetVariation)}`
+                    : '—'}
+                </p>
+                {monthlyVariation && monthlyVariation.startOnBudget !== 0 && (
+                  <span
+                    className={`text-[10px] font-bold px-1 py-0.5 rounded border tabular-nums ${
+                      onBudgetVariation >= 0
+                        ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                        : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                    }`}
+                  >
+                    {monthlyVariation.onBudgetVariationPct > 0 ? '+' : ''}
+                    {monthlyVariation.onBudgetVariationPct.toFixed(1)}%
+                  </span>
+                )}
               </div>
             </div>
-            <p className="text-base sm:text-xl font-extrabold text-rose-400 tabular-nums">
-              {formatCurrency(expense)}
-            </p>
-            <p className="text-[10px] text-slate-500">Saídas em {formatMonthLabel(month)}</p>
-          </div>
 
-          {/* Economia / Taxa de Poupança */}
-          <div className="card !p-3.5 sm:!p-4 bg-slate-900 border border-slate-800 space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-slate-400">Economia Líquida</span>
-              <div className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
-                <PiggyBank className="w-3.5 h-3.5" />
+            {/* Contas Fora do Orçamento */}
+            <div className="bg-slate-950/60 border border-slate-800/80 rounded-xl p-2.5 space-y-1">
+              <div className="flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 flex-shrink-0" />
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 truncate">
+                  Fora do Orçamento
+                </span>
+              </div>
+              <div className="flex items-baseline gap-1.5 flex-wrap">
+                <p
+                  className={`text-sm sm:text-base font-extrabold tabular-nums ${
+                    !monthlyVariation
+                      ? 'text-slate-400'
+                      : offBudgetVariation > 0
+                      ? 'text-emerald-400'
+                      : offBudgetVariation < 0
+                      ? 'text-rose-400'
+                      : 'text-slate-100'
+                  }`}
+                >
+                  {monthlyVariation
+                    ? `${offBudgetVariation > 0 ? '+' : ''}${formatCurrency(offBudgetVariation)}`
+                    : '—'}
+                </p>
+                {monthlyVariation && monthlyVariation.startOffBudget !== 0 && (
+                  <span
+                    className={`text-[10px] font-bold px-1 py-0.5 rounded border tabular-nums ${
+                      offBudgetVariation >= 0
+                        ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                        : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                    }`}
+                  >
+                    {monthlyVariation.offBudgetVariationPct > 0 ? '+' : ''}
+                    {monthlyVariation.offBudgetVariationPct.toFixed(1)}%
+                  </span>
+                )}
               </div>
             </div>
-            <p
-              className={`text-base sm:text-xl font-extrabold tabular-nums ${
-                netSavings >= 0 ? 'text-indigo-300' : 'text-rose-400'
-              }`}
-            >
-              {formatCurrency(netSavings)}
-            </p>
-            <p className="text-[10px] text-slate-500">
-              Taxa de poupança: <strong className={savingsRate >= 0 ? 'text-indigo-400' : 'text-rose-400'}>{savingsRate.toFixed(1)}%</strong>
-            </p>
-          </div>
-
-          {/* Patrimônio Líquido */}
-          <div className="card !p-3.5 sm:!p-4 bg-slate-900 border border-slate-800 space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-slate-400">Patrimônio Líquido</span>
-              <div className="p-1.5 rounded-lg bg-sky-500/10 text-sky-400 border border-sky-500/20">
-                <Wallet className="w-3.5 h-3.5" />
-              </div>
-            </div>
-            <p
-              className={`text-base sm:text-xl font-extrabold tabular-nums ${
-                netWorth >= 0 ? 'text-slate-100' : 'text-rose-400'
-              }`}
-            >
-              {formatCurrency(netWorth)}
-            </p>
-            <p className="text-[10px] text-slate-500">Saldo consolidado de todas as contas</p>
           </div>
         </div>
 
@@ -464,53 +447,32 @@ export default function ReportsPage() {
         />
 
         {/* ── Gráfico Unificado de Distribuição por Categoria (Despesas / Receitas) ─ */}
-        <div className="space-y-2">
-          <div className="flex items-center gap-2">
-            <PieIcon className="w-4 h-4 text-indigo-400" />
-            <h2 className="text-sm font-bold uppercase tracking-wider text-slate-300">
-              Distribuição por Categoria em {formatMonthLabel(month)}
-            </h2>
-          </div>
-
-          <CategoryPieCard
-            expenseItems={expensePieItems}
-            incomeItems={incomePieItems}
-            monthLabel={formatMonthLabel(month)}
-            onSelectCategory={handleCategorySelect}
-            onToggleHideCategory={handleToggleHideCategory}
-            onOpenHiddenManager={() => setSettingsModal({ isOpen: true, tab: 'categories' })}
-            hiddenCount={hiddenCategoryIds.size}
-          />
-        </div>
+        <CategoryPieCard
+          expenseItems={expensePieItems}
+          incomeItems={incomePieItems}
+          monthLabel={formatMonthLabel(month)}
+          onSelectCategory={handleCategorySelect}
+          onToggleHideCategory={handleToggleHideCategory}
+          onOpenHiddenManager={() => setSettingsModal({ isOpen: true, tab: 'categories' })}
+          hiddenCount={hiddenCategoryIds.size}
+        />
 
         {/* ── Fluxo Detalhado por Conta (No Orçamento e Fora do Orçamento) ─────── */}
-        <div className="space-y-2">
-          <div className="flex items-center gap-2">
-            <ArrowLeftRight className="w-4 h-4 text-cyan-400" />
-            <h2 className="text-sm font-bold uppercase tracking-wider text-slate-300">
-              Fluxo Detalhado por Conta
-            </h2>
-          </div>
-
-          <AccountFlowBreakdownCard
-            month={month}
-            accounts={accounts}
-            transactions={transactions}
-            onSelectAccount={handleAccountFlowSelect}
-          />
-        </div>
+        <AccountFlowBreakdownCard
+          month={month}
+          accounts={accounts}
+          transactions={transactions}
+          installmentGroups={installmentGroups}
+          debtAccounts={debtAccounts}
+          debtItems={debtItems}
+          onSelectAccount={handleAccountFlowSelect}
+          onSelectDebtAccount={d => {
+            if (d.id) navigate(`/debts/${d.id}`)
+          }}
+        />
 
         {/* ── Terminal de Evolução e Análise Financeira ────────────────────────── */}
-        <div className="space-y-2">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-indigo-400" />
-            <h2 className="text-sm font-bold uppercase tracking-wider text-slate-300">
-              Terminal de Evolução e Análise Financeira
-            </h2>
-          </div>
-
-          <AdvancedFinancialChart hiddenCategoryIds={hiddenCategoryIds} />
-        </div>
+        <AdvancedFinancialChart />
       </div>
 
       {/* ── Modal de Transações Detalhadas ao Clicar em Qualquer Seção ────────── */}

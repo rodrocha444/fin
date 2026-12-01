@@ -9,7 +9,6 @@ import {
   Filter,
   X,
   Sparkles,
-  PieChart as PieIcon,
 } from 'lucide-react'
 import {
   format,
@@ -28,6 +27,7 @@ import {
   type MonthlyEvolutionItem,
 } from '@/utils/accountingRegime'
 import BarChart, { type BarChartItem, type BarChartSegment } from '@/components/atoms/BarChart'
+import Select, { type SelectGroup } from '@/components/atoms/Select'
 
 type TimeRangePreset = '6m' | '12m' | 'ytd' | 'future' | 'all'
 type EvolutionViewMode = 'expense' | 'income' | 'comparative'
@@ -161,6 +161,34 @@ export default function MonthlyEvolutionCard({
 
     return list
   }, [viewMode, categoryGroups, categories, hiddenCategoryIds, transactions, accounts])
+
+  // Agrupa as categorias disponíveis pelo grupo de categorias para o componente Select
+  const categorySelectGroups = useMemo<SelectGroup[]>(() => {
+    const groupMap = new Map<string, SelectGroup['options']>()
+    const ungrouped: SelectGroup['options'] = []
+
+    for (const opt of availableCategoryOptions) {
+      if (opt.groupName) {
+        const list = groupMap.get(opt.groupName)
+        const item = { value: opt.id, label: opt.name }
+        if (list) list.push(item)
+        else groupMap.set(opt.groupName, [item])
+      } else {
+        ungrouped.push({ value: opt.id, label: opt.name })
+      }
+    }
+
+    const result: SelectGroup[] = Array.from(groupMap.entries()).map(([label, options]) => ({
+      label,
+      options,
+    }))
+
+    if (ungrouped.length > 0) {
+      result.push({ label: 'Outros', options: ungrouped })
+    }
+
+    return result
+  }, [availableCategoryOptions])
 
   // Nome da categoria atualmente selecionada
   const selectedCategoryObj = useMemo(() => {
@@ -314,39 +342,6 @@ export default function MonthlyEvolutionCard({
       avgIncome,
     }
   }, [evolutionData])
-
-  // Categorias consolidadas no período para a legenda
-  const periodCategoriesLegend = useMemo(() => {
-    if (selectedCategoryObj) return []
-    const map = new Map<string, { id: string; label: string; color: string; total: number }>()
-
-    for (const item of evolutionData) {
-      const segs =
-        viewMode === 'income'
-          ? item.incomeSegments
-          : viewMode === 'expense'
-          ? item.expenseSegments
-          : [...(item.expenseSegments ?? []), ...(item.incomeSegments ?? [])]
-
-      for (const seg of segs ?? []) {
-        const existing = map.get(seg.id)
-        if (existing) {
-          existing.total += seg.value
-        } else {
-          map.set(seg.id, {
-            id: seg.id,
-            label: seg.label,
-            color: seg.color || '#6366f1',
-            total: seg.value,
-          })
-        }
-      }
-    }
-
-    return Array.from(map.values())
-      .filter(c => c.total > 0)
-      .sort((a, b) => b.total - a.total)
-  }, [evolutionData, viewMode, selectedCategoryObj])
 
   // Converte os dados da evolução para os itens do BarChart
   const barChartItems: BarChartItem[] = useMemo(() => {
@@ -513,22 +508,20 @@ export default function MonthlyEvolutionCard({
         <div className="flex items-center gap-2 flex-wrap">
           {/* Seletor de Categoria */}
           {viewMode !== 'comparative' && availableCategoryOptions.length > 0 && (
-            <div className="flex items-center gap-1.5 bg-slate-950/90 px-2.5 py-1.5 rounded-xl border border-slate-800 text-xs shadow-inner">
+            <div className="flex-1 min-w-[180px] flex items-center gap-1 bg-slate-950/90 pl-2.5 pr-1.5 py-0.5 rounded-xl border border-slate-800 text-xs shadow-inner">
               <Filter className="w-3.5 h-3.5 text-indigo-400 flex-shrink-0" />
-              <select
+              <Select
                 value={selectedCategoryId}
-                onChange={e => setSelectedCategoryId(e.target.value)}
-                className="bg-transparent text-slate-200 text-xs font-semibold focus:outline-none cursor-pointer max-w-[140px] sm:max-w-[200px] truncate"
-              >
-                <option value="" className="bg-slate-900 text-slate-200">
-                  {viewMode === 'income' ? 'Todas as Receitas' : 'Todas as Despesas'}
-                </option>
-                {availableCategoryOptions.map(opt => (
-                  <option key={opt.id} value={opt.id} className="bg-slate-900 text-slate-200">
-                    {opt.groupName ? `${opt.name} · ${opt.groupName}` : opt.name}
-                  </option>
-                ))}
-              </select>
+                onChange={setSelectedCategoryId}
+                size="xs"
+                variant="ghost"
+                align="right"
+                dropdownMinWidth={240}
+                className="flex-1 min-w-0"
+                triggerClassName="px-1 py-1 font-semibold text-slate-200"
+                emptyOptionLabel={viewMode === 'income' ? 'Todas as Receitas' : 'Todas as Despesas'}
+                groups={categorySelectGroups}
+              />
               {selectedCategoryId && (
                 <button
                   type="button"
@@ -766,44 +759,6 @@ export default function MonthlyEvolutionCard({
           }}
         />
       </div>
-
-      {/* ── Legenda Interativa de Categorias do Período ─────────────────────── */}
-      {isStackedView && !selectedCategoryId && periodCategoriesLegend.length > 0 && (
-        <div className="pt-3 border-t border-slate-800/80 space-y-2 select-none">
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-              <PieIcon className="w-3.5 h-3.5 text-indigo-400" />
-              Categorias no Período ({periodCategoriesLegend.length})
-            </span>
-            <span className="text-[10px] text-slate-500">
-              Clique em uma categoria para filtrar o gráfico
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap max-h-40 sm:max-h-48 overflow-y-auto pr-1">
-            {periodCategoriesLegend.map(cat => (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => setSelectedCategoryId(cat.id)}
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-950/60 hover:bg-slate-800/60 border border-slate-800 text-[11px] text-slate-300 transition-all hover:border-indigo-500/40 cursor-pointer"
-                title={`Filtrar histórico por ${cat.label} (Total: ${formatCurrency(cat.total)})`}
-              >
-                <span
-                  className="w-2.5 h-2.5 rounded-full flex-shrink-0"
-                  style={{ backgroundColor: cat.color }}
-                />
-                <span className="font-medium truncate max-w-[120px] sm:max-w-[160px]">
-                  {cat.label}
-                </span>
-                <span className="text-[10px] text-slate-400 font-semibold tabular-nums">
-                  {formatCurrency(cat.total)}
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
 
       {/* ── Rodapé Informativo ──────────────────────────────────────────────── */}
       <div className="flex items-center justify-between text-[11px] text-slate-500 pt-2 border-t border-slate-800/60">

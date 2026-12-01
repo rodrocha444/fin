@@ -4,6 +4,7 @@ import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Lock, Mail, Eye, EyeOff, LogIn, UserPlus, KeyRound, AlertCircle, CheckCircle2, Sun, Moon } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { useTheme } from '@/context/ThemeContext'
+import { parseAuthErrorMessage } from '@/services/api/auth'
 import Logo from '@/components/atoms/Logo'
 
 type AuthMode = 'login' | 'register' | 'forgot'
@@ -33,7 +34,10 @@ export default function LoginPage() {
 
   // Redireciona se já estiver autenticado
   if (user) {
-    const from = (location.state as { from?: { pathname?: string } })?.from?.pathname || '/budget'
+    const from =
+      mode === 'register'
+        ? '/budget'
+        : (location.state as { from?: { pathname?: string } })?.from?.pathname || '/budget'
     return <Navigate to={from} replace />
   }
 
@@ -44,30 +48,10 @@ export default function LoginPage() {
     setPassword('')
     setConfirmPassword('')
     clearAuthError()
-    setMode(nextMode)
-  }
-
-  const parseErrorMessage = (err: unknown): string => {
-    console.error('Erro na autenticação:', err)
-    if (!err || typeof err !== 'object') return 'Ocorreu um erro inesperado.'
-    const msg = (err as { message?: string }).message || ''
-    const lower = msg.toLowerCase()
-    if (msg.includes('Invalid login credentials')) return 'E-mail ou senha incorretos.'
-    if (msg.includes('Email not confirmed')) return 'E-mail ainda não confirmado. Verifique sua caixa de entrada ou reenvie o link abaixo.'
-    if (msg.includes('User already registered')) return 'Este e-mail já está cadastrado.'
-    if (msg.includes('Password should be at least')) return 'A senha deve ter pelo menos 8 caracteres.'
-    if (msg.includes('Signups not allowed') || msg.includes('Signup is disabled')) return 'O cadastro de novas contas está desabilitado no servidor.'
-    if (msg.includes('Unable to validate email address')) return 'Informe um endereço de e-mail válido.'
-    if (lower.includes('rate limit')) return 'Muitas tentativas. Aguarde alguns instantes.'
-    if (
-      lower.includes('load failed') ||
-      lower.includes('failed to fetch') ||
-      lower.includes('networkerror') ||
-      lower.includes('network request failed')
-    ) {
-      return 'Falha de conexão com o Supabase (Load failed). Verifique a rede/VPN do dispositivo ou o envio de e-mail (SMTP) no painel do Supabase.'
+    if (nextMode === 'register' && location.state) {
+      navigate(location.pathname, { replace: true, state: null })
     }
-    return msg || 'Falha ao autenticar. Tente novamente.'
+    setMode(nextMode)
   }
 
   const handleResendConfirmation = async () => {
@@ -78,7 +62,7 @@ export default function LoginPage() {
       await resendConfirmation(pendingConfirmationEmail)
       setSuccessMsg(`Novo link de confirmação enviado para ${pendingConfirmationEmail}. Verifique sua caixa de entrada.`)
     } catch (err) {
-      setErrorMsg(parseErrorMessage(err))
+      setErrorMsg(parseAuthErrorMessage(err))
     } finally {
       setResendingConfirmation(false)
     }
@@ -102,7 +86,7 @@ export default function LoginPage() {
         await resetPassword(email)
         setSuccessMsg('E-mail de recuperação enviado com sucesso! Verifique sua caixa de entrada.')
       } catch (err) {
-        setErrorMsg(parseErrorMessage(err))
+        setErrorMsg(parseAuthErrorMessage(err))
       } finally {
         setLoading(false)
       }
@@ -141,8 +125,7 @@ export default function LoginPage() {
             'Conta criada! Enviamos um link de confirmação para o seu e-mail. Confirme seu cadastro para entrar.'
           )
         } else {
-          const from = (location.state as { from?: { pathname?: string } })?.from?.pathname || '/budget'
-          navigate(from, { replace: true })
+          navigate('/budget', { replace: true })
         }
       }
     } catch (err) {
@@ -150,7 +133,7 @@ export default function LoginPage() {
       if (mode === 'login' && rawMsg.includes('Email not confirmed')) {
         setPendingConfirmationEmail(email.trim())
       }
-      setErrorMsg(parseErrorMessage(err))
+      setErrorMsg(parseAuthErrorMessage(err))
     } finally {
       setLoading(false)
     }

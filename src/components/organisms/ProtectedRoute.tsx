@@ -14,7 +14,7 @@ function PageFallback() {
 }
 
 export default function ProtectedRoute() {
-  const { user, isLoading, isConfigured } = useAuth()
+  const { user, isLoading, isConfigured, didSignOut } = useAuth()
   const location = useLocation()
 
   if (isLoading) {
@@ -23,7 +23,7 @@ export default function ProtectedRoute() {
 
   // Se não houver configuração do Supabase ou usuário autenticado, direciona para o login
   if (!isConfigured || !user) {
-    return <Navigate to="/login" state={{ from: location }} replace />
+    return <Navigate to="/login" state={didSignOut ? undefined : { from: location }} replace />
   }
 
   return <Outlet />

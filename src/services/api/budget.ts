@@ -1,4 +1,4 @@
-import { getClient } from './client'
+import { getClient, fetchAllRows } from './client'
 import { rowToTransaction, rowToBudgetMonth, rowToAccount, rowToInstallmentGroup } from './types'
 import { createId } from '@/utils/id'
 import { format, addMonths } from 'date-fns'
@@ -27,9 +27,8 @@ import type {
 
 export async function getBudgetMonths(): Promise<BudgetMonth[]> {
   const client = getClient()
-  const { data, error } = await client.from('budget_months').select('*')
-  if (error) throw new Error(`Erro ao buscar orçamentos: ${error.message}`)
-  return (data || []).map(rowToBudgetMonth)
+  const rows = await fetchAllRows('budget_months', { client })
+  return rows.map(rowToBudgetMonth)
 }
 
 export async function getBudgetMonth(month: string): Promise<BudgetMonth[]> {
@@ -380,13 +379,14 @@ export async function coverMonthSpent(
   }
 
   const client = getClient()
-  const { data: txsData, error: txsErr } = await client.from('transactions').select('*')
-  if (txsErr) throw new Error(`Erro ao buscar transações: ${txsErr.message}`)
-  const { data: accsData } = await client.from('accounts').select('*')
-  const { data: grpData } = await client.from('installment_groups').select('*')
-  const txs = (txsData || []).map(rowToTransaction)
-  const accounts = (accsData || []).map(rowToAccount)
-  const instGroups = (grpData || []).map(rowToInstallmentGroup)
+  const [txsData, accsData, grpData] = await Promise.all([
+    fetchAllRows('transactions', { client }),
+    fetchAllRows('accounts', { client }),
+    fetchAllRows('installment_groups', { client }),
+  ])
+  const txs = txsData.map(rowToTransaction)
+  const accounts = accsData.map(rowToAccount)
+  const instGroups = grpData.map(rowToInstallmentGroup)
   const activityMap = calculateActivityByCategory(txs, month, accounts, budgetType, instGroups)
 
   for (const [catId, spent] of activityMap.entries()) {

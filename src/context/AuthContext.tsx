@@ -21,6 +21,7 @@ interface AuthContextValue {
   isLoading: boolean
   isConfigured: boolean
   isPasswordRecovery: boolean
+  didSignOut: boolean
   authError: string | null
   signIn: (email: string, password: string) => Promise<void>
   signUp: (email: string, password: string) => Promise<{ needsEmailConfirmation: boolean }>
@@ -57,6 +58,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [session, setSession] = useState<Session | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false)
+  const [didSignOut, setDidSignOut] = useState(false)
   const [authError, setAuthError] = useState<string | null>(() => extractAuthErrorFromUrl())
   const queryClient = useQueryClient()
   const [, startTransition] = useTransition()
@@ -94,6 +96,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         clearUserSessionData()
         queryClient.clear()
       } else if (event === 'SIGNED_IN') {
+        setDidSignOut(false)
         // Invalida e recarrega as queries para o novo usuário
         queryClient.invalidateQueries()
       }
@@ -127,6 +130,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signIn = async (email: string, password: string) => {
     const result = await apiSignIn(email, password)
+    setDidSignOut(false)
     setSession(result.session)
     setUser(result.user)
   }
@@ -134,6 +138,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const signUp = async (email: string, password: string) => {
     const result = await apiSignUp(email, password)
     if (result.session) {
+      setDidSignOut(false)
       setSession(result.session)
       setUser(result.session.user ?? null)
     }
@@ -145,11 +150,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }
 
   const signOut = async () => {
-    await apiSignOut()
-    clearUserSessionData()
-    queryClient.clear()
-    setUser(null)
-    setSession(null)
+    setDidSignOut(true)
+    try {
+      await apiSignOut()
+      clearUserSessionData()
+      queryClient.clear()
+      setUser(null)
+      setSession(null)
+    } catch (err) {
+      setDidSignOut(false)
+      throw err
+    }
   }
 
   const resetPassword = async (email: string) => {
@@ -176,6 +187,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isLoading,
         isConfigured,
         isPasswordRecovery,
+        didSignOut,
         authError,
         signIn,
         signUp,
