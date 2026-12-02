@@ -9,17 +9,15 @@ import {
   LogOut,
   User,
   Plus,
-  Sun,
-  Moon,
 } from 'lucide-react'
 import Logo from '@/components/atoms/Logo'
 import SyncStatusBadge from '@/components/atoms/SyncStatusBadge'
 import { useAuth } from '@/context/AuthContext'
 import { useFinancialData } from '@/context/FinancialDataContext'
-import { useTheme } from '@/context/ThemeContext'
 import { useConfirm } from '@/context/ConfirmContext'
 import TransactionForm from '@/components/organisms/TransactionForm'
 import PwaInstallPrompt from '@/components/organisms/PwaInstallPrompt'
+import MobileTabBar from '@/components/organisms/MobileTabBar'
 import { APP_VERSION } from '@/version'
 
 const NAV = [
@@ -34,7 +32,6 @@ const TAB_BAR_ROUTES = new Set(NAV.map(item => item.to))
 export default function Layout() {
   const { user, signOut } = useAuth()
   const { isInitialSyncing } = useFinancialData()
-  const { resolvedTheme, toggleTheme } = useTheme()
   const confirm = useConfirm()
   const { pathname } = useLocation()
   const navigate = useNavigate()
@@ -122,24 +119,6 @@ export default function Layout() {
           <SyncStatusBadge className="w-full justify-between" />
           <div className="flex items-center justify-between px-1 text-[11px] text-slate-500">
             <span>Fin v{APP_VERSION}</span>
-            <button
-              type="button"
-              onClick={toggleTheme}
-              title={resolvedTheme === 'dark' ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
-              className="flex items-center gap-1 px-2 py-1 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800/70 transition-colors cursor-pointer"
-            >
-              {resolvedTheme === 'dark' ? (
-                <>
-                  <Sun className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Claro</span>
-                </>
-              ) : (
-                <>
-                  <Moon className="w-3.5 h-3.5 text-indigo-400" />
-                  <span>Escuro</span>
-                </>
-              )}
-            </button>
           </div>
         </div>
       </aside>
@@ -171,29 +150,7 @@ export default function Layout() {
         </main>
 
         {/* ── Bottom Nav mobile (apenas nas 4 páginas principais) ─────────────────── */}
-        {showTabBar && (
-          <nav className="lg:hidden flex items-center bg-slate-900 border-t border-slate-800 flex-shrink-0 pb-[env(safe-area-inset-bottom)] print:hidden">
-            {NAV.map(({ to, label, icon: Icon }) => (
-              <NavLink
-                key={to}
-                to={to}
-                className={({ isActive }) =>
-                  `flex-1 flex flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-medium transition-colors ${isActive
-                    ? 'text-indigo-400'
-                    : 'text-slate-500 hover:text-slate-300'
-                  }`
-                }
-              >
-                {({ isActive }) => (
-                  <>
-                    <Icon className={`w-5 h-5 ${isActive ? 'text-indigo-400' : ''}`} />
-                    <span>{label}</span>
-                  </>
-                )}
-              </NavLink>
-            ))}
-          </nav>
-        )}
+        {showTabBar && <MobileTabBar items={NAV} />}
       </div>
 
       {/* Modal de Transação Rápida Global */}

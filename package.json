@@ -7,7 +7,8 @@
     "node": ">=24.0.0"
   },
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/dev.mjs",
+    "dev:vite": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "dev:worker": "wrangler dev --port 8787",
@@ -16,7 +17,6 @@
     "db:migrate:local": "wrangler d1 migrations apply fin-db --local",
     "cap:sync": "tsc -b && VITE_API_BASE_URL=${VITE_API_BASE_URL:-https://fin.rdg.social.br} vite build && cap sync android",
     "cap:open:android": "cap open android",
-    "dev:all": "node scripts/dev-all.mjs",
     "android:apk": "npm run cap:sync && cd android && ./gradlew assembleDebug"
   },
   "dependencies": {

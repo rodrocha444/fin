@@ -17,25 +17,6 @@
     <meta name="description" content="App de finanças pessoais com orçamento por envelope, contas, cartão de crédito e agendamentos" />
     <title>Fin – Gestão Financeira</title>
     <script>
-      // Aplica o tema salvo antes da montagem do React para evitar flash visual
-      (function () {
-        try {
-          var pref = localStorage.getItem('fin_theme') || 'dark';
-          var isLight = pref === 'light' || (pref === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
-          if (isLight) {
-            document.documentElement.classList.add('light');
-            document.documentElement.setAttribute('data-theme', 'light');
-            var metaTheme = document.querySelector('meta[name="theme-color"]');
-            if (metaTheme) metaTheme.setAttribute('content', '#ffffff');
-            var metaStatus = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
-            if (metaStatus) metaStatus.setAttribute('content', 'default');
-          } else {
-            document.documentElement.setAttribute('data-theme', 'dark');
-          }
-        } catch (e) {}
-      })();
-    </script>
-    <script>
       // Garante que o modo standalone no iOS Safari permaneça no escopo do PWA ao navegar
       if (('standalone' in window.navigator) && window.navigator.standalone) {
         document.addEventListener('click', function(e) {

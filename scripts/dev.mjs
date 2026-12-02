@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// scripts/dev-all.mjs — Painel unificado de dev: Vite HMR, emulador Android, Worker local/Web sob demanda e barra de status fixa.
+// scripts/dev.mjs — Painel unificado de dev: Vite HMR, Android e Worker/Web sob demanda com barra de status fixa.
 import { execFileSync, spawn } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
 
@@ -27,7 +27,7 @@ const ANSI = {
 
 const state = {
   vite: 'starting', // 'starting' | 'on' | 'off'
-  android: 'starting', // 'starting' | 'syncing' | 'on' | 'off'
+  android: 'off', // 'off' | 'starting' | 'syncing' | 'on'
   serial: '',
   worker: 'off', // 'off' | 'starting' | 'on' | 'external'
   web: 'off', // 'off' | 'on'
@@ -81,10 +81,10 @@ function renderStatusBar() {
   const line2 = ` ${formatBadge(workerLabel, state.worker)}  ${formatBadge(`Web :${VITE_PORT}`, state.web)}${busyPart}`
 
   const line3 =
-    ` ${ANSI.cyan}[r]${ANSI.reset}${ANSI.bgBar} app ` +
+    ` ${ANSI.cyan}[a]${ANSI.reset}${ANSI.bgBar} android ` +
+    `${ANSI.cyan}[r]${ANSI.reset}${ANSI.bgBar} app ` +
     `${ANSI.cyan}[s]${ANSI.reset}${ANSI.bgBar} sync+apk ` +
-    `${ANSI.cyan}[w]${ANSI.reset}${ANSI.bgBar} web+worker ` +
-    `${ANSI.cyan}[q]${ANSI.reset}${ANSI.bgBar} sair`
+    `${ANSI.cyan}[w]${ANSI.reset}${ANSI.bgBar} web+worker`
 
   const padLine = (s) => `${ANSI.bgBar}${truncateAnsi(s, cols)}\x1b[K${ANSI.reset}`
 
@@ -169,13 +169,13 @@ function getOnlineDevices() {
 async function ensureEmulator() {
   let devices = getOnlineDevices()
   if (devices.length > 0) {
-    log(`[dev:all] Usando dispositivo já ativo: ${devices[0]}`)
+    log(`[dev] Usando dispositivo já ativo: ${devices[0]}`)
     state.serial = devices[0]
     renderStatusBar()
     return devices[0]
   }
 
-  log(`[dev:all] Iniciando emulador ${AVD_NAME}...`)
+  log(`[dev] Iniciando emulador ${AVD_NAME}...`)
   const emuArgs = ['-avd', AVD_NAME]
   if (process.env.EMU_GPU) emuArgs.push('-gpu', process.env.EMU_GPU)
 
@@ -192,7 +192,7 @@ async function ensureEmulator() {
           stdio: ['ignore', 'pipe', 'ignore'],
         }).trim()
         if (booted === '1') {
-          log(`[dev:all] Emulador pronto: ${serial}`)
+          log(`[dev] Emulador pronto: ${serial}`)
           state.serial = serial
           renderStatusBar()
           return serial
@@ -224,11 +224,22 @@ async function waitForUrl(url, label, attempts = 60, intervalMs = 500) {
   throw new Error(`Timeout aguardando ${label} em ${url}.`)
 }
 
+function childEnv(extra = {}) {
+  const colorEnv =
+    IS_TTY && !process.env.NO_COLOR
+      ? {
+          FORCE_COLOR: process.env.FORCE_COLOR || '3',
+          CLICOLOR_FORCE: process.env.CLICOLOR_FORCE || '1',
+        }
+      : {}
+  return { ...process.env, ...colorEnv, ...extra }
+}
+
 function runCmd(cmd, args, env) {
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, {
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, ...env },
+      env: childEnv(env),
     })
     pipeChildOutput(child)
     child.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`${cmd} saiu com código ${code}`))))
@@ -246,10 +257,10 @@ function openBrowser(url) {
 async function main() {
   initStatusBar()
 
-  log(`[dev:all] Subindo Vite (API Android: ${API_URL})...`)
+  log(`[dev] Subindo Vite (API Android: ${API_URL})...`)
   const vite = spawn('npx', ['vite'], {
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, VITE_API_BASE_URL: API_URL },
+    env: childEnv({ VITE_API_BASE_URL: API_URL }),
   })
   pipeChildOutput(vite)
   vite.on('exit', () => {
@@ -276,13 +287,9 @@ async function main() {
   process.on('SIGINT', cleanup)
   process.on('SIGTERM', cleanup)
 
-  const [serial] = await Promise.all([
-    ensureEmulator(),
-    waitForUrl(LIVE_URL, 'Vite').then(() => {
-      state.vite = 'on'
-      renderStatusBar()
-    }),
-  ])
+  await waitForUrl(LIVE_URL, 'Vite')
+  state.vite = 'on'
+  renderStatusBar()
 
   // Detecta se já existe um Worker local rodando externamente
   if (await isUrlUp(WORKER_URL)) {
@@ -290,17 +297,55 @@ async function main() {
     renderStatusBar()
   }
 
-  const syncAndRun = async () => {
-    state.android = 'syncing'
-    state.busyLabel = 'cap sync+rebuild'
+  const ensureAndroidSerial = async () => {
+    if (state.serial) {
+      try {
+        if (getOnlineDevices().includes(state.serial)) return state.serial
+      } catch {
+        // fallback para ensureEmulator
+      }
+      state.serial = ''
+    }
+    state.android = 'starting'
+    state.busyLabel = 'iniciando emulador'
     renderStatusBar()
+    return ensureEmulator()
+  }
+
+  const syncAndRun = async () => {
     try {
-      log(`[dev:all] Sincronizando e abrindo app em ${serial} (Live Reload: ${LIVE_URL})...`)
+      const serial = await ensureAndroidSerial()
+      state.android = 'syncing'
+      state.busyLabel = 'cap sync+rebuild'
+      renderStatusBar()
+      log(`[dev] Sincronizando e abrindo app em ${serial} (Live Reload: ${LIVE_URL})...`)
       await runCmd(
         'npx',
         ['cap', 'run', 'android', '--target', serial, '--forwardPorts', `${VITE_PORT}:${VITE_PORT}`],
         { CAP_SERVER_URL: LIVE_URL },
       )
+      state.android = 'on'
+    } catch (err) {
+      state.android = 'off'
+      throw err
+    } finally {
+      state.busyLabel = ''
+      renderStatusBar()
+    }
+  }
+
+  const restartApp = async () => {
+    if (!state.serial) {
+      await syncAndRun()
+      return
+    }
+    state.busyLabel = 'reiniciando app'
+    renderStatusBar()
+    try {
+      log(`[dev] Reiniciando app em ${state.serial}...`)
+      execFileSync('adb', ['-s', state.serial, 'reverse', `tcp:${VITE_PORT}`, `tcp:${VITE_PORT}`], { stdio: 'ignore' })
+      execFileSync('adb', ['-s', state.serial, 'shell', 'am', 'force-stop', APP_ID], { stdio: 'ignore' })
+      execFileSync('adb', ['-s', state.serial, 'shell', 'am', 'start', '-n', `${APP_ID}/.MainActivity`], { stdio: 'ignore' })
       state.android = 'on'
     } finally {
       state.busyLabel = ''
@@ -308,19 +353,12 @@ async function main() {
     }
   }
 
-  const restartApp = () => {
-    state.busyLabel = 'reiniciando app'
-    renderStatusBar()
-    try {
-      log(`[dev:all] Reiniciando app em ${serial}...`)
-      execFileSync('adb', ['-s', serial, 'reverse', `tcp:${VITE_PORT}`, `tcp:${VITE_PORT}`], { stdio: 'ignore' })
-      execFileSync('adb', ['-s', serial, 'shell', 'am', 'force-stop', APP_ID], { stdio: 'ignore' })
-      execFileSync('adb', ['-s', serial, 'shell', 'am', 'start', '-n', `${APP_ID}/.MainActivity`], { stdio: 'ignore' })
-      state.android = 'on'
-    } finally {
-      state.busyLabel = ''
-      renderStatusBar()
+  const openAndroid = async () => {
+    if (state.android === 'on' && state.serial) {
+      await restartApp()
+      return
     }
+    await syncAndRun()
   }
 
   const startWebAndWorker = async () => {
@@ -330,14 +368,14 @@ async function main() {
       if (state.worker === 'off') {
         if (await isUrlUp(WORKER_URL)) {
           state.worker = 'external'
-          log(`[dev:all] Worker local já está ativo em ${WORKER_URL}.`)
+          log(`[dev] Worker local já está ativo em ${WORKER_URL}.`)
         } else {
           state.worker = 'starting'
           renderStatusBar()
-          log(`[dev:all] Subindo Worker local em ${WORKER_URL}...`)
+          log(`[dev] Subindo Worker local em ${WORKER_URL}...`)
           worker = spawn('npx', ['wrangler', 'dev', '--port', String(WORKER_PORT)], {
             stdio: ['ignore', 'pipe', 'pipe'],
-            env: process.env,
+            env: childEnv(),
           })
           pipeChildOutput(worker, `${ANSI.dim}[worker] ${ANSI.reset}`)
           worker.on('exit', () => {
@@ -347,11 +385,11 @@ async function main() {
           })
           await waitForUrl(WORKER_URL, 'Worker', 60, 500)
           state.worker = 'on'
-          log(`[dev:all] Worker local pronto em ${WORKER_URL}.`)
+          log(`[dev] Worker local pronto em ${WORKER_URL}.`)
         }
       }
 
-      log(`[dev:all] Abrindo Web em ${LIVE_URL}...`)
+      log(`[dev] Abrindo Web em ${LIVE_URL}...`)
       openBrowser(LIVE_URL)
       state.web = 'on'
     } finally {
@@ -360,10 +398,8 @@ async function main() {
     }
   }
 
-  await syncAndRun()
-
   if (!IS_TTY) {
-    log('[dev:all] HMR ativo. Pressione Ctrl+C para encerrar.')
+    log('[dev] HMR ativo. Pressione Ctrl+C para encerrar.')
   }
 
   if (process.stdin.isTTY) {
@@ -373,18 +409,27 @@ async function main() {
     process.stdin.setEncoding('utf8')
 
     process.stdin.on('data', async (key) => {
-      if (key === '\u0003' || key === 'q' || key === 'Q') {
+      if (key === '\u0003') {
         cleanup()
         return
       }
       if (busy) return
 
-      if (key === 'r' || key === 'R') {
+      if (key === 'a' || key === 'A') {
         busy = true
         try {
-          restartApp()
+          await openAndroid()
         } catch (err) {
-          logError(`[dev:all] Erro ao reiniciar app: ${err.message}`)
+          logError(`[dev] Erro ao abrir Android: ${err.message}`)
+        } finally {
+          busy = false
+        }
+      } else if (key === 'r' || key === 'R') {
+        busy = true
+        try {
+          await restartApp()
+        } catch (err) {
+          logError(`[dev] Erro ao reiniciar app: ${err.message}`)
         } finally {
           busy = false
         }
@@ -393,7 +438,7 @@ async function main() {
         try {
           await syncAndRun()
         } catch (err) {
-          logError(`[dev:all] Erro ao sincronizar: ${err.message}`)
+          logError(`[dev] Erro ao sincronizar: ${err.message}`)
         } finally {
           busy = false
         }
@@ -402,7 +447,7 @@ async function main() {
         try {
           await startWebAndWorker()
         } catch (err) {
-          logError(`[dev:all] Erro ao abrir Web/Worker: ${err.message}`)
+          logError(`[dev] Erro ao abrir Web/Worker: ${err.message}`)
         } finally {
           busy = false
         }
@@ -416,6 +461,6 @@ async function main() {
 
 main().catch((err) => {
   teardownStatusBar()
-  console.error(`[dev:all] Erro: ${err.message}`)
+  console.error(`[dev] Erro: ${err.message}`)
   process.exit(1)
 })

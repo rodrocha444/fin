@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Copy,
@@ -66,7 +66,7 @@ function IncomeCategoryRow({
     : 'text-slate-400 bg-slate-800/50 border-slate-700/50'
 
   return (
-    <tr className="group hover:bg-slate-800/30 transition-colors border-b border-slate-800/40">
+    <tr className="group hover:bg-slate-800/30 transition-colors border-b border-slate-800/50 last:border-b-0">
       {/* Coluna 1: Categoria + Resumo & Progresso */}
       <td
         onClick={() =>
@@ -77,7 +77,7 @@ function IncomeCategoryRow({
             isIncome: true,
           })
         }
-        className="py-2.5 pl-3 sm:pl-6 pr-2 cursor-pointer"
+        className="py-2.5 pl-3 sm:pl-4 pr-2 cursor-pointer"
         title="Toque para ver as transações desta receita"
       >
         <div className="flex flex-col min-w-0 pr-1">
@@ -100,7 +100,7 @@ function IncomeCategoryRow({
             isIncome: true,
           })
         }
-        className={`py-2.5 text-right cursor-pointer select-none ${isPastMonth ? 'pl-2 pr-3 sm:pr-6' : 'px-2'}`}
+        className={`py-2.5 text-right cursor-pointer select-none ${isPastMonth ? 'pl-2 pr-3 sm:pr-4' : 'px-2'}`}
         title="Total já recebido nesta receita"
       >
         <span className="text-xs sm:text-sm font-semibold tabular-nums text-slate-200">
@@ -125,7 +125,7 @@ function IncomeCategoryRow({
               })
             }
           }}
-          className="py-2.5 pl-2 pr-3 sm:pr-6 text-right cursor-pointer select-none"
+          className="py-2.5 pl-2 pr-3 sm:pr-4 text-right cursor-pointer select-none"
           title="Toque para ajustar o valor a receber desta receita"
         >
           <div className="flex items-center justify-end">
@@ -150,6 +150,25 @@ function IncomeCategoryRow({
   )
 }
 
+function BudgetTableColGroup({ isPastMonth }: { isPastMonth: boolean }) {
+  return (
+    <colgroup>
+      {isPastMonth ? (
+        <>
+          <col className="w-[65%] sm:w-[70%]" />
+          <col className="w-[35%] sm:w-[30%]" />
+        </>
+      ) : (
+        <>
+          <col className="w-[46%] sm:w-[48%]" />
+          <col className="w-[27%] sm:w-[26%]" />
+          <col className="w-[27%] sm:w-[26%]" />
+        </>
+      )}
+    </colgroup>
+  )
+}
+
 function IncomeGroupRow({
   row,
   month,
@@ -170,40 +189,45 @@ function IncomeGroupRow({
   const [open, setOpen] = useState(true)
 
   return (
-    <>
-      <tr
-        className="cursor-pointer select-none bg-emerald-950/60 border-t-2 border-emerald-900/70 border-b border-emerald-900/50 hover:bg-emerald-950/80 active:bg-emerald-900/50 transition-colors group/grow"
-        onClick={() => setOpen(o => !o)}
-      >
-        <td colSpan={isPastMonth ? 2 : 3} className="py-2.5 pl-3 sm:pl-6 pr-3 sm:pr-6">
-          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-            <div className="w-1 h-3.5 sm:h-4 rounded-full bg-emerald-500 flex-shrink-0" />
-            <span className="text-emerald-400 group-hover/grow:text-emerald-200 transition-transform flex-shrink-0">
-              <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${open ? '' : '-rotate-90'}`} />
-            </span>
-            <span
-              className="break-words leading-tight text-xs sm:text-sm font-bold text-emerald-300 uppercase tracking-wide truncate"
-              title={row.group.name}
-            >
-              {row.group.name}
-            </span>
-          </div>
-        </td>
-      </tr>
-      {open &&
-        row.categories.map(c => (
-          <IncomeCategoryRow
-            key={c.category.id}
-            row={c}
-            month={month}
-            budgetRegime={budgetRegime}
-            isPastMonth={isPastMonth}
-            onSelectCategory={onSelectCategory}
-            onAdjustIncome={onAdjustIncome}
-            isRowSaving={savingCategoryId === c.category.id}
-          />
-        ))}
-    </>
+    <div className="rounded-xl border border-slate-800 budget-group-card overflow-hidden">
+      <table className="w-full table-fixed">
+        <BudgetTableColGroup isPastMonth={isPastMonth} />
+        <tbody>
+          <tr
+            className={`cursor-pointer select-none bg-emerald-950/60 hover:bg-emerald-950/80 active:bg-emerald-900/50 transition-colors group/grow border-emerald-900/50 ${open ? 'border-b' : 'border-b-0'}`}
+            onClick={() => setOpen(o => !o)}
+          >
+            <td colSpan={isPastMonth ? 2 : 3} className="py-2.5 px-3 sm:px-4">
+              <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                <div className="w-1 h-3.5 sm:h-4 rounded-full bg-emerald-500 flex-shrink-0" />
+                <span className="text-emerald-400 group-hover/grow:text-emerald-200 transition-transform flex-shrink-0">
+                  <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${open ? '' : '-rotate-90'}`} />
+                </span>
+                <span
+                  className="break-words leading-tight text-xs sm:text-sm font-bold text-emerald-300 uppercase tracking-wide truncate"
+                  title={row.group.name}
+                >
+                  {row.group.name}
+                </span>
+              </div>
+            </td>
+          </tr>
+          {open &&
+            row.categories.map(c => (
+              <IncomeCategoryRow
+                key={c.category.id}
+                row={c}
+                month={month}
+                budgetRegime={budgetRegime}
+                isPastMonth={isPastMonth}
+                onSelectCategory={onSelectCategory}
+                onAdjustIncome={onAdjustIncome}
+                isRowSaving={savingCategoryId === c.category.id}
+              />
+            ))}
+        </tbody>
+      </table>
+    </div>
   )
 }
 
@@ -237,7 +261,11 @@ function CategoryRow({
     : 'text-slate-400 bg-slate-800/50 border-slate-700/50'
 
   return (
-    <tr className="group hover:bg-slate-800/30 transition-colors border-b border-slate-800/40">
+    <tr
+      className={`group transition-colors border-b border-slate-800/50 last:border-b-0 ${
+        isOverspent ? 'budget-row-overspent' : 'hover:bg-slate-800/30'
+      }`}
+    >
       {/* Coluna 1: Categoria */}
       <td
         onClick={() =>
@@ -249,7 +277,9 @@ function CategoryRow({
             isIncome: false,
           })
         }
-        className="py-2.5 pl-3 sm:pl-6 pr-2 cursor-pointer"
+        className={`py-2.5 pl-3 sm:pl-4 pr-2 cursor-pointer ${
+          isOverspent ? 'border-l-2 border-l-rose-500' : ''
+        }`}
         title="Toque para ver as transações desta categoria"
       >
         <div className="flex flex-col min-w-0 pr-1">
@@ -273,7 +303,7 @@ function CategoryRow({
             isIncome: false,
           })
         }
-        className={`py-2.5 text-right cursor-pointer select-none ${isPastMonth ? 'pl-2 pr-3 sm:pr-6' : 'px-2'}`}
+        className={`py-2.5 text-right cursor-pointer select-none ${isPastMonth ? 'pl-2 pr-3 sm:pr-4' : 'px-2'}`}
         title="Total gasto no mês nesta categoria"
       >
         <span className="text-xs sm:text-sm font-semibold tabular-nums text-slate-200">
@@ -289,7 +319,7 @@ function CategoryRow({
             e.stopPropagation()
             onAdjustEnvelope(row)
           }}
-          className="py-2.5 pl-2 pr-3 sm:pr-6 text-right cursor-pointer select-none"
+          className="py-2.5 pl-2 pr-3 sm:pr-4 text-right cursor-pointer select-none"
           title={
             isOverspent
               ? `Atenção: faltam ${formatCurrency(Math.abs(available))}. Toque para ajustar envelope.`
@@ -349,64 +379,69 @@ function GroupRow({
     : 'text-slate-500 font-normal'
 
   return (
-    <>
-      <tr
-        className="cursor-pointer select-none bg-indigo-950/50 border-t-2 border-indigo-900/60 border-b border-indigo-900/40 hover:bg-indigo-950/70 active:bg-indigo-900/50 transition-colors group/grow"
-        onClick={() => setOpen(o => !o)}
-      >
-        <td className="py-2.5 pl-3 sm:pl-6 pr-2">
-          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-            <div className="w-1 h-3.5 sm:h-4 rounded-full bg-indigo-500 flex-shrink-0" />
-            <span className="text-indigo-400 group-hover/grow:text-indigo-200 transition-transform flex-shrink-0">
-              <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${open ? '' : '-rotate-90'}`} />
-            </span>
-            <span
-              className="break-words leading-tight text-xs sm:text-sm font-bold text-indigo-200 uppercase tracking-wide truncate"
-              title={row.group.name}
-            >
-              {row.group.name}
-            </span>
-          </div>
-        </td>
-
-        {/* Subtotal Gasto */}
-        <td
-          className={`py-2.5 text-right select-none ${isPastMonth ? 'pl-2 pr-3 sm:pr-6' : 'px-2'}`}
-          title="Subtotal gasto neste grupo"
-        >
-          <span className="text-xs sm:text-sm font-bold tabular-nums text-indigo-100">
-            {totalSpent > 0.005 ? formatCurrency(totalSpent) : <span className="text-slate-500 font-normal">R$ 0,00</span>}
-          </span>
-        </td>
-
-        {/* Subtotal Disponível (oculto em meses finalizados) */}
-        {!isPastMonth && (
-          <td
-            className="py-2.5 pl-2 pr-3 sm:pr-6 text-right select-none"
-            title="Subtotal disponível neste grupo"
+    <div className="rounded-xl border border-slate-800 budget-group-card overflow-hidden">
+      <table className="w-full table-fixed">
+        <BudgetTableColGroup isPastMonth={isPastMonth} />
+        <tbody>
+          <tr
+            className={`cursor-pointer select-none bg-indigo-950/50 hover:bg-indigo-950/70 active:bg-indigo-900/50 transition-colors group/grow border-indigo-900/40 ${open ? 'border-b' : 'border-b-0'}`}
+            onClick={() => setOpen(o => !o)}
           >
-            <span className={`inline-block pr-2.5 text-xs sm:text-sm font-bold tabular-nums ${totalAvailColor}`}>
-              {isOverspent || totalAvailable > 0.005
-                ? formatCurrency(Math.abs(totalAvailable))
-                : 'R$ 0,00'}
-            </span>
-          </td>
-        )}
-      </tr>
-      {open &&
-        row.categories.map(cat => (
-          <CategoryRow
-            key={cat.category.id}
-            row={cat}
-            month={month}
-            budgetRegime={budgetRegime}
-            isPastMonth={isPastMonth}
-            onSelectCategory={onSelectCategory}
-            onAdjustEnvelope={onAdjustEnvelope}
-            isRowSaving={savingCategoryId === cat.category.id}
-          />
-        ))}
-    </>
+            <td className="py-2.5 pl-3 sm:pl-4 pr-2">
+              <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                <div className="w-1 h-3.5 sm:h-4 rounded-full bg-indigo-500 flex-shrink-0" />
+                <span className="text-indigo-400 group-hover/grow:text-indigo-200 transition-transform flex-shrink-0">
+                  <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${open ? '' : '-rotate-90'}`} />
+                </span>
+                <span
+                  className="break-words leading-tight text-xs sm:text-sm font-bold text-indigo-200 uppercase tracking-wide truncate"
+                  title={row.group.name}
+                >
+                  {row.group.name}
+                </span>
+              </div>
+            </td>
+
+            {/* Subtotal Gasto */}
+            <td
+              className={`py-2.5 text-right select-none ${isPastMonth ? 'pl-2 pr-3 sm:pr-4' : 'px-2'}`}
+              title="Subtotal gasto neste grupo"
+            >
+              <span className="text-xs sm:text-sm font-bold tabular-nums text-indigo-100">
+                {totalSpent > 0.005 ? formatCurrency(totalSpent) : <span className="text-slate-500 font-normal">R$ 0,00</span>}
+              </span>
+            </td>
+
+            {/* Subtotal Disponível (oculto em meses finalizados) */}
+            {!isPastMonth && (
+              <td
+                className="py-2.5 pl-2 pr-3 sm:pr-4 text-right select-none"
+                title="Subtotal disponível neste grupo"
+              >
+                <span className={`inline-block pr-2.5 text-xs sm:text-sm font-bold tabular-nums ${totalAvailColor}`}>
+                  {isOverspent || totalAvailable > 0.005
+                    ? formatCurrency(Math.abs(totalAvailable))
+                    : 'R$ 0,00'}
+                </span>
+              </td>
+            )}
+          </tr>
+          {open &&
+            row.categories.map(cat => (
+              <CategoryRow
+                key={cat.category.id}
+                row={cat}
+                month={month}
+                budgetRegime={budgetRegime}
+                isPastMonth={isPastMonth}
+                onSelectCategory={onSelectCategory}
+                onAdjustEnvelope={onAdjustEnvelope}
+                isRowSaving={savingCategoryId === cat.category.id}
+              />
+            ))}
+        </tbody>
+      </table>
+    </div>
   )
 }
 
@@ -608,12 +643,16 @@ export default function BudgetPage() {
     heroValue > 0.005 ? 'text-emerald-400' :
     heroValue < -0.005 ? 'text-rose-400' : 'text-slate-400'
 
+  const heroAccent =
+    heroValue > 0.005 ? '#10b981' :
+    heroValue < -0.005 ? '#f43f5e' : '#3f3f46'
+
   const heroBgBorder =
     heroValue > 0.005
-      ? 'bg-emerald-950/30 border-emerald-800/50 shadow-emerald-950/20'
+      ? 'border-emerald-800/50 shadow-emerald-950/20'
       : heroValue < -0.005
-      ? 'bg-rose-950/30 border-rose-800/50 shadow-rose-950/20'
-      : 'bg-slate-800/50 border-slate-700/60'
+      ? 'border-rose-800/50 shadow-rose-950/20'
+      : 'border-slate-700/60'
 
   return (
     <div className="flex flex-col h-full">
@@ -732,7 +771,10 @@ export default function BudgetPage() {
         {!isPastMonth && !isBudgetLoading && summary && (
           <div className="px-3 sm:px-6 pb-3 flex items-center gap-2">
             {/* Hero card — valor principal */}
-            <div className={`flex-1 flex flex-col px-3.5 py-2.5 rounded-xl border shadow-sm transition-all duration-300 ${heroBgBorder}`}>
+            <div
+              className={`flex-1 flex flex-col px-3.5 py-2.5 rounded-xl border shadow-sm transition-all duration-300 budget-hero-card ${heroBgBorder}`}
+              style={{ '--hero-accent': heroAccent } as CSSProperties}
+            >
               {/* Seletor de visualização full width */}
               {!isAccrual && (
                 <div className="w-full grid grid-cols-2 p-0.5 rounded-lg bg-slate-900/90 border border-slate-700/80 shadow-inner mb-2.5">
@@ -951,46 +993,40 @@ export default function BudgetPage() {
             </div>
           </div>
         ) : (
-          <table className="w-full table-fixed">
-            <colgroup>
-              {isPastMonth ? (
-                <>
-                  <col className="w-[65%] sm:w-[70%]" />
-                  <col className="w-[35%] sm:w-[30%]" />
-                </>
-              ) : (
-                <>
-                  <col className="w-[46%] sm:w-[48%]" />
-                  <col className="w-[27%] sm:w-[26%]" />
-                  <col className="w-[27%] sm:w-[26%]" />
-                </>
-              )}
-            </colgroup>
-            <tbody>
-              {/* ── Seção de Despesas ── */}
-              {rows && rows.length > 0 && (
-                <>
-                  <tr className="bg-slate-900 text-[10px] sm:text-xs font-bold text-slate-300 uppercase tracking-wider border-b-2 border-indigo-500/40 sticky top-0 z-10 select-none shadow-md shadow-black/30">
-                    <th className="py-2.5 sm:py-3 pl-3 sm:pl-6 pr-2 text-left" title="Envelopes de despesas organizados por grupos">
-                      <div className="flex items-center gap-1.5 sm:gap-2">
-                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 font-bold text-[10px] sm:text-xs tracking-wider uppercase shadow-sm">
-                          <Layers className="w-3.5 h-3.5 text-indigo-400 flex-shrink-0" />
-                          Despesas
-                        </span>
-                      </div>
-                    </th>
-                    <th
-                      className={`py-2.5 sm:py-3 text-right text-slate-300 font-bold ${isPastMonth ? 'pl-2 pr-3 sm:pr-6' : 'px-2'}`}
-                      title="Total já gasto no mês nesta categoria"
-                    >
-                      Gasto
-                    </th>
-                    {!isPastMonth && (
-                      <th className="py-2.5 sm:py-3 pl-2 pr-3 sm:pr-6 text-right text-slate-300 font-bold" title="Saldo restante no envelope (verde = sobrou, vermelho = estourou o teto)">
-                        Disponível
-                      </th>
-                    )}
-                  </tr>
+          <div className="pb-4">
+            {/* ── Seção de Despesas ── */}
+            {rows && rows.length > 0 && (
+              <div>
+                <div className="bg-slate-900 border-b-2 border-indigo-500/40 sticky top-0 z-10 select-none shadow-md shadow-black/30 px-2.5 sm:px-6">
+                  <table className="w-full table-fixed">
+                    <BudgetTableColGroup isPastMonth={isPastMonth} />
+                    <thead>
+                      <tr className="text-[10px] sm:text-xs font-bold text-slate-300 uppercase tracking-wider">
+                        <th className="py-2.5 sm:py-3 pl-3 sm:pl-4 pr-2 text-left" title="Envelopes de despesas organizados por grupos">
+                          <div className="flex items-center gap-1.5 sm:gap-2">
+                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 font-bold text-[10px] sm:text-xs tracking-wider uppercase shadow-sm">
+                              <Layers className="w-3.5 h-3.5 text-indigo-400 flex-shrink-0" />
+                              Despesas
+                            </span>
+                          </div>
+                        </th>
+                        <th
+                          className={`py-2.5 sm:py-3 text-right text-slate-300 font-bold ${isPastMonth ? 'pl-2 pr-3 sm:pr-4' : 'px-2'}`}
+                          title="Total já gasto no mês nesta categoria"
+                        >
+                          Gasto
+                        </th>
+                        {!isPastMonth && (
+                          <th className="py-2.5 sm:py-3 pl-2 pr-3 sm:pr-4 text-right text-slate-300 font-bold" title="Saldo restante no envelope (verde = sobrou, vermelho = estourou o teto)">
+                            Disponível
+                          </th>
+                        )}
+                      </tr>
+                    </thead>
+                  </table>
+                </div>
+
+                <div className="px-2.5 sm:px-6 py-3 space-y-2.5">
                   {rows.map(row => (
                     <GroupRow
                       key={row.group.id}
@@ -1011,40 +1047,43 @@ export default function BudgetPage() {
                       }
                     />
                   ))}
-                </>
-              )}
+                </div>
+              </div>
+            )}
 
-              {/* ── Espaçamento entre Seções ── */}
-              {rows && rows.length > 0 && incomeRows && incomeRows.length > 0 && (
-                <tr className="h-4 bg-slate-950/60 select-none" aria-hidden="true">
-                  <td colSpan={isPastMonth ? 2 : 3} />
-                </tr>
-              )}
+            {/* ── Seção de Renda / Receitas ── */}
+            {incomeRows && incomeRows.length > 0 && (
+              <div className={rows && rows.length > 0 ? 'mt-2' : ''}>
+                <div className="bg-slate-900 border-t-2 border-emerald-500/50 border-b border-emerald-900/40 sticky top-0 z-10 select-none shadow-md shadow-black/30 px-2.5 sm:px-6">
+                  <table className="w-full table-fixed">
+                    <BudgetTableColGroup isPastMonth={isPastMonth} />
+                    <thead>
+                      <tr className="text-[10px] sm:text-xs font-bold text-emerald-300 uppercase tracking-wider">
+                        <th className="py-2.5 sm:py-3 pl-3 sm:pl-4 pr-2 text-left" title="Entradas e receitas previstas e realizadas">
+                          <div className="flex items-center gap-1.5 sm:gap-2">
+                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-bold text-[10px] sm:text-xs tracking-wider uppercase shadow-sm">
+                              <ArrowUpRight className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
+                              Receitas
+                            </span>
+                          </div>
+                        </th>
+                        <th
+                          className={`py-2.5 sm:py-3 text-right text-emerald-300 font-bold ${isPastMonth ? 'pl-2 pr-3 sm:pr-4' : 'px-2'}`}
+                          title="Total já recebido no mês nesta categoria"
+                        >
+                          Recebido
+                        </th>
+                        {!isPastMonth && (
+                          <th className="py-2.5 sm:py-3 pl-2 pr-3 sm:pr-4 text-right text-emerald-300 font-bold" title="Valor previsto que ainda será recebido no mês">
+                            A Receber
+                          </th>
+                        )}
+                      </tr>
+                    </thead>
+                  </table>
+                </div>
 
-              {/* ── Seção de Renda / Receitas ── */}
-              {incomeRows && incomeRows.length > 0 && (
-                <>
-                  <tr className="bg-slate-900 text-[10px] sm:text-xs font-bold text-emerald-300 uppercase tracking-wider border-t-2 border-emerald-500/50 border-b border-emerald-900/40 select-none shadow-md shadow-black/30">
-                    <th className="py-2.5 sm:py-3 pl-3 sm:pl-6 pr-2 text-left" title="Entradas e receitas previstas e realizadas">
-                      <div className="flex items-center gap-1.5 sm:gap-2">
-                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-bold text-[10px] sm:text-xs tracking-wider uppercase shadow-sm">
-                          <ArrowUpRight className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
-                          Receitas
-                        </span>
-                      </div>
-                    </th>
-                    <th
-                      className={`py-2.5 sm:py-3 text-right text-emerald-300 font-bold ${isPastMonth ? 'pl-2 pr-3 sm:pr-6' : 'px-2'}`}
-                      title="Total já recebido no mês nesta categoria"
-                    >
-                      Recebido
-                    </th>
-                    {!isPastMonth && (
-                      <th className="py-2.5 sm:py-3 pl-2 pr-3 sm:pr-6 text-right text-emerald-300 font-bold" title="Valor previsto que ainda será recebido no mês">
-                        A Receber
-                      </th>
-                    )}
-                  </tr>
+                <div className="px-2.5 sm:px-6 py-3 space-y-2.5">
                   {incomeRows.map(row => (
                     <IncomeGroupRow
                       key={row.group.id}
@@ -1065,10 +1104,10 @@ export default function BudgetPage() {
                       }
                     />
                   ))}
-                </>
-              )}
-            </tbody>
-          </table>
+                </div>
+              </div>
+            )}
+          </div>
         )}
       </div>
 

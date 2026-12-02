@@ -5,7 +5,6 @@ import Layout from '@/components/templates/Layout'
 import { AuthProvider, useAuth } from '@/context/AuthContext'
 import { FinancialDataProvider } from '@/context/FinancialDataContext'
 import { ConfirmProvider } from '@/context/ConfirmContext'
-import { ThemeProvider } from '@/context/ThemeContext'
 import { useNativeAppLifecycle } from '@/hooks/useNativeAppLifecycle'
 
 // Code-splitting das páginas para redução do bundle inicial
@@ -72,16 +71,14 @@ function AppRouter() {
 
 export default function App() {
   return (
-    <ThemeProvider>
-      <AuthProvider>
-        <ConfirmProvider>
-          <FinancialDataProvider>
-            <PasswordRecoveryModal />
-            <SyncConflictModal />
-            <AppRouter />
-          </FinancialDataProvider>
-        </ConfirmProvider>
-      </AuthProvider>
-    </ThemeProvider>
+    <AuthProvider>
+      <ConfirmProvider>
+        <FinancialDataProvider>
+          <PasswordRecoveryModal />
+          <SyncConflictModal />
+          <AppRouter />
+        </FinancialDataProvider>
+      </ConfirmProvider>
+    </AuthProvider>
   )
 }

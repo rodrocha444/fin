@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   CreditCard,
@@ -248,16 +248,17 @@ export default function AccountsPage() {
                         <div
                           key={acc.id}
                           onClick={() => navigate(`/accounts/${acc.id}`)}
-                          className="card cursor-pointer bg-slate-900 hover:border-slate-600 transition-colors select-none p-3.5"
+                          className="card account-card cursor-pointer hover:border-slate-600 transition-colors select-none p-3.5"
                           style={{
-                            borderColor: `color-mix(in srgb, ${acc.color} 30%, var(--color-slate-900))`,
-                          }}
+                            borderColor: `color-mix(in srgb, ${acc.color} 30%, var(--account-card-bg))`,
+                            '--account-accent': acc.color,
+                          } as CSSProperties}
                         >
                           <div className="flex items-center gap-3">
                             <div
                               className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
                               style={{
-                                backgroundColor: `color-mix(in srgb, ${acc.color} 18%, var(--color-slate-900))`,
+                                backgroundColor: `color-mix(in srgb, ${acc.color} 18%, var(--account-card-bg))`,
                                 color: acc.color,
                               }}
                             >
@@ -314,16 +315,17 @@ export default function AccountsPage() {
                         <div
                           key={acc.id}
                           onClick={() => navigate(`/accounts/${acc.id}`)}
-                          className="card cursor-pointer bg-slate-900 hover:border-slate-600 transition-colors select-none p-3.5"
+                          className="card account-card cursor-pointer hover:border-slate-600 transition-colors select-none p-3.5"
                           style={{
-                            borderColor: `color-mix(in srgb, ${acc.color} 30%, var(--color-slate-900))`,
-                          }}
+                            borderColor: `color-mix(in srgb, ${acc.color} 30%, var(--account-card-bg))`,
+                            '--account-accent': acc.color,
+                          } as CSSProperties}
                         >
                           <div className="flex items-center gap-3">
                             <div
                               className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
                               style={{
-                                backgroundColor: `color-mix(in srgb, ${acc.color} 18%, var(--color-slate-900))`,
+                                backgroundColor: `color-mix(in srgb, ${acc.color} 18%, var(--account-card-bg))`,
                                 color: acc.color,
                               }}
                             >
@@ -431,16 +433,17 @@ export default function AccountsPage() {
                         <div
                           key={acc.id}
                           onClick={() => navigate(`/accounts/${acc.id}`)}
-                          className="card cursor-pointer bg-slate-900 hover:border-slate-600 transition-colors select-none p-3.5"
+                          className="card account-card cursor-pointer hover:border-slate-600 transition-colors select-none p-3.5"
                           style={{
-                            borderColor: `color-mix(in srgb, ${acc.color} 30%, var(--color-slate-900))`,
-                          }}
+                            borderColor: `color-mix(in srgb, ${acc.color} 30%, var(--account-card-bg))`,
+                            '--account-accent': acc.color,
+                          } as CSSProperties}
                         >
                           <div className="flex items-center gap-3">
                             <div
                               className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
                               style={{
-                                backgroundColor: `color-mix(in srgb, ${acc.color} 18%, var(--color-slate-900))`,
+                                backgroundColor: `color-mix(in srgb, ${acc.color} 18%, var(--account-card-bg))`,
                                 color: acc.color,
                               }}
                             >
@@ -498,16 +501,17 @@ export default function AccountsPage() {
                         <div
                           key={acc.id}
                           onClick={() => navigate(`/debts/${acc.id}`)}
-                          className="card cursor-pointer bg-slate-900 hover:border-slate-600 transition-colors select-none p-3.5"
+                          className="card account-card cursor-pointer hover:border-slate-600 transition-colors select-none p-3.5"
                           style={{
-                            borderColor: `color-mix(in srgb, ${acc.color || '#6366f1'} 30%, var(--color-slate-900))`,
-                          }}
+                            borderColor: `color-mix(in srgb, ${acc.color || '#6366f1'} 30%, var(--account-card-bg))`,
+                            '--account-accent': acc.color || '#6366f1',
+                          } as CSSProperties}
                         >
                           <div className="flex items-center gap-3">
                             <div
                               className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 font-bold text-sm"
                               style={{
-                                backgroundColor: `color-mix(in srgb, ${acc.color || '#6366f1'} 18%, var(--color-slate-900))`,
+                                backgroundColor: `color-mix(in srgb, ${acc.color || '#6366f1'} 18%, var(--account-card-bg))`,
                                 color: acc.color || '#6366f1',
                               }}
                             >

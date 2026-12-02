@@ -483,7 +483,7 @@ export default function MonthlyEvolutionCard({
   }, [evolutionData, viewMode, currentActiveMonth, selectedCategoryObj, isStackedView, selectedCategoryId])
 
   return (
-    <div className="card p-4 sm:p-5 bg-slate-900 border border-slate-800 space-y-4">
+    <div className="card report-card p-4 sm:p-5 border border-slate-800 space-y-4">
       {/* ── Cabeçalho do Card com Filtros, Seletor de Categoria e Abas ───────── */}
       <div className="flex items-center justify-between gap-3 flex-wrap pb-3 border-b border-slate-800/80">
         <div className="flex items-center gap-2.5 min-w-0">

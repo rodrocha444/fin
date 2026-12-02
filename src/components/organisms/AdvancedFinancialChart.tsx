@@ -460,7 +460,7 @@ export default function AdvancedFinancialChart() {
   const isPositive = stats.diff >= 0
 
   return (
-    <div className="card !p-3 sm:!p-6 bg-slate-900 border border-slate-800 space-y-3 sm:space-y-4 overflow-hidden">
+    <div className="card report-card !p-3 sm:!p-6 border border-slate-800 space-y-3 sm:space-y-4 overflow-hidden">
       
       {/* ── 1. Cabeçalho do Card e Ticker Superior (Responsivo Mobile-First) ─── */}
       <div className="flex items-center justify-between gap-3 flex-wrap pb-3 border-b border-slate-800/80">

@@ -1,5 +1,5 @@
 // src/components/pages/DebtAccountPage.tsx — Página dedicada ao extrato de uma conta de cobrança
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import {
   ArrowLeft,
@@ -254,7 +254,13 @@ export default function DebtAccountPage() {
       <div className="p-3 sm:p-6 max-w-3xl mx-auto space-y-4 print:hidden">
 
         {/* Resumo Financeiro */}
-        <div className="grid grid-cols-3 gap-2 sm:gap-3 p-3 bg-slate-900 rounded-xl border border-slate-800 card">
+        <div
+          className="card budget-hero-card grid grid-cols-3 gap-2 sm:gap-3 p-3.5 sm:p-4"
+          style={{
+            borderColor: `color-mix(in srgb, ${account.color || '#6366f1'} 35%, var(--account-card-bg))`,
+            '--hero-accent': account.color || '#6366f1',
+          } as CSSProperties}
+        >
           <div>
             <p className="text-[10px] text-slate-500 font-medium">A Receber</p>
             <p className="text-xs sm:text-base font-bold text-emerald-400 tabular-nums">{formatCurrency(receivable)}</p>
@@ -274,8 +280,8 @@ export default function DebtAccountPage() {
         </div>
 
         {/* Filtros + Nova Pendência */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div className="flex bg-slate-900 border border-slate-800 rounded-lg p-0.5 self-start">
+        <div className="rounded-xl border border-slate-800 report-card p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex bg-slate-950 border border-slate-800 rounded-lg p-0.5 self-start">
             {(['pending', 'settled', 'all'] as const).map(key => (
               <button
                 key={key}
@@ -298,14 +304,14 @@ export default function DebtAccountPage() {
         </div>
 
         {/* Lista de Pendências */}
-        <div className="card space-y-2 divide-y divide-slate-800/40">
-          {listEntries.length === 0 ? (
-            <div className="py-12 text-center text-slate-500 text-xs">
-              <Clock className="w-8 h-8 text-slate-700 mx-auto mb-2" />
-              <p>Nenhuma pendência encontrada neste filtro.</p>
-            </div>
-          ) : (
-            listEntries.map(entry => {
+        {listEntries.length === 0 ? (
+          <div className="rounded-xl border border-slate-800 report-card py-12 text-center text-slate-500 text-xs">
+            <Clock className="w-8 h-8 text-slate-700 mx-auto mb-2" />
+            <p>Nenhuma pendência encontrada neste filtro.</p>
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {listEntries.map(entry => {
               // ── Item simples ──
               if (entry.kind === 'single') {
                 const { item } = entry
@@ -314,7 +320,9 @@ export default function DebtAccountPage() {
                 return (
                   <div
                     key={item.id}
-                    className={`pt-3 first:pt-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-800/20 p-2.5 rounded-xl transition-colors ${isSettled ? 'opacity-60' : ''}`}
+                    className={`rounded-xl border border-slate-800 budget-group-card p-3 sm:p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+                      isOverdue ? 'border-l-2 border-l-rose-500' : ''
+                    } ${isSettled ? 'opacity-60' : ''}`}
                   >
                     <div className="flex items-start gap-3 min-w-0 flex-1">
                       <button
@@ -408,10 +416,15 @@ export default function DebtAccountPage() {
               const isGroupOverdue = group.nextDueDate && new Date(group.nextDueDate) < today
 
               return (
-                <div key={group.groupId} className="pt-3 first:pt-0">
+                <div
+                  key={group.groupId}
+                  className={`rounded-xl border border-slate-800 budget-group-card overflow-hidden ${
+                    isGroupOverdue && !allGroupSettled ? 'border-l-2 border-l-rose-500' : ''
+                  }`}
+                >
                   <div
                     onClick={() => toggleGroup(group.groupId)}
-                    className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-800/20 p-2.5 rounded-xl cursor-pointer transition-colors ${allGroupSettled ? 'opacity-60' : ''}`}
+                    className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-800/30 p-3 sm:p-3.5 cursor-pointer transition-colors ${allGroupSettled ? 'opacity-60' : ''}`}
                   >
                     <div className="flex items-start gap-3 min-w-0 flex-1">
                       <div className={`w-7 h-7 flex-shrink-0 rounded-lg flex items-center justify-center mt-0.5 ${
@@ -468,7 +481,8 @@ export default function DebtAccountPage() {
 
                   {/* Parcelas expandidas */}
                   {isExpanded && (
-                    <div className="mt-1 ml-10 space-y-1 border-l-2 border-slate-800 pl-3">
+                    <div className="border-t border-slate-800/70 px-3 sm:px-3.5 py-2 space-y-1">
+                      <div className="ml-6 sm:ml-8 space-y-1 border-l-2 border-slate-800 pl-3">
                       {group.items.map(item => {
                         const isSettled = item.status === 'settled'
                         const isOverdue = !isSettled && item.dueDate && new Date(item.dueDate) < today
@@ -528,13 +542,14 @@ export default function DebtAccountPage() {
                           </div>
                         )
                       })}
+                      </div>
                     </div>
                   )}
                 </div>
               )
-            })
-          )}
-        </div>
+            })}
+          </div>
+        )}
       </div>
 
       {/* Modais */}

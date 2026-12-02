@@ -87,7 +87,7 @@ export default function TransactionItem({
             }
           : undefined
       }
-      className={`group flex items-center gap-3 px-3 sm:px-4 py-3 border-b border-slate-800/30 transition-colors ${
+      className={`group flex items-center gap-3 px-3 sm:px-4 py-3 border-b border-slate-800/30 last:border-b-0 transition-colors ${
         onEdit
           ? 'cursor-pointer hover:bg-slate-800/40 active:bg-slate-800/60 focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-indigo-500/60'
           : ''

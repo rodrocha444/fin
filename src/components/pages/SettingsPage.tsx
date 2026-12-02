@@ -5,12 +5,11 @@ import {
   Download, Upload, Database, CheckCircle2,
   Copy, Check, AlertCircle, FolderInput, Loader2,
   CalendarRange, CalendarCheck, ShieldAlert, LogOut, LogIn, User as UserIcon,
-  Smartphone, SlidersHorizontal, Sun, Moon, Monitor, Cloud, RefreshCw, Crown,
+  Smartphone, SlidersHorizontal, Cloud, RefreshCw, Crown,
 } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { usePlan } from '@/hooks/usePlan'
 import { useSync } from '@/hooks/useSync'
-import { useTheme, type ThemePreference } from '@/context/ThemeContext'
 import ProGateCard from '@/components/molecules/ProGateCard'
 import { apiFetch, saveOrShareJsonFile } from '@/utils/platform'
 import { useFinancialData } from '@/context/FinancialDataContext'
@@ -73,7 +72,6 @@ export default function SettingsPage() {
   const { user, signOut } = useAuth()
   const { isPro, canSyncCloud, canUseCloudBackup } = usePlan()
   const { status: syncStatus, isSyncing, lastSyncAt, lastError: syncError, pendingCount, syncNow } = useSync()
-  const { theme, setTheme } = useTheme()
   const navigate = useNavigate()
 
   const [cloudBackups, setCloudBackups] = useState<Array<{ key: string; size: number; uploaded: string }>>([])
@@ -155,7 +153,7 @@ export default function SettingsPage() {
     }
   }
 
-  const { isStandalone, isIos, hasNativePrompt, promptInstall } = usePwaInstall()
+  const { canInstall, isIos, hasNativePrompt, promptInstall } = usePwaInstall()
 
   const handleLogout = async () => {
     const ok = await confirm({
@@ -540,7 +538,7 @@ export default function SettingsPage() {
         {settingsTab === 'account' && (
           <div className="space-y-4 animate-in fade-in duration-150">
             {/* ── Card Sessão / Conta de Usuário & Plano ───────────────── */}
-            <div className="card p-5 space-y-4 bg-slate-900 border border-slate-800">
+            <div className="card settings-card p-5 space-y-4 border border-slate-800">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
                 <div className="flex items-center gap-2.5">
                   <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
@@ -646,84 +644,47 @@ export default function SettingsPage() {
             </div>
 
             {/* ── Card PWA & Experiência do Usuário ── */}
-            <div className="card p-5 space-y-4 bg-slate-900 border border-slate-800">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
-                    <Smartphone className="w-5 h-5" />
+            {canInstall && (
+              <div className="card settings-card p-5 space-y-4 border border-slate-800">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
+                      <Smartphone className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h2 className="text-sm font-semibold text-slate-200">Aplicativo</h2>
+                      <p className="text-xs text-slate-500">Instale como aplicativo no dispositivo</p>
+                    </div>
                   </div>
-                  <div>
-                    <h2 className="text-sm font-semibold text-slate-200">Aplicativo & Experiência</h2>
-                    <p className="text-xs text-slate-500">Instalação no celular e preferências</p>
+
+                  {hasNativePrompt && (
+                    <button
+                      type="button"
+                      onClick={promptInstall}
+                      className="btn-primary text-xs py-1.5 px-3 font-semibold flex items-center gap-1.5 shadow-md shadow-indigo-950/40 flex-shrink-0"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Instalar App</span>
+                    </button>
+                  )}
+                </div>
+
+                {isIos && (
+                  <div className="p-3 rounded-xl bg-indigo-950/30 border border-indigo-500/30 text-xs text-slate-300 space-y-1">
+                    <p className="font-semibold text-indigo-300 flex items-center gap-1.5">
+                      <Smartphone className="w-4 h-4" />
+                      <span>Instalar no iPhone / iPad</span>
+                    </p>
+                    <p className="text-[11px] text-slate-400 leading-relaxed">
+                      Abra no Safari, toque no botão <strong>Compartilhar</strong> e depois em <strong>Adicionar à Tela de Início</strong> para ter o app em tela cheia com alta velocidade.
+                    </p>
                   </div>
-                </div>
-
-                {isStandalone ? (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 flex-shrink-0">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>Instalado</span>
-                  </span>
-                ) : hasNativePrompt ? (
-                  <button
-                    type="button"
-                    onClick={promptInstall}
-                    className="btn-primary text-xs py-1.5 px-3 font-semibold flex items-center gap-1.5 shadow-md shadow-indigo-950/40 flex-shrink-0"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Instalar App</span>
-                  </button>
-                ) : null}
+                )}
               </div>
-
-              {!isStandalone && isIos && (
-                <div className="p-3 rounded-xl bg-indigo-950/30 border border-indigo-500/30 text-xs text-slate-300 space-y-1">
-                  <p className="font-semibold text-indigo-300 flex items-center gap-1.5">
-                    <Smartphone className="w-4 h-4" />
-                    <span>Instalar no iPhone / iPad</span>
-                  </p>
-                  <p className="text-[11px] text-slate-400 leading-relaxed">
-                    Abra no Safari, toque no botão <strong>Compartilhar</strong> e depois em <strong>Adicionar à Tela de Início</strong> para ter o app em tela cheia com alta velocidade.
-                  </p>
-                </div>
-              )}
-
-              {/* Seletor de Tema (Aparência) */}
-              <div className="space-y-2 pt-1">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-slate-300">Aparência (Tema)</span>
-                  <span className="text-[11px] text-slate-500">
-                    {theme === 'dark' ? 'Escuro' : theme === 'light' ? 'Claro' : 'Automático (Sistema)'}
-                  </span>
-                </div>
-                <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-950/80 rounded-xl border border-slate-800/80">
-                  {([
-                    { id: 'dark', label: 'Escuro', icon: Moon },
-                    { id: 'light', label: 'Claro', icon: Sun },
-                    { id: 'system', label: 'Sistema', icon: Monitor },
-                  ] as const satisfies readonly { id: ThemePreference; label: string; icon: typeof Moon }[]).map(({ id, label, icon: Icon }) => {
-                    const active = theme === id
-                    return (
-                      <button
-                        key={id}
-                        type="button"
-                        onClick={() => setTheme(id)}
-                        className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                          active
-                            ? 'bg-indigo-600 text-white shadow-xs'
-                            : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
-                        }`}
-                      >
-                        <Icon className="w-3.5 h-3.5" />
-                        <span>{label}</span>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-            </div>
+            )}
 
             {/* Card Início do Período Contábil */}
-            <div className="card p-5 space-y-4 bg-slate-900 border border-slate-800">
+            <div className="card settings-card p-5 space-y-4 border border-slate-800">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800/80">
                 <div className="flex items-center gap-2.5">
                   <div className="p-2 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20">
@@ -801,7 +762,7 @@ export default function SettingsPage() {
             </div>
 
             {/* Card Gerenciamento de Dados */}
-            <div className="card p-5 space-y-4 bg-slate-900 border border-slate-800">
+            <div className="card settings-card p-5 space-y-4 border border-slate-800">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
                   <Database className="w-5 h-5" />
@@ -988,7 +949,7 @@ export default function SettingsPage() {
             </div>
 
         {/* Adicionar grupo */}
-        <div className="card space-y-3">
+        <div className="card settings-card space-y-3">
           <h2 className="text-sm font-semibold text-slate-300">
             Novo grupo de {groupTypeTab === 'income' ? 'Receitas' : 'Despesas'}
           </h2>
@@ -1014,7 +975,7 @@ export default function SettingsPage() {
             const isExpanded = expandedGroups.has(group.id!)
 
             return (
-              <div key={group.id} className="card space-y-0 !p-0 overflow-hidden">
+              <div key={group.id} className="card settings-card space-y-0 !p-0 overflow-hidden">
                 {/* Cabeçalho do grupo */}
                 <div className="flex items-center gap-2 p-3 sm:p-4">
                   <button
@@ -1196,7 +1157,7 @@ export default function SettingsPage() {
         />
 
         {/* Card Sobre / Identidade Visual e Versão */}
-        <div className="card p-5 bg-slate-900 border border-slate-800 space-y-4">
+        <div className="card settings-card p-5 border border-slate-800 space-y-4">
           <div className="flex items-center justify-between">
             <Logo size="md" />
             <span className="text-xs font-mono text-indigo-400 bg-indigo-950/60 border border-indigo-800/50 px-2.5 py-1 rounded-full font-semibold">

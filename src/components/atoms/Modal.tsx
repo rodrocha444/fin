@@ -117,7 +117,8 @@ export default function Modal({
   // Captura o elemento ativo anterior e define o foco inicial no modal
   useEffect(() => {
     if (isOpen) {
-      previousActiveElementRef.current = document.activeElement as HTMLElement | null
+      const activeEl = document.activeElement as HTMLElement | null
+      previousActiveElementRef.current = activeEl?.matches(':focus-visible') ? activeEl : null
 
       const focusTimer = setTimeout(() => {
         if (!dialogRef.current) return
@@ -136,18 +137,13 @@ export default function Modal({
           return
         }
 
-        // Foca no primeiro elemento interativo do modal
-        const focusables = getFocusableElements(dialogRef.current)
-        if (focusables.length > 0) {
-          focusables[0].focus()
-        } else {
-          dialogRef.current.focus()
-        }
+        // Mantém o foco no container do diálogo (evita destacar o botão X ou primeiro controle)
+        dialogRef.current.focus({ preventScroll: true })
       }, 50)
 
       return () => clearTimeout(focusTimer)
     } else if (previousActiveElementRef.current) {
-      previousActiveElementRef.current.focus?.()
+      previousActiveElementRef.current.focus?.({ preventScroll: true })
       previousActiveElementRef.current = null
     }
   }, [isOpen, initialFocusRef])
@@ -243,7 +239,7 @@ export default function Modal({
       <div
         ref={dialogRef}
         tabIndex={-1}
-        className={`bg-slate-900 border-t sm:border border-slate-700/80 rounded-t-3xl sm:rounded-2xl w-full ${SIZE_CLASSES[size]} shadow-2xl sheet-up sm:fade-in max-h-[92dvh] flex flex-col overflow-hidden relative outline-none print:static print:max-h-none print:max-w-none print:w-full print:h-auto print:overflow-visible print:border-none print:shadow-none print:rounded-none print:bg-white print:p-0 print:m-0 print:block print:transform-none ${className}`}
+        className={`modal-surface border-t sm:border border-slate-700/80 rounded-t-3xl sm:rounded-2xl w-full ${SIZE_CLASSES[size]} shadow-2xl sheet-up sm:fade-in max-h-[92dvh] flex flex-col overflow-hidden relative outline-none print:static print:max-h-none print:max-w-none print:w-full print:h-auto print:overflow-visible print:border-none print:shadow-none print:rounded-none print:bg-white print:p-0 print:m-0 print:block print:transform-none ${className}`}
       >
         {/* Handle tátil no mobile */}
         <div className="flex justify-center pt-3 pb-1 sm:hidden flex-shrink-0 cursor-grab print:hidden">

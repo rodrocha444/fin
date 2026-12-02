@@ -267,7 +267,7 @@ export default function AccountFlowBreakdownCard({
   }, [accounts, transactions, installmentGroups, debtAccounts, debtItems, periodStart, periodEnd, scopeFilter])
 
   return (
-    <div className="card !p-3 sm:!p-6 bg-slate-900 border border-slate-800 space-y-4">
+    <div className="card report-card !p-3 sm:!p-6 border border-slate-800 space-y-4">
       {/* ── Cabeçalho do Card e Controles: Escopo (Todas / No Orçamento / Fora Orçamento) ── */}
       <div className="flex items-center justify-between gap-3 flex-wrap pb-3 border-b border-slate-800/80">
         <div className="flex items-center gap-2.5 min-w-0">

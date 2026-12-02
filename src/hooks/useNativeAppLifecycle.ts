@@ -1,26 +1,23 @@
 // src/hooks/useNativeAppLifecycle.ts — Integração nativa Capacitor (Android/iOS):
-// StatusBar dinâmica conforme tema, botão físico/gesto Voltar do Android e sync ao retomar o app.
+// StatusBar OLED Dark, botão físico/gesto Voltar do Android e sync ao retomar o app.
 import { useEffect } from 'react'
 import { App as CapacitorApp } from '@capacitor/app'
 import { StatusBar, Style } from '@capacitor/status-bar'
 import { isNativeApp } from '@/utils/platform'
-import { useTheme } from '@/context/ThemeContext'
 import { useAuth } from '@/context/AuthContext'
 import { syncWithCloud } from '@/services/sync'
 import { hasOpenModal } from '@/components/atoms/Modal'
 
 export function useNativeAppLifecycle(): void {
-  const { resolvedTheme } = useTheme()
   const { user, isPro } = useAuth()
 
-  // 1. Marca html.native e sincroniza cor/ícones da StatusBar nativa com o tema (OLED Dark #000000 vs Light #ffffff)
+  // 1. Marca html.native e configura a StatusBar nativa em OLED Dark (#000000)
   useEffect(() => {
     if (!isNativeApp()) return
     document.documentElement.classList.add('native')
-    const isLight = resolvedTheme === 'light'
-    void StatusBar.setStyle({ style: isLight ? Style.Light : Style.Dark }).catch(() => {})
-    void StatusBar.setBackgroundColor({ color: isLight ? '#ffffff' : '#000000' }).catch(() => {})
-  }, [resolvedTheme])
+    void StatusBar.setStyle({ style: Style.Dark }).catch(() => {})
+    void StatusBar.setBackgroundColor({ color: '#000000' }).catch(() => {})
+  }, [])
 
   // 2. Botão físico / gesto Voltar do Android: fecha modal do topo -> volta rota -> minimiza na raiz
   useEffect(() => {

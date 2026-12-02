@@ -1,6 +1,6 @@
 // src/pages/AccountDetailPage.tsx — Página dedicada ao histórico e detalhes da conta
-import { useState } from 'react'
-import { useParams, useNavigate, Link } from 'react-router-dom'
+import { useState, useEffect, type CSSProperties } from 'react'
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom'
 import {
   ArrowLeft,
   Plus,
@@ -44,6 +44,7 @@ function accountIcon(type: string) {
 export default function AccountDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const location = useLocation()
   const accountId = id
 
   const accounts = useAccounts()
@@ -67,6 +68,18 @@ export default function AccountDetailPage() {
   const [showPayCardForm, setShowPayCardForm] = useState(false)
 
   const deleteAccountFlow = useDeleteAccount()
+
+  const editTransactionId = (location.state as { editTransactionId?: string } | null)?.editTransactionId
+
+  useEffect(() => {
+    if (!editTransactionId || !transactions) return
+    const targetTx = transactions.find(t => t.id === editTransactionId)
+    if (targetTx) {
+      setMonth(format(new Date(targetTx.date), 'yyyy-MM'))
+      setEditingTx(targetTx)
+    }
+    navigate(location.pathname, { replace: true, state: null })
+  }, [editTransactionId, transactions, navigate, location.pathname])
 
   if (accountId === undefined || (account === undefined && transactions === undefined)) {
     return (
@@ -287,17 +300,18 @@ export default function AccountDetailPage() {
       <div className="p-3 sm:p-6 space-y-4 sm:space-y-6 max-w-5xl mx-auto">
         {/* Card principal com detalhes da conta */}
         <div
-          className="card p-4 sm:p-6 bg-slate-900 relative overflow-hidden"
+          className="card budget-hero-card p-4 sm:p-6 relative overflow-hidden"
           style={{
-            borderColor: `color-mix(in srgb, ${account.color} 35%, var(--color-slate-900))`,
-          }}
+            borderColor: `color-mix(in srgb, ${account.color} 35%, var(--account-card-bg))`,
+            '--hero-accent': account.color,
+          } as CSSProperties}
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3.5">
               <div
                 className="w-12 h-12 rounded-2xl flex items-center justify-center flex-shrink-0 shadow-lg"
                 style={{
-                  backgroundColor: `color-mix(in srgb, ${account.color} 20%, var(--color-slate-900))`,
+                  backgroundColor: `color-mix(in srgb, ${account.color} 20%, var(--account-card-bg))`,
                   color: account.color,
                 }}
               >
@@ -344,53 +358,54 @@ export default function AccountDetailPage() {
         </div>
 
         {/* Seção de histórico paginado por mês (Compras para Cartão, Transações para demais contas) */}
-        <div className="card p-0 overflow-hidden">
+        <div className="space-y-3">
           {/* Barra de navegação por mês e busca */}
-          <div className="p-3 sm:p-4 bg-slate-900/60 border-b border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+          <div className="rounded-xl border border-slate-800 report-card p-3 sm:p-4 flex flex-col items-center sm:grid sm:grid-cols-[1fr_auto_1fr] sm:items-center gap-3">
+            <div className="hidden sm:block" aria-hidden="true" />
+
             <MonthNavigator month={month} onChangeMonth={setMonth} />
 
             <SearchBar
               value={search}
               onChange={setSearch}
               placeholder={isCreditCard ? 'Buscar compra neste mês…' : 'Buscar favorecido ou nota…'}
-              className="max-w-md w-full sm:w-auto"
+              className="w-full sm:max-w-xs sm:justify-self-end"
             />
           </div>
 
-          {/* Lista unificada de transações / compras agrupadas por dia */}
-          <div>
-            {listRows.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-16 gap-3 text-slate-500 text-xs px-4 text-center">
-                {isCreditCard ? (
-                  <CreditCard className="w-10 h-10 text-slate-700" />
-                ) : (
-                  <Landmark className="w-10 h-10 text-slate-700" />
-                )}
-                <p className="text-sm font-medium text-slate-400">
-                  {search
-                    ? isCreditCard
-                      ? 'Nenhuma compra encontrada para a busca'
-                      : 'Nenhuma transação encontrada para a busca'
-                    : isCreditCard
-                      ? `Nenhuma compra registrada em ${formatMonthLabel(month)}`
-                      : `Nenhuma transação registrada em ${formatMonthLabel(month)}`}
-                </p>
-                <button
-                  onClick={() => setShowTxForm(true)}
-                  className="btn-secondary text-xs mt-1 flex items-center gap-1.5"
+          {/* Lista unificada de transações / compras agrupadas por dia em cards */}
+          {listRows.length === 0 ? (
+            <div className="rounded-xl border border-slate-800 report-card flex flex-col items-center justify-center py-16 gap-3 text-slate-500 text-xs px-4 text-center">
+              {isCreditCard ? (
+                <CreditCard className="w-10 h-10 text-slate-700" />
+              ) : (
+                <Landmark className="w-10 h-10 text-slate-700" />
+              )}
+              <p className="text-sm font-medium text-slate-400">
+                {search
+                  ? isCreditCard
+                    ? 'Nenhuma compra encontrada para a busca'
+                    : 'Nenhuma transação encontrada para a busca'
+                  : isCreditCard
+                    ? `Nenhuma compra registrada em ${formatMonthLabel(month)}`
+                    : `Nenhuma transação registrada em ${formatMonthLabel(month)}`}
+              </p>
+              <button
+                onClick={() => setShowTxForm(true)}
+                className="btn-secondary text-xs mt-1 flex items-center gap-1.5"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                {isCreditCard ? 'Lançar compra' : 'Lançar transação'}
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {groupedByDay.map(group => (
+                <div
+                  key={group.dayKey}
+                  className="rounded-xl border border-slate-800 budget-group-card overflow-hidden"
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  {isCreditCard ? 'Lançar compra' : 'Lançar transação'}
-                </button>
-              </div>
-            ) : (
-              groupedByDay.map((group, idx) => (
-                <div key={group.dayKey}>
-                  <div
-                    className={`px-3 sm:px-4 py-2 bg-slate-800/90 border-b border-slate-700/70 border-l-2 border-l-indigo-500 flex items-center justify-between gap-2 ${
-                      idx > 0 ? 'border-t border-slate-700/70' : ''
-                    }`}
-                  >
+                  <div className="px-3 sm:px-4 py-2 bg-slate-800/80 border-b border-slate-800 border-l-2 border-l-indigo-500 flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-slate-200 tracking-wide truncate">
                       {group.label}
                     </span>
@@ -405,7 +420,7 @@ export default function AccountDetailPage() {
                       </span>
                     </div>
                   </div>
-                  <div className="divide-y divide-slate-800/40">
+                  <div className="divide-y divide-slate-800/50">
                     {group.rows.map(row => (
                       <TransactionItem
                         key={row.key}
@@ -424,9 +439,9 @@ export default function AccountDetailPage() {
                     ))}
                   </div>
                 </div>
-              ))
-            )}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Form de nova transação */}
