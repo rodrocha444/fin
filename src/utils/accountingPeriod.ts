@@ -1,7 +1,7 @@
 // src/utils/accountingPeriod.ts — Gerenciamento e sincronização nuvem do Início do Período Contábil
 import { useState, useEffect } from 'react'
 import { format } from 'date-fns'
-import { getSupabaseClient } from '@/services/supabase'
+import { getDbClient } from '@/services/db'
 
 const STORAGE_KEY = 'fin_accounting_start_date'
 const EVENT_KEY = 'fin_accounting_period_changed'
@@ -12,7 +12,7 @@ const SYSTEM_PAYEE_ID = 'system_accounting_period'
  * Retorna o ID isolado por usuário no formato system_accounting_period_<uid>
  */
 async function getSystemPayeeId(): Promise<string> {
-  const client = getSupabaseClient()
+  const client = getDbClient()
   if (!client) return SYSTEM_PAYEE_ID
   try {
     const { data } = await client.auth.getSession()
@@ -34,10 +34,10 @@ export function getAccountingStartDate(): string | null {
 }
 
 /**
- * Sincroniza a data de início contábil do Supabase para o dispositivo local
+ * Sincroniza a data de início contábil do backend para o dispositivo local
  */
 export async function syncAccountingStartDateWithRemote(): Promise<string | null> {
-  const client = getSupabaseClient()
+  const client = getDbClient()
   if (!client) return getAccountingStartDate()
 
   try {
@@ -93,7 +93,7 @@ export async function syncAccountingStartDateWithRemote(): Promise<string | null
 }
 
 /**
- * Salva ou remove a data de início do período contábil localmente e no Supabase
+ * Salva ou remove a data de início do período contábil localmente e no backend
  */
 export async function setAccountingStartDate(date: string | null): Promise<void> {
   const clean = date?.trim() || null
@@ -108,7 +108,7 @@ export async function setAccountingStartDate(date: string | null): Promise<void>
     window.dispatchEvent(new CustomEvent(LEGACY_EVENT_KEY, { detail: { date: clean } }))
   }
 
-  const client = getSupabaseClient()
+  const client = getDbClient()
   if (client) {
     try {
       const targetId = await getSystemPayeeId()
@@ -127,7 +127,7 @@ export async function setAccountingStartDate(date: string | null): Promise<void>
         await (client.from('payees') as any).delete().like('id', 'system_accounting_period%')
       }
     } catch (err) {
-      console.warn('Falha ao sincronizar período contábil no Supabase:', err)
+      console.warn('Falha ao sincronizar período contábil no backend:', err)
     }
   }
 }
@@ -172,7 +172,7 @@ export function useAccountingPeriod() {
   const [startDate, setStartDateState] = useState<string | null>(() => getAccountingStartDate())
 
   useEffect(() => {
-    // Sincroniza inicialmente com o Supabase para dispositivos móveis
+    // Sincroniza inicialmente com o backend para dispositivos móveis
     syncAccountingStartDateWithRemote().then((remoteDate) => {
       if (remoteDate) setStartDateState(remoteDate)
     })

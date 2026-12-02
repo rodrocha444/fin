@@ -208,7 +208,7 @@ export async function updateDebtItem(id: string, data: Partial<Omit<DebtItem, 'i
             notes: newChange.notes || null,
           })
         } catch {
-          // Ignora silenciosamente caso a tabela opcional não tenha sido criada no Supabase remoto
+          // Ignora silenciosamente caso a tabela opcional não tenha sido criada no banco remoto
         }
       }
     }

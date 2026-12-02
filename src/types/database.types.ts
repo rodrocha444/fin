@@ -1,5 +1,4 @@
-// src/types/database.types.ts — Tipos gerados do schema PostgreSQL do Supabase (Fin)
-// Gerado com base em src/services/supabaseSchema.ts
+// src/types/database.types.ts — Tipos das linhas do banco (D1/SQLite via Worker). Schema em migrations/0002_fin_tables.sql
 
 export type Json =
   | string

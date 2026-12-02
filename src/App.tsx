@@ -33,8 +33,7 @@ function PageFallback() {
 function AppRouter() {
   const { isLoading } = useAuth()
 
-  // Aguarda a inicialização do Supabase Auth antes de montar o HashRouter,
-  // evitando que o redirecionamento de rota sobrescreva #access_token=...&type=recovery
+  // Aguarda a inicialização da sessão (Better Auth) antes de montar o HashRouter
   if (isLoading) {
     return <PageFallback />
   }

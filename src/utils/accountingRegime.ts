@@ -2,7 +2,7 @@
 import type { Transaction, InstallmentGroup, CategoryGroup, Category, Account } from '@/types'
 import { toMonthKey } from '@/services/api/budget'
 import { isInitialSetupCategory } from '@/utils/format'
-import { getSupabaseClient } from '@/services/supabase'
+import { getDbClient } from '@/services/db'
 import type { CategoryPieItem } from '@/components/molecules/CategoryPieCard'
 
 export type AccountingRegime = 'accrual' | 'cash'
@@ -54,7 +54,7 @@ export function saveBudgetRegime(regime: AccountingRegime): void {
 }
 
 async function getSystemReportHiddenPayeeId(): Promise<string> {
-  const client = getSupabaseClient()
+  const client = getDbClient()
   if (!client) return SYSTEM_REPORT_HIDDEN_PAYEE_ID
   try {
     const { data } = await client.auth.getSession()
@@ -105,7 +105,7 @@ export function saveReportHiddenCategories(hiddenIds: string[]): void {
     // fallback
   }
 
-  const client = getSupabaseClient()
+  const client = getDbClient()
   if (!client) return
 
   void (async () => {
@@ -122,13 +122,13 @@ export function saveReportHiddenCategories(hiddenIds: string[]): void {
         await (client.from('payees') as any).delete().eq('id', SYSTEM_REPORT_HIDDEN_PAYEE_ID)
       }
     } catch (err) {
-      console.warn('Falha ao sincronizar categorias ocultas dos relatórios no Supabase:', err)
+      console.warn('Falha ao sincronizar categorias ocultas dos relatórios no backend:', err)
     }
   })()
 }
 
 export async function syncReportHiddenCategoriesWithRemote(): Promise<string[]> {
-  const client = getSupabaseClient()
+  const client = getDbClient()
   if (!client) return getSavedReportHiddenCategories()
 
   try {

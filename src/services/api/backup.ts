@@ -1,4 +1,4 @@
-// src/services/api/backup.ts — Exportação e Importação de Backup direto no Supabase
+// src/services/api/backup.ts — Exportação e Importação de Backup via Worker/D1
 import { getClient, fetchAllRows, type PublicTableName } from './client'
 import { format } from 'date-fns'
 import {
@@ -252,7 +252,7 @@ export async function importDatabase(
   const importedTables: string[] = []
   let totalRecords = 0
 
-  // 2. Limpar tabelas existentes no Supabase em ordem reversa (somente após validação completa)
+  // 2. Limpar tabelas existentes em ordem reversa (somente após validação completa)
   const reversedTables = [...TABLES].reverse()
   for (const tableName of reversedTables) {
     const { error: delError } = await client.from(tableName).delete().neq('id', '___force_delete_all___')

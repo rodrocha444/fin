@@ -353,7 +353,7 @@ export default function SettingsPage() {
     try {
       const ok = await confirm({
         title: 'Importar Backup?',
-        message: 'Atenção: A importação irá substituir os dados atuais no Supabase. Um download de backup preventivo dos seus dados atuais será realizado antes da substituição. Deseja continuar?',
+        message: 'Atenção: A importação irá substituir os dados atuais na nuvem. Um download de backup preventivo dos seus dados atuais será realizado antes da substituição. Deseja continuar?',
         confirmText: 'Baixar Backup e Importar',
         variant: 'warning',
       })
@@ -385,7 +385,7 @@ export default function SettingsPage() {
 
       setBackupStatus({
         type: 'success',
-        message: `Importação concluída! ${result.totalRecords} registros restaurados em ${result.importedTables.length} tabelas no Supabase.`,
+        message: `Importação concluída! ${result.totalRecords} registros restaurados em ${result.importedTables.length} tabelas.`,
       })
     } catch (err: any) {
       setBackupStatus({ type: 'error', message: err?.message || 'Falha ao importar backup.' })

@@ -1,4 +1,4 @@
-// src/services/api/categories.ts — Operações de categorias via Supabase API
+// src/services/api/categories.ts — Operações de categorias via API (Worker/D1)
 import { getClient } from './client'
 import {
   rowToCategoryGroup,

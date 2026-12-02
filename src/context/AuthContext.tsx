@@ -1,6 +1,6 @@
-// src/context/AuthContext.tsx — Contexto de Autenticação Supabase
+// src/context/AuthContext.tsx — Contexto de Autenticação (Better Auth)
 import React, { createContext, useContext, useEffect, useState, useTransition } from 'react'
-import type { User, Session } from '@supabase/supabase-js'
+import type { AuthUser as User, AuthSession as Session } from '@/services/authClient'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   signIn as apiSignIn,
@@ -11,8 +11,8 @@ import {
   updatePassword as apiUpdatePassword,
   getSession,
   onAuthStateChange,
+  consumeRecoveryTokenFromUrl,
 } from '@/services/api/auth'
-import { getSupabaseConfig } from '@/services/supabase'
 import { clearUserSessionData } from '@/utils/sessionCleanup'
 
 interface AuthContextValue {
@@ -63,27 +63,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const queryClient = useQueryClient()
   const [, startTransition] = useTransition()
 
-  const [isConfigured, setIsConfigured] = useState(() => Boolean(getSupabaseConfig()))
-
-  useEffect(() => {
-    const handleConfigChange = () => {
-      setIsConfigured(Boolean(getSupabaseConfig()))
-    }
-    window.addEventListener('fin_supabase_config_changed', handleConfigChange)
-    window.addEventListener('finplan_supabase_config_changed', handleConfigChange)
-    return () => {
-      window.removeEventListener('fin_supabase_config_changed', handleConfigChange)
-      window.removeEventListener('finplan_supabase_config_changed', handleConfigChange)
-    }
-  }, [])
+  const isConfigured = true
 
   useEffect(() => {
     let mounted = true
 
-    if (!isConfigured) {
-      setIsLoading(false)
-      return
-    }
+    if (consumeRecoveryTokenFromUrl()) setIsPasswordRecovery(true)
 
     // Registra o listener ANTES de getSession() para garantir captura de PASSWORD_RECOVERY
     const { unsubscribe } = onAuthStateChange((event, currentSession) => {
@@ -126,7 +111,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       mounted = false
       unsubscribe()
     }
-  }, [isConfigured, queryClient])
+  }, [queryClient])
 
   const signIn = async (email: string, password: string) => {
     const result = await apiSignIn(email, password)

@@ -21,7 +21,7 @@ export default function ProtectedRoute() {
     return <PageFallback />
   }
 
-  // Se não houver configuração do Supabase ou usuário autenticado, direciona para o login
+  // Se não houver configuração do backend ou usuário autenticado, direciona para o login
   if (!isConfigured || !user) {
     return <Navigate to="/login" state={didSignOut ? undefined : { from: location }} replace />
   }

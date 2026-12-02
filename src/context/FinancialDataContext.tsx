@@ -1,6 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useCallback } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { getSupabaseClient } from '@/services/supabase'
 import { useAuth } from '@/context/AuthContext'
 import { syncAccountingStartDateWithRemote } from '@/utils/accountingPeriod'
 import { syncReportHiddenCategoriesWithRemote } from '@/utils/accountingRegime'
@@ -67,41 +66,36 @@ export const FinancialDataProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const isLoading = user ? (l1 || l2 || l3 || l4 || l5 || l6 || l7 || l8 || l9) : false
 
-  // ── Supabase Realtime: invalida queries em vez de setar estado manualmente ──
+  // ── Sincronização entre abas/dispositivos: BroadcastChannel + refetch em foco/online + polling leve ──
   useEffect(() => {
     if (!user) return
-    const client = getSupabaseClient()
-    if (!client) return
 
-    const tables = [
-      'accounts', 'category_groups', 'categories', 'budget_months',
-      'transactions', 'installment_groups',
-      'payees', 'debt_accounts', 'debt_items',
-    ] as const
-
-    const channel = client.channel('fin_db_realtime')
-
-    for (const table of tables) {
-      channel.on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table },
-        () => {
-          const keysToInvalidate = TABLE_INVALIDATION_MAP[table] ?? []
-          for (const key of keysToInvalidate) {
-            queryClient.invalidateQueries({ queryKey: key })
-          }
-          if (table === 'payees') {
-            syncAccountingStartDateWithRemote()
-            syncReportHiddenCategoriesWithRemote()
-          }
-        }
-      )
+    const invalidateTable = (table: string) => {
+      const keysToInvalidate = TABLE_INVALIDATION_MAP[table] ?? Object.values(QUERY_KEYS)
+      for (const key of keysToInvalidate) {
+        queryClient.invalidateQueries({ queryKey: key })
+      }
+      if (table === 'payees' || table === 'all') {
+        syncAccountingStartDateWithRemote()
+        syncReportHiddenCategoriesWithRemote()
+      }
     }
 
-    channel.subscribe()
+    const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('fin_data_sync') : null
+    channel?.addEventListener('message', (e) => invalidateTable(e.data?.table ?? 'all'))
+
+    const refreshAll = () => {
+      if (document.visibilityState === 'visible') invalidateTable('all')
+    }
+    document.addEventListener('visibilitychange', refreshAll)
+    window.addEventListener('online', refreshAll)
+    const interval = window.setInterval(refreshAll, 60_000)
 
     return () => {
-      client.removeChannel(channel)
+      channel?.close()
+      document.removeEventListener('visibilitychange', refreshAll)
+      window.removeEventListener('online', refreshAll)
+      window.clearInterval(interval)
     }
   }, [user, queryClient])
 

@@ -59,7 +59,7 @@ export default function ReportsPage() {
     () => new Set(getSavedReportHiddenCategories())
   )
 
-  // Mantém categorias ocultas sincronizadas com o Supabase e outras abas
+  // Mantém categorias ocultas sincronizadas com a nuvem e outras abas
   useEffect(() => {
     void syncReportHiddenCategoriesWithRemote().then(ids => {
       setHiddenCategoryIds(new Set(ids))

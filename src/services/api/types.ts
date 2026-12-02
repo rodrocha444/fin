@@ -1,5 +1,5 @@
-// src/services/api/types.ts — Conversores de dados entre Supabase e Typescript
-// Tipado via src/types/database.types.ts (Supabase TypeGen)
+// src/services/api/types.ts — Conversores de dados entre linhas do banco e Typescript
+// Tipado via src/types/database.types.ts
 import type { Tables } from '@/types/database.types'
 import { createId } from '@/utils/id'
 import type {

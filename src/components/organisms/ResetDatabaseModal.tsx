@@ -75,7 +75,7 @@ export default function ResetDatabaseModal({
             ⚠️ Esta é uma ação destrutiva e irreversível!
           </p>
           <p className="text-slate-300 leading-relaxed">
-            Todos os seus dados locais e no Supabase serão permanentemente apagados, incluindo:
+            Todos os seus dados locais e na nuvem serão permanentemente apagados, incluindo:
           </p>
           <ul className="list-disc list-inside text-slate-400 space-y-1 pl-1">
             <li>Todas as contas bancárias e cartões de crédito</li>

@@ -16,7 +16,6 @@ const USER_SESSION_KEYS = [
 
 /**
  * Limpa todos os dados locais e caches vinculados à conta do usuário no navegador.
- * Preserva credenciais do Supabase caso configuradas no dispositivo.
  */
 export function clearUserSessionData(): void {
   // Remove dados e preferências locais do localStorage

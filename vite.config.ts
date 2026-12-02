@@ -10,6 +10,8 @@ export default defineConfig({
     port: 5444,
     host: true, // expõe em todas as interfaces de rede (0.0.0.0)
     strictPort: true, // erro se porta já estiver em uso
+    // Em dev, /api → Worker local (`npm run dev:worker` = wrangler dev)
+    proxy: { '/api': 'http://localhost:8787' },
   },
   plugins: [
     react(),
@@ -41,6 +43,7 @@ export default defineConfig({
         ],
       },
       workbox: {
+        navigateFallbackDenylist: [/^\/api\//],
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
         runtimeCaching: [
           {

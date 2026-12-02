@@ -1,4 +1,4 @@
-// src/components/atoms/SyncStatusBadge.tsx — Indicador visual de conexão com o Supabase (Cloud-Only)
+// src/components/atoms/SyncStatusBadge.tsx — Indicador visual de conexão com o servidor (Cloud-Only)
 import { useNavigate } from 'react-router-dom'
 import { Cloud, CloudCheck, RefreshCw } from 'lucide-react'
 import { useFinancialData } from '@/context/FinancialDataContext'
@@ -39,7 +39,7 @@ export default function SyncStatusBadge({
       return (
         <button
           onClick={handleClick}
-          title="Supabase não configurado (clique para configurar)"
+          title="Servidor indisponível"
           className={`p-1.5 rounded-lg text-slate-500 hover:text-slate-300 hover:bg-slate-800 transition-colors ${className}`}
         >
           <Cloud className="w-4 h-4 opacity-60" />
@@ -92,7 +92,7 @@ export default function SyncStatusBadge({
     <button
       onClick={handleClick}
       className={`group flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-emerald-950/40 text-emerald-300 border border-emerald-800/40 hover:bg-emerald-900/30 transition-all ${className}`}
-      title="Conectado e sincronizado com o Supabase. Clique para recarregar."
+      title="Conectado e sincronizado com o servidor. Clique para recarregar."
     >
       <div className="flex items-center gap-1.5">
         <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse flex-shrink-0" />

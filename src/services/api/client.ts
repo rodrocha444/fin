@@ -1,32 +1,18 @@
-// src/services/api/client.ts — Obtenção do cliente Supabase para API
-import { getSupabaseClient } from '@/services/supabase'
-import type { SupabaseClient } from '@supabase/supabase-js'
+// src/services/api/client.ts — Obtenção do cliente de dados (Worker/D1) para API
+import { getDbClient, type DbClient } from '@/services/db'
 import type { Database, Tables } from '@/types/database.types'
 
 export type PublicTableName = keyof Database['public']['Tables']
 
 const DEFAULT_PAGE_SIZE = 1000
 
-/**
- * Retorna o cliente Supabase para operações de API.
- * O cliente não carrega o tipo Database diretamente aqui para compatibilidade
- * com as funções de mutação (insert/update) que recebem objetos genéricos dos
- * conversores *ToRow(). A tipagem do schema é feita nos conversores rowTo*()
- * via Tables<'tabela'> importado de @/types/database.types.
- */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function getClient(): SupabaseClient<any> {
-  const client = getSupabaseClient()
-  if (!client) {
-    throw new Error('Supabase não configurado. Por favor, configure as credenciais nas Configurações.')
-  }
-  return client
+/** Retorna o cliente de dados para operações de API (isolamento por usuário feito no Worker). */
+export function getClient(): DbClient {
+  return getDbClient()
 }
 
 /**
- * Busca todos os registros de uma tabela do Supabase paginando em blocos de 1.000
- * para contornar o limite padrão de linhas (max_rows) do PostgREST.
- * Retorna [] se o cliente Supabase não estiver configurado.
+ * Busca todos os registros de uma tabela paginando em blocos de 1.000.
  */
 export async function fetchAllRows<T extends PublicTableName>(
   table: T,
@@ -34,11 +20,10 @@ export async function fetchAllRows<T extends PublicTableName>(
     orderBy?: string
     ascending?: boolean
     pageSize?: number
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    client?: SupabaseClient<any> | null
+    client?: DbClient | null
   }
 ): Promise<Tables<T>[]> {
-  const client = options?.client !== undefined ? options.client : getSupabaseClient()
+  const client = options?.client !== undefined ? options.client : getDbClient()
   if (!client) return []
 
   const pageSize = options?.pageSize ?? DEFAULT_PAGE_SIZE
@@ -49,7 +34,7 @@ export async function fetchAllRows<T extends PublicTableName>(
 
   while (true) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let query: any = (client as SupabaseClient<any>).from(table).select('*')
+    let query: any = client.from(table).select('*')
     if (orderBy && orderBy !== 'id') {
       query = query.order(orderBy, { ascending })
     }

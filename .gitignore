@@ -25,3 +25,11 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Cloudflare
+.dev.vars
+.wrangler
+
+# Dumps de migração (contêm credenciais)
+migrate-data.sql
+scripts/*.sql

@@ -1,4 +1,4 @@
-// src/hooks/useSync.ts — Compatibilidade (Cloud-Only via Supabase)
+// src/hooks/useSync.ts — Compatibilidade (Cloud-Only via Cloudflare)
 import { useFinancialData } from '@/context/FinancialDataContext'
 
 export function useSync() {

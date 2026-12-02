@@ -13,7 +13,7 @@ type AuthMode = 'login' | 'register' | 'forgot'
 const ALLOW_PUBLIC_REGISTRATION = true
 
 export default function LoginPage() {
-  const { user, signIn, signUp, resendConfirmation, resetPassword, isConfigured, authError, clearAuthError } = useAuth()
+  const { user, signIn, signUp, resendConfirmation, resetPassword, authError, clearAuthError } = useAuth()
   const { resolvedTheme, toggleTheme } = useTheme()
   const location = useLocation()
   const navigate = useNavigate()
@@ -177,20 +177,6 @@ export default function LoginPage() {
           </p>
         </div>
 
-        {!isConfigured && (
-          <div className="bg-slate-900 border border-amber-800/60 rounded-2xl p-5 shadow-xl shadow-black/40 space-y-2">
-            <div className="flex items-start gap-3">
-              <AlertCircle className="w-5 h-5 text-amber-400 flex-shrink-0 mt-0.5" />
-              <div>
-                <span className="text-xs font-semibold text-amber-200 block">Supabase não configurado</span>
-                <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
-                  As variáveis de ambiente <code className="text-amber-300 font-mono text-[10px]">VITE_SUPABASE_URL</code> e <code className="text-amber-300 font-mono text-[10px]">VITE_SUPABASE_ANON_KEY</code> não foram detectadas no build. Configure-as no arquivo <code className="text-slate-300 font-mono text-[10px]">.env</code> ou nos Secrets do GitHub Actions para autenticar.
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
-
         {/* Card do Formulário */}
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-xl shadow-black/40">
           
@@ -339,7 +325,7 @@ export default function LoginPage() {
             {/* Botão de Submit */}
             <button
               type="submit"
-              disabled={loading || !isConfigured}
+              disabled={loading}
               className="w-full mt-2 flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 disabled:opacity-50 text-white font-medium py-2.5 px-4 rounded-xl text-sm transition-all shadow-lg shadow-indigo-600/20 cursor-pointer"
             >
               {loading ? (

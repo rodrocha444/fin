@@ -1,7 +1,7 @@
 // src/hooks/queries.ts — Hooks de consulta dedicados do TanStack Query v5
 import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '@/context/AuthContext'
-import { getSupabaseConfig } from '@/services/supabase'
+import { getBackendConfig } from '@/services/db'
 import { fetchAllRows } from '@/services/api/client'
 import {
   rowToAccount,
@@ -103,7 +103,7 @@ export async function fetchPayees(): Promise<Payee[]> {
 
 // ── Opções comuns ────────────────────────────────────────────────────────────
 function useQueryOptions() {
-  const isConfigured = Boolean(getSupabaseConfig())
+  const isConfigured = Boolean(getBackendConfig())
   const { user } = useAuth()
   return {
     enabled: isConfigured && Boolean(user),
