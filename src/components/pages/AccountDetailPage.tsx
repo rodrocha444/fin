@@ -287,17 +287,19 @@ export default function AccountDetailPage() {
       <div className="p-3 sm:p-6 space-y-4 sm:space-y-6 max-w-5xl mx-auto">
         {/* Card principal com detalhes da conta */}
         <div
-          className="card p-4 sm:p-6 relative overflow-hidden"
+          className="card p-4 sm:p-6 bg-slate-900 relative overflow-hidden"
           style={{
-            background: `linear-gradient(135deg, ${account.color}15 0%, transparent 70%)`,
-            borderColor: account.color + '40',
+            borderColor: `color-mix(in srgb, ${account.color} 35%, var(--color-slate-900))`,
           }}
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3.5">
               <div
                 className="w-12 h-12 rounded-2xl flex items-center justify-center flex-shrink-0 shadow-lg"
-                style={{ backgroundColor: account.color + '30', color: account.color }}
+                style={{
+                  backgroundColor: `color-mix(in srgb, ${account.color} 20%, var(--color-slate-900))`,
+                  color: account.color,
+                }}
               >
                 {accountIcon(account.type)}
               </div>

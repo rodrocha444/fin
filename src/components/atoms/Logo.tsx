@@ -36,7 +36,7 @@ export default function Logo({ size = 'md', variant = 'full', className = '' }: 
             viewBox="0 0 36 36"
             fill="none"
             xmlns="http://www.w3.org/2000/svg"
-            className="w-4/5 h-4/5 relative z-10 drop-shadow-md"
+            className="w-4/5 h-4/5 relative z-10"
           >
             <defs>
               <linearGradient id="finGrad1" x1="4" y1="28" x2="30" y2="8" gradientUnits="userSpaceOnUse">

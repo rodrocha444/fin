@@ -3,6 +3,8 @@ import { useState, useEffect } from 'react'
 import { AlertTriangle, Trash2, Clock } from 'lucide-react'
 import { clearEntireDatabase } from '@/services/api/backup'
 import { useAlert } from '@/context/ConfirmContext'
+import { usePlan } from '@/hooks/usePlan'
+import { isCloudApiConfigured } from '@/utils/platform'
 import Modal from '@/components/atoms/Modal'
 
 interface ResetDatabaseModalProps {
@@ -19,6 +21,8 @@ export default function ResetDatabaseModal({
   const [countdown, setCountdown] = useState(10)
   const [isResetting, setIsResetting] = useState(false)
   const showAlert = useAlert()
+  const { isAuthenticated, canSyncCloud } = usePlan()
+  const willSyncToCloud = isAuthenticated && canSyncCloud && isCloudApiConfigured()
 
   useEffect(() => {
     if (!isOpen) return
@@ -43,7 +47,7 @@ export default function ResetDatabaseModal({
     if (countdown > 0 || isResetting) return
     try {
       setIsResetting(true)
-      await clearEntireDatabase()
+      await clearEntireDatabase({ syncToCloud: willSyncToCloud })
       onSuccess?.()
       onClose()
     } catch (err: any) {
@@ -75,7 +79,9 @@ export default function ResetDatabaseModal({
             ⚠️ Esta é uma ação destrutiva e irreversível!
           </p>
           <p className="text-slate-300 leading-relaxed">
-            Todos os seus dados locais e na nuvem serão permanentemente apagados, incluindo:
+            {willSyncToCloud
+              ? 'Todos os seus dados locais e na nuvem serão permanentemente apagados, incluindo:'
+              : 'Todos os seus dados locais neste dispositivo serão permanentemente apagados (nenhum dado em nuvem será afetado), incluindo:'}
           </p>
           <ul className="list-disc list-inside text-slate-400 space-y-1 pl-1">
             <li>Todas as contas bancárias e cartões de crédito</li>

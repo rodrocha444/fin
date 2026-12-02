@@ -13,9 +13,10 @@ export function useNativeAppLifecycle(): void {
   const { resolvedTheme } = useTheme()
   const { user, isPro } = useAuth()
 
-  // 1. Sincroniza cor e ícones da StatusBar nativa com o tema (OLED Dark #000000 vs Light #ffffff)
+  // 1. Marca html.native e sincroniza cor/ícones da StatusBar nativa com o tema (OLED Dark #000000 vs Light #ffffff)
   useEffect(() => {
     if (!isNativeApp()) return
+    document.documentElement.classList.add('native')
     const isLight = resolvedTheme === 'light'
     void StatusBar.setStyle({ style: isLight ? Style.Light : Style.Dark }).catch(() => {})
     void StatusBar.setBackgroundColor({ color: isLight ? '#ffffff' : '#000000' }).catch(() => {})

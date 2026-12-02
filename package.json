@@ -10,15 +10,14 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "preview": "vite preview",
     "dev:worker": "wrangler dev --port 8787",
     "deploy": "tsc -b && vite build && wrangler deploy",
     "db:migrate": "wrangler d1 migrations apply fin-db --remote",
     "db:migrate:local": "wrangler d1 migrations apply fin-db --local",
-    "cf:types": "wrangler types",
-    "cap:sync": "tsc -b && vite build && cap sync android",
+    "cap:sync": "tsc -b && VITE_API_BASE_URL=${VITE_API_BASE_URL:-https://fin.rdg.social.br} vite build && cap sync android",
     "cap:open:android": "cap open android",
-    "android:apk": "npm run cap:sync && DOCKER_BUILDKIT=1 docker build --platform=linux/amd64 -f Dockerfile.android --output type=local,dest=./android/apk-out ."
+    "dev:all": "node scripts/dev-all.mjs",
+    "android:apk": "npm run cap:sync && cd android && ./gradlew assembleDebug"
   },
   "dependencies": {
     "@capacitor/android": "^9.0.0",

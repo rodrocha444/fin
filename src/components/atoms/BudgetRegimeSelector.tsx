@@ -97,7 +97,7 @@ export default function BudgetRegimeSelector({
           {/* Backdrop em mobile para fechamento suave */}
           <div className="fixed inset-0 z-30 sm:hidden" onClick={() => setIsOpen(false)} />
 
-          <div className="absolute left-0 sm:left-auto sm:right-0 top-full mt-1.5 w-[270px] sm:w-[300px] bg-slate-900/95 backdrop-blur-md border border-slate-700/90 rounded-xl shadow-2xl z-40 p-1.5 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+          <div className="absolute left-0 sm:left-auto sm:right-0 top-full mt-1.5 w-[270px] sm:w-[300px] bg-slate-900 border border-slate-700 rounded-xl shadow-2xl z-40 p-1.5 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="px-2.5 py-1.5 border-b border-slate-800/80 mb-1">
               <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                 Modelo de Orçamento

@@ -1,5 +1,7 @@
 import type { CapacitorConfig } from '@capacitor/cli'
 
+const serverUrl = process.env.CAP_SERVER_URL?.trim()
+
 const config: CapacitorConfig = {
   appId: 'app.fin.mobile',
   appName: 'Fin',
@@ -7,6 +9,7 @@ const config: CapacitorConfig = {
   backgroundColor: '#000000',
   server: {
     androidScheme: 'https',
+    ...(serverUrl ? { url: serverUrl, cleartext: serverUrl.startsWith('http://') } : {}),
   },
   plugins: {
     StatusBar: {

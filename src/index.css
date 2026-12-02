@@ -189,15 +189,23 @@ html.light {
   }
 }
 
-@layer utilities {
+@layer components {
   .glass {
-    background: rgba(0, 0, 0, 0.75);
-    backdrop-filter: blur(12px);
+    background-color: var(--color-slate-900);
     border: 1px solid rgba(255, 255, 255, 0.08);
   }
 
+  /* Padrão unificado Web + Nativo (Capacitor): evita backdrop-filter e CSS filter
+     (ex.: drop-shadow em SVGs), que corrompem texturas de GPU em WebViews Android */
+  *,
+  .glass {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    filter: none !important;
+  }
+
   .card {
-    @apply bg-slate-800/60 rounded-xl border border-slate-700/50 p-4;
+    @apply bg-slate-900 rounded-xl border border-slate-700/50 p-4;
   }
 
   .input-base {
@@ -263,7 +271,6 @@ html.light {
 
   /* Refinamentos de componentes no tema claro */
   html.light .glass {
-    background: rgba(255, 255, 255, 0.85);
     border: 1px solid rgba(15, 23, 42, 0.08);
   }
 

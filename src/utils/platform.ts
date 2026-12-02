@@ -25,6 +25,8 @@ export function getNativePlatform(): 'android' | 'ios' | 'web' {
 export function getApiBaseUrl(): string {
   const envUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim() || ''
   if (!isNativeApp()) {
+    // Em dev, sempre usa same-origin (/api via proxy do Vite) para permitir Web + dev:all no mesmo Vite
+    if (import.meta.env.DEV) return ''
     return envUrl ? envUrl.replace(/\/+$/, '') : ''
   }
   try {

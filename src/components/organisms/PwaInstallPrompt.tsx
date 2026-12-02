@@ -25,7 +25,7 @@ export default function PwaInstallPrompt() {
       {/* Banner inferior flutuante */}
       <aside
         aria-label="Instalação do Aplicativo"
-        className="fixed bottom-16 lg:bottom-4 left-3 right-3 sm:left-auto sm:right-4 sm:w-96 z-50 bg-slate-900/95 backdrop-blur-md border border-indigo-500/40 rounded-2xl p-3.5 shadow-2xl shadow-indigo-950/40 animate-in fade-in slide-in-from-bottom-3 duration-200"
+        className="fixed bottom-16 lg:bottom-4 left-3 right-3 sm:left-auto sm:right-4 sm:w-96 z-50 bg-slate-900 border border-indigo-500/40 rounded-2xl p-3.5 shadow-2xl shadow-indigo-950/40 animate-in fade-in slide-in-from-bottom-3 duration-200"
       >
         <div className="flex items-start gap-3">
           <div className="w-10 h-10 rounded-xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center flex-shrink-0 text-indigo-400">
@@ -73,7 +73,7 @@ export default function PwaInstallPrompt() {
 
       {/* Modal explicativo específico para iOS / Safari */}
       {showIosGuideModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 animate-in fade-in">
           <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-indigo-400 font-semibold text-sm">

@@ -46,7 +46,7 @@ export default function ColorPicker({
               style={{ backgroundColor: c }}
               title={c}
             >
-              {isSelected && <Check className="w-4 h-4 text-white drop-shadow-md" />}
+              {isSelected && <Check className="w-4 h-4 text-white" />}
             </button>
           )
         })}
@@ -69,7 +69,7 @@ export default function ColorPicker({
               className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
             />
             {isCustom ? (
-              <Check className="w-4 h-4 text-white drop-shadow-md pointer-events-none" />
+              <Check className="w-4 h-4 text-white pointer-events-none" />
             ) : (
               <Pipette className="w-4 h-4 text-slate-300 pointer-events-none" />
             )}

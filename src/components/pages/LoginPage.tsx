@@ -178,7 +178,7 @@ export default function LoginPage() {
         </div>
 
         {/* Card do Formulário */}
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-xl shadow-black/40">
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-sm">
           
           {/* Mensagens de Alerta */}
           {displayedError && (

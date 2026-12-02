@@ -1,6 +1,6 @@
 // src/components/templates/Layout.tsx — Template principal de Layout da aplicação
 import { useState } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   LayoutGrid,
   Wallet,
@@ -15,6 +15,7 @@ import {
 import Logo from '@/components/atoms/Logo'
 import SyncStatusBadge from '@/components/atoms/SyncStatusBadge'
 import { useAuth } from '@/context/AuthContext'
+import { useFinancialData } from '@/context/FinancialDataContext'
 import { useTheme } from '@/context/ThemeContext'
 import { useConfirm } from '@/context/ConfirmContext'
 import TransactionForm from '@/components/organisms/TransactionForm'
@@ -32,9 +33,11 @@ const TAB_BAR_ROUTES = new Set(NAV.map(item => item.to))
 
 export default function Layout() {
   const { user, signOut } = useAuth()
+  const { isInitialSyncing } = useFinancialData()
   const { resolvedTheme, toggleTheme } = useTheme()
   const confirm = useConfirm()
   const { pathname } = useLocation()
+  const navigate = useNavigate()
 
   const normalizedPath = pathname.replace(/\/+$/, '') || '/'
   const showTabBar = TAB_BAR_ROUTES.has(normalizedPath)
@@ -44,14 +47,15 @@ export default function Layout() {
   const handleLogout = async () => {
     const confirmed = await confirm({
       title: 'Sair da Conta',
-      message: 'Deseja realmente encerrar sua sessão no Fin?',
+      message: 'Ao sair, sua sessão será encerrada e os dados locais deste dispositivo serão limpos. Seus dados na nuvem permanecem salvos na sua conta. Deseja continuar?',
       confirmText: 'Sair',
       cancelText: 'Cancelar',
       variant: 'danger',
     })
 
     if (confirmed) {
-      await signOut({ clearLocalData: false })
+      await signOut({ clearLocalData: true })
+      navigate('/login', { replace: true })
     }
   }
 
@@ -69,8 +73,9 @@ export default function Layout() {
         <div className="px-3 pt-3 pb-1">
           <button
             type="button"
+            disabled={isInitialSyncing}
             onClick={() => setShowQuickAddModal(true)}
-            className="btn-primary w-full py-2 px-3 text-xs font-semibold flex items-center justify-center gap-1.5 shadow-lg shadow-indigo-950/40"
+            className="btn-primary w-full py-2 px-3 text-xs font-semibold flex items-center justify-center gap-1.5 shadow-lg shadow-indigo-950/40 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Plus className="w-4 h-4" />
             <span>Nova Transação</span>
@@ -145,13 +150,29 @@ export default function Layout() {
         {/* Área de conteúdo */}
         <main className="flex-1 overflow-y-auto bg-slate-950 print:p-0 print:m-0 print:overflow-visible print:h-auto print:bg-white print:block">
           <div className="h-full print:h-auto print:p-0 print:m-0">
-            <Outlet />
+            {isInitialSyncing ? (
+              <div
+                className="flex flex-col items-center justify-center h-full min-h-[60vh] px-4 text-center"
+                aria-busy="true"
+                aria-label="Sincronizando dados da sua conta"
+              >
+                <div className="w-9 h-9 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin mb-4" />
+                <p className="text-sm font-medium text-slate-200">
+                  Sincronizando dados da sua conta...
+                </p>
+                <p className="text-xs text-slate-400 mt-1">
+                  Carregando seus orçamentos, contas e lançamentos
+                </p>
+              </div>
+            ) : (
+              <Outlet />
+            )}
           </div>
         </main>
 
         {/* ── Bottom Nav mobile (apenas nas 4 páginas principais) ─────────────────── */}
         {showTabBar && (
-          <nav className="lg:hidden flex items-center bg-slate-900 border-t border-slate-800 flex-shrink-0 pb-[max(1.25rem,env(safe-area-inset-bottom))] print:hidden">
+          <nav className="lg:hidden flex items-center bg-slate-900 border-t border-slate-800 flex-shrink-0 pb-[env(safe-area-inset-bottom)] print:hidden">
             {NAV.map(({ to, label, icon: Icon }) => (
               <NavLink
                 key={to}

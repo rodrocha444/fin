@@ -14,6 +14,9 @@ import {
 } from './types'
 import { createId } from '@/utils/id'
 import { saveOrShareJsonFile } from '@/utils/platform'
+import { clearLocalDatabase, DOMAIN_TABLES } from '@/services/localDb'
+import { clearUserSessionData } from '@/utils/sessionCleanup'
+import { notifyDataChanged } from './events'
 
 export interface DatabaseBackup {
   meta: {
@@ -270,10 +273,22 @@ export async function importDatabase(
   return { importedTables, totalRecords }
 }
 
-export async function clearEntireDatabase(): Promise<void> {
-  const client = getClient()
-  const reversedTables = [...TABLES].reverse()
-  for (const tableName of reversedTables) {
-    await client.from(tableName).delete().neq('id', '___force_delete_all___')
+export async function clearEntireDatabase(options?: { syncToCloud?: boolean }): Promise<void> {
+  if (options?.syncToCloud) {
+    const client = getClient()
+    const reversedTables = [...DOMAIN_TABLES].reverse()
+    for (const tableName of reversedTables) {
+      const { error } = await client.from(tableName).delete().neq('id', '___force_delete_all___')
+      if (error) {
+        throw new Error(`Erro ao limpar tabela "${tableName}": ${error.message}`)
+      }
+    }
+  } else {
+    // Sem conta Pro sincronizada: hard clear do IndexedDB (_sync_queue e _sync_meta inclusos),
+    // evitando tombstones residuais que poderiam apagar a nuvem em um login futuro.
+    await clearLocalDatabase()
   }
+
+  clearUserSessionData()
+  notifyDataChanged('all', 'delete')
 }

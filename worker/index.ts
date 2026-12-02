@@ -1,6 +1,6 @@
 // worker/index.ts — Entrada do Worker: Better Auth + API de dados (D1) + sync Pro + backups (R2) + assets SPA
 import { Hono } from 'hono'
-import { createAuth } from './auth'
+import { createAuth, isLocalDevRequest, isTailscaleOrLanOrigin } from './auth'
 import { runBootstrap, runQuery, type QuerySpec } from './db'
 import { runSyncPull, runSyncPush, type SyncPushItem } from './sync'
 import { getUserPlan, type UserPlanInfo } from './plan'
@@ -22,6 +22,7 @@ function isAllowedCorsOrigin(reqOrigin: string | undefined, env: Env, reqUrl: st
   if (!reqOrigin) return false
   if (NATIVE_ORIGINS.has(reqOrigin)) return true
   if (reqOrigin === new URL(reqUrl).origin) return true
+  if (isLocalDevRequest(reqUrl) && isTailscaleOrLanOrigin(reqOrigin)) return true
   const trusted = (env.TRUSTED_ORIGINS ?? '')
     .split(',')
     .map((s) => s.trim())

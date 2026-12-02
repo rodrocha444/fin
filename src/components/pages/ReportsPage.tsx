@@ -8,7 +8,7 @@ import {
 } from 'lucide-react'
 import { useMonthlyNetWorthVariation } from '@/hooks/useNetWorthHistory'
 import { useFinancialData } from '@/context/FinancialDataContext'
-import { formatCurrency, formatMonthLabel, currentMonth } from '@/utils/format'
+import { formatCurrency, formatMonthLabel, currentMonth, shiftMonth } from '@/utils/format'
 import { useAccountingPeriod } from '@/utils/accountingPeriod'
 import {
   type AccountingRegime,
@@ -278,9 +278,9 @@ export default function ReportsPage() {
   }
 
   return (
-    <div className="fade-in pb-16">
+    <div className="fade-in pb-16 bg-slate-950 min-h-full">
       {/* ── Header com Seletor de Mês e Configurações ──────────────────────── */}
-      <div className="px-3 sm:px-6 py-2.5 border-b border-slate-800/80 bg-slate-900/95 backdrop-blur-sm sticky top-0 z-20">
+      <div className="px-3 sm:px-6 py-2.5 border-b border-slate-800 bg-slate-900 sticky top-0 z-20">
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
           <div aria-hidden="true" />
 
@@ -289,6 +289,8 @@ export default function ReportsPage() {
             month={month}
             onChangeMonth={setMonth}
             minMonth={startMonth}
+            maxMonth={shiftMonth(currentMonth(), 12)}
+            nextDisabledTitle="Limite de 12 meses no futuro atingido"
             size="lg"
             showStatusBadge
           />
@@ -370,7 +372,7 @@ export default function ReportsPage() {
 
           <div className="grid grid-cols-2 gap-2 pt-2.5 border-t border-slate-800/80">
             {/* Contas no Orçamento */}
-            <div className="bg-slate-950/60 border border-slate-800/80 rounded-xl p-2.5 space-y-1">
+            <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5 space-y-1">
               <div className="flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 flex-shrink-0" />
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 truncate">
@@ -409,7 +411,7 @@ export default function ReportsPage() {
             </div>
 
             {/* Contas Fora do Orçamento */}
-            <div className="bg-slate-950/60 border border-slate-800/80 rounded-xl p-2.5 space-y-1">
+            <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5 space-y-1">
               <div className="flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 flex-shrink-0" />
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 truncate">

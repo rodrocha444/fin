@@ -200,7 +200,7 @@ export default function CategoryPieCard({
 
         <div className="flex items-center gap-2 sm:gap-3 flex-wrap flex-shrink-0">
           {/* Seletor Despesas / Receitas */}
-          <div className="flex items-center bg-slate-950/80 p-0.5 rounded-xl border border-slate-800 text-xs">
+          <div className="flex items-center bg-slate-950 p-0.5 rounded-xl border border-slate-800 text-xs">
             <button
               type="button"
               onClick={() => setType('expense')}
@@ -229,7 +229,7 @@ export default function CategoryPieCard({
           </div>
 
           {/* Seletor Pizza / Barras */}
-          <div className="flex items-center bg-slate-950/80 p-0.5 rounded-lg border border-slate-800">
+          <div className="flex items-center bg-slate-950 p-0.5 rounded-lg border border-slate-800">
             <button
               type="button"
               onClick={() => setChartMode('pie')}
@@ -371,7 +371,7 @@ export default function CategoryPieCard({
                     placeholder="Filtrar categorias..."
                     value={search}
                     onChange={e => setSearch(e.target.value)}
-                    className="w-full bg-slate-950/50 border border-slate-800 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-indigo-500"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-indigo-500"
                   />
                 </div>
               )}
@@ -394,8 +394,8 @@ export default function CategoryPieCard({
                     onClick={() => (onSelectCategory ? onSelectCategory(item, type) : toggleCategory(item.id))}
                     className={`group flex items-center justify-between p-2 rounded-xl border transition-all cursor-pointer ${
                       isChecked
-                        ? 'bg-slate-950/40 hover:bg-slate-800/40 border-slate-800/80 text-slate-200'
-                        : 'bg-slate-950/10 hover:bg-slate-900/30 border-transparent text-slate-500 opacity-60'
+                        ? 'bg-slate-950 hover:bg-slate-800 border-slate-800 text-slate-200'
+                        : 'bg-slate-900 hover:bg-slate-800 border-transparent text-slate-500 opacity-60'
                     }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0 flex-1">

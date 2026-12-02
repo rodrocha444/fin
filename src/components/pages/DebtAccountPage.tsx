@@ -254,7 +254,7 @@ export default function DebtAccountPage() {
       <div className="p-3 sm:p-6 max-w-3xl mx-auto space-y-4 print:hidden">
 
         {/* Resumo Financeiro */}
-        <div className="grid grid-cols-3 gap-2 sm:gap-3 p-3 bg-slate-900/60 rounded-xl border border-slate-800 card">
+        <div className="grid grid-cols-3 gap-2 sm:gap-3 p-3 bg-slate-900 rounded-xl border border-slate-800 card">
           <div>
             <p className="text-[10px] text-slate-500 font-medium">A Receber</p>
             <p className="text-xs sm:text-base font-bold text-emerald-400 tabular-nums">{formatCurrency(receivable)}</p>

@@ -817,6 +817,89 @@ export async function getPendingSyncCount(): Promise<number> {
   return localDb._sync_queue.count()
 }
 
+export interface LocalDataSummary {
+  accounts: number
+  categoryGroups: number
+  categories: number
+  budgetMonths: number
+  transactions: number
+  installmentGroups: number
+  scheduledTransactions: number
+  payees: number
+  debtAccounts: number
+  debtItems: number
+  debtItemChanges: number
+  total: number
+}
+
+/**
+ * Conta registros ativos no banco local (ignorando marcadores de sistema em `payees`)
+ * para detectar se há dados locais antes de vincular/sincronizar com uma conta em nuvem.
+ */
+export async function getLocalDataSummary(): Promise<LocalDataSummary> {
+  return localDb.transaction(
+    'r',
+    DOMAIN_TABLES.map((t) => localDb.table(t)),
+    async () => {
+      const [
+        accounts,
+        categoryGroups,
+        categories,
+        budgetMonths,
+        transactions,
+        installmentGroups,
+        scheduledTransactions,
+        payees,
+        debtAccounts,
+        debtItems,
+        debtItemChanges,
+      ] = await Promise.all([
+        localDb.accounts.toArray().then((rows) => rows.filter(isActiveRow).length),
+        localDb.category_groups.toArray().then((rows) => rows.filter(isActiveRow).length),
+        localDb.categories.toArray().then((rows) => rows.filter(isActiveRow).length),
+        localDb.budget_months.toArray().then((rows) => rows.filter(isActiveRow).length),
+        localDb.transactions.toArray().then((rows) => rows.filter(isActiveRow).length),
+        localDb.installment_groups.toArray().then((rows) => rows.filter(isActiveRow).length),
+        localDb.scheduled_transactions.toArray().then((rows) => rows.filter(isActiveRow).length),
+        localDb.payees
+          .toArray()
+          .then((rows) => rows.filter((r) => isActiveRow(r) && !String(r.id).startsWith('system_')).length),
+        localDb.debt_accounts.toArray().then((rows) => rows.filter(isActiveRow).length),
+        localDb.debt_items.toArray().then((rows) => rows.filter(isActiveRow).length),
+        localDb.debt_item_changes.toArray().then((rows) => rows.filter(isActiveRow).length),
+      ])
+
+      const total =
+        accounts +
+        categoryGroups +
+        categories +
+        budgetMonths +
+        transactions +
+        installmentGroups +
+        scheduledTransactions +
+        payees +
+        debtAccounts +
+        debtItems +
+        debtItemChanges
+
+      return {
+        accounts,
+        categoryGroups,
+        categories,
+        budgetMonths,
+        transactions,
+        installmentGroups,
+        scheduledTransactions,
+        payees,
+        debtAccounts,
+        debtItems,
+        debtItemChanges,
+        total,
+      }
+    }
+  )
+}
+
 /**
  * Enfileira todos os registros ativos locais para push (migração Free → Pro no primeiro sync).
  */

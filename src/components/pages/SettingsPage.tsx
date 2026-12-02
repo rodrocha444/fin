@@ -160,13 +160,14 @@ export default function SettingsPage() {
   const handleLogout = async () => {
     const ok = await confirm({
       title: 'Sair da Conta',
-      message: 'Ao sair, a sincronização em nuvem será pausada, mas seus dados locais continuarão salvos neste dispositivo no modo Free. Deseja encerrar a sessão?',
+      message: 'Ao sair, sua sessão será encerrada e os dados locais deste dispositivo serão limpos. Seus dados na nuvem permanecem salvos na sua conta. Deseja continuar?',
       confirmText: 'Sair',
       cancelText: 'Cancelar',
       variant: 'danger',
     })
     if (ok) {
-      await signOut({ clearLocalData: false })
+      await signOut({ clearLocalData: true })
+      navigate('/login', { replace: true })
     }
   }
 
@@ -1195,7 +1196,7 @@ export default function SettingsPage() {
         />
 
         {/* Card Sobre / Identidade Visual e Versão */}
-        <div className="card p-5 bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950/40 border border-slate-800 space-y-4">
+        <div className="card p-5 bg-slate-900 border border-slate-800 space-y-4">
           <div className="flex items-center justify-between">
             <Logo size="md" />
             <span className="text-xs font-mono text-indigo-400 bg-indigo-950/60 border border-indigo-800/50 px-2.5 py-1 rounded-full font-semibold">

@@ -280,7 +280,7 @@ export default function AccountFlowBreakdownCard({
           </div>
         </div>
 
-        <div className="flex items-center gap-1 bg-slate-950/70 p-0.5 rounded-xl border border-slate-800 flex-shrink-0">
+        <div className="flex items-center gap-1 bg-slate-950 p-0.5 rounded-xl border border-slate-800 flex-shrink-0">
           {([
             { id: 'all', label: 'Todas as Contas' },
             { id: 'on_budget', label: 'No Orçamento' },
@@ -305,7 +305,7 @@ export default function AccountFlowBreakdownCard({
       </div>
 
       {/* ── Resumo de Entradas, Saídas e Variação Líquida ─────────────────────── */}
-      <div className="grid grid-cols-3 gap-2 bg-slate-950/60 p-2.5 rounded-xl border border-slate-800/80">
+      <div className="grid grid-cols-3 gap-2 bg-slate-950 p-2.5 rounded-xl border border-slate-800">
         <div className="px-1">
           <p className="text-[10px] uppercase font-semibold text-slate-500">Entradas</p>
           <p className="text-xs sm:text-sm font-bold text-emerald-400 tabular-nums truncate">
@@ -369,8 +369,8 @@ export default function AccountFlowBreakdownCard({
                     handleRowClick()
                   }
                 }}
-                className={`p-2.5 sm:p-3 bg-slate-950/50 rounded-xl border border-slate-800/80 space-y-2 transition-colors ${
-                  isClickable ? 'cursor-pointer hover:border-slate-700 hover:bg-slate-950/80' : ''
+                className={`p-2.5 sm:p-3 bg-slate-950 rounded-xl border border-slate-800 space-y-2 transition-colors ${
+                  isClickable ? 'cursor-pointer hover:border-slate-700 hover:bg-slate-900' : ''
                 }`}
               >
                 {/* Linha superior: Nome + Badge + Variação Líquida */}

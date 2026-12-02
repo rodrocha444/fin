@@ -15,6 +15,7 @@ import {
 } from '@/services/api/auth'
 import { clearUserSessionData } from '@/utils/sessionCleanup'
 import { clearLocalDatabase } from '@/services/localDb'
+import { clearPendingSyncResolution } from '@/services/sync'
 import { setActiveAuthUserId } from '@/services/db'
 import { apiFetch, isCloudApiConfigured } from '@/utils/platform'
 
@@ -57,6 +58,7 @@ interface AuthContextValue {
   currentPeriodEnd: string | null
   isPro: boolean
   isLoading: boolean
+  isPlanLoading: boolean
   isConfigured: boolean
   isPasswordRecovery: boolean
   didSignOut: boolean
@@ -98,6 +100,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [plan, setPlan] = useState<PlanTier>('free')
   const [subscriptionStatus, setSubscriptionStatus] = useState<string>('inactive')
   const [currentPeriodEnd, setCurrentPeriodEnd] = useState<string | null>(null)
+  const [resolvedPlanUserId, setResolvedPlanUserId] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false)
   const [didSignOut, setDidSignOut] = useState(false)
@@ -107,6 +110,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const isConfigured = true
   const isPro = Boolean(user) && plan === 'pro'
+  const hasCachedPlan = Boolean(user?.id && readCachedPlan(user.id))
+  const isPlanLoading = Boolean(
+    user?.id && isCloudApiConfigured() && resolvedPlanUserId !== user.id && !hasCachedPlan
+  )
 
   const fetchPlanForUser = useCallback(async (userId: string) => {
     const cached = readCachedPlan(userId)
@@ -114,9 +121,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setPlan(cached.plan)
       setSubscriptionStatus(cached.status)
       setCurrentPeriodEnd(cached.currentPeriodEnd)
+      setResolvedPlanUserId(userId)
     }
 
-    if (!isCloudApiConfigured()) return
+    if (!isCloudApiConfigured()) {
+      setResolvedPlanUserId(userId)
+      return
+    }
 
     try {
       const res = await apiFetch('/api/me')
@@ -136,6 +147,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       writeCachedPlan({ userId, plan: nextPlan, status: nextStatus, currentPeriodEnd: nextEnd })
     } catch {
       // Offline: mantém o último plano conhecido em cache
+    } finally {
+      setResolvedPlanUserId(userId)
     }
   }, [])
 
@@ -160,6 +173,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setPlan('free')
       setSubscriptionStatus('inactive')
       setCurrentPeriodEnd(null)
+      setResolvedPlanUserId(null)
       return
     }
     void fetchPlanForUser(user.id)
@@ -238,6 +252,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setDidSignOut(true)
     try {
       await apiSignOut().catch(() => {})
+      clearPendingSyncResolution()
       writeCachedPlan(null)
       setPlan('free')
       setSubscriptionStatus('inactive')
@@ -281,6 +296,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         currentPeriodEnd,
         isPro,
         isLoading,
+        isPlanLoading,
         isConfigured,
         isPasswordRecovery,
         didSignOut,

@@ -61,7 +61,8 @@ interface FlatItem {
 }
 
 interface DropdownPosition {
-  top: number
+  top?: number
+  bottom?: number
   left: number
   width: number
   maxHeight: number
@@ -121,6 +122,7 @@ export default function Select({
   const [position, setPosition] = useState<DropdownPosition | null>(null)
 
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const backdropRef = useRef<HTMLDivElement>(null)
   const dropdownRef = useRef<HTMLDivElement>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const optionRefs = useRef<Map<number, HTMLButtonElement>>(new Map())
@@ -253,9 +255,10 @@ export default function Select({
     const availableSpace = openUpward ? spaceAbove : spaceBelow
     const maxHeight = Math.max(120, Math.min(320, availableSpace))
 
-    const top = openUpward ? rect.top - gap : rect.bottom + gap
+    const top = openUpward ? undefined : rect.bottom + gap
+    const bottom = openUpward ? viewportH - rect.top + gap : undefined
 
-    setPosition({ top, left, width, maxHeight, openUpward })
+    setPosition({ top, bottom, left, width, maxHeight, openUpward })
   }, [align, dropdownMinWidth, allItems.length, showSearch])
 
   const openMenu = useCallback(() => {
@@ -300,25 +303,31 @@ export default function Select({
   useEffect(() => {
     if (!isOpen) return
 
-    const handleOutsidePointer = (e: Event) => {
-      const target = e.target as Node | null
-      if (
-        !target ||
-        triggerRef.current?.contains(target) ||
-        dropdownRef.current?.contains(target)
-      ) {
-        return
-      }
+    const isInsideSelect = (target: Node | null) =>
+      !target ||
+      triggerRef.current?.contains(target) ||
+      dropdownRef.current?.contains(target) ||
+      backdropRef.current?.contains(target)
+
+    const blockOutsideDown = (e: Event) => {
+      if (isInsideSelect(e.target as Node | null)) return
+      e.stopPropagation()
+    }
+
+    const handleOutsideClick = (e: Event) => {
+      if (isInsideSelect(e.target as Node | null)) return
+      e.preventDefault()
+      e.stopPropagation()
       closeMenu(false)
     }
 
-    document.addEventListener('pointerdown', handleOutsidePointer, true)
-    document.addEventListener('mousedown', handleOutsidePointer, true)
-    document.addEventListener('touchstart', handleOutsidePointer, true)
+    document.addEventListener('pointerdown', blockOutsideDown, true)
+    document.addEventListener('mousedown', blockOutsideDown, true)
+    document.addEventListener('click', handleOutsideClick, true)
     return () => {
-      document.removeEventListener('pointerdown', handleOutsidePointer, true)
-      document.removeEventListener('mousedown', handleOutsidePointer, true)
-      document.removeEventListener('touchstart', handleOutsidePointer, true)
+      document.removeEventListener('pointerdown', blockOutsideDown, true)
+      document.removeEventListener('mousedown', blockOutsideDown, true)
+      document.removeEventListener('click', handleOutsideClick, true)
     }
   }, [isOpen, closeMenu])
 
@@ -494,11 +503,19 @@ export default function Select({
         position &&
         createPortal(
           <>
-            {/* Backdrop transparente para fechar ao clicar/tocar em qualquer área externa sem propagar clique */}
+            {/* Backdrop escurecido para destacar o menu e absorver o clique externo sem acionar a interface atrás */}
             <div
+              ref={backdropRef}
               aria-hidden="true"
-              className="fixed inset-0 z-[199]"
+              className="fixed inset-0 z-[199] bg-black/70"
               onPointerDown={e => {
+                e.stopPropagation()
+              }}
+              onMouseDown={e => {
+                e.preventDefault()
+                e.stopPropagation()
+              }}
+              onTouchEnd={e => {
                 e.preventDefault()
                 e.stopPropagation()
                 closeMenu(false)
@@ -506,6 +523,7 @@ export default function Select({
               onClick={e => {
                 e.preventDefault()
                 e.stopPropagation()
+                closeMenu(false)
               }}
             />
 
@@ -516,17 +534,17 @@ export default function Select({
               style={{
                 position: 'fixed',
                 top: position.top,
+                bottom: position.bottom,
                 left: position.left,
                 width: position.width,
                 maxHeight: position.maxHeight,
-                transform: position.openUpward ? 'translateY(-100%)' : undefined,
               }}
               onClick={e => e.stopPropagation()}
-              className="z-[200] flex flex-col bg-slate-900 border border-slate-700/90 rounded-xl shadow-2xl overflow-hidden animate-in fade-in duration-100"
+              className="z-[200] flex flex-col bg-slate-800 border border-slate-600/80 ring-1 ring-white/10 rounded-xl shadow-[0_20px_50px_rgba(0,0,0,0.92)] overflow-hidden fade-in"
             >
             {/* Campo de busca opcional */}
             {showSearch && (
-              <div className="p-1.5 border-b border-slate-800 flex-shrink-0">
+              <div className="p-1.5 border-b border-slate-700 flex-shrink-0">
                 <div className="relative flex items-center">
                   <Search className="w-4 h-4 text-slate-500 absolute left-2.5 pointer-events-none" />
                   <input
@@ -535,7 +553,7 @@ export default function Select({
                     value={searchQuery}
                     onChange={e => setSearchQuery(e.target.value)}
                     placeholder={searchPlaceholder}
-                    className="w-full bg-slate-950/90 border border-slate-800 focus:border-indigo-500/70 rounded-lg pl-8 pr-7 py-2 text-base sm:text-[15px] text-slate-100 placeholder-slate-500 outline-none transition-colors"
+                    className="w-full bg-slate-950/90 border border-slate-700 focus:border-indigo-500/70 rounded-lg pl-8 pr-7 py-2 text-base sm:text-[15px] text-slate-100 placeholder-slate-500 outline-none transition-colors"
                     autoComplete="off"
                   />
                   {searchQuery && (
@@ -570,7 +588,7 @@ export default function Select({
                     className={
                       sIdx > 0
                         ? section.groupLabel
-                          ? 'mt-1.5 pt-1.5 border-t border-slate-800/80'
+                          ? 'mt-1.5 pt-1.5 border-t border-slate-700/80'
                           : 'mt-1'
                         : ''
                     }
@@ -606,10 +624,10 @@ export default function Select({
                             isSelected
                               ? 'bg-indigo-600/20 text-indigo-300 font-semibold'
                               : isHighlighted
-                              ? 'bg-slate-800 text-slate-100'
+                              ? 'bg-slate-700 text-slate-100'
                               : opt.value === ''
-                              ? 'text-slate-400 hover:bg-slate-800/80 hover:text-slate-200'
-                              : 'text-slate-200 hover:bg-slate-800/80 hover:text-slate-100'
+                              ? 'text-slate-400 hover:bg-slate-700/80 hover:text-slate-200'
+                              : 'text-slate-200 hover:bg-slate-700/80 hover:text-slate-100'
                           }`}
                         >
                           <div className="min-w-0 flex-1">

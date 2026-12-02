@@ -18,6 +18,7 @@ const ReportsPage = lazy(() => import('@/components/pages/ReportsPage'))
 const SettingsPage = lazy(() => import('@/components/pages/SettingsPage'))
 
 import PasswordRecoveryModal from '@/components/organisms/PasswordRecoveryModal'
+import SyncConflictModal from '@/components/organisms/SyncConflictModal'
 
 function PageFallback() {
   return (
@@ -76,6 +77,7 @@ export default function App() {
         <ConfirmProvider>
           <FinancialDataProvider>
             <PasswordRecoveryModal />
+            <SyncConflictModal />
             <AppRouter />
           </FinancialDataProvider>
         </ConfirmProvider>

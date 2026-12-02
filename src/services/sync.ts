@@ -5,18 +5,34 @@ import {
   applyRemoteChanges,
   clearLocalDatabase,
   enqueueAllLocalRecordsForSync,
+  getLocalDataSummary,
   getLocalRecordsForSyncBatch,
   getPendingSyncCount,
   getPendingSyncItems,
   getSyncMeta,
   pruneOldTombstones,
   setSyncMeta,
+  type LocalDataSummary,
 } from '@/services/localDb'
 import { clearUserSessionData } from '@/utils/sessionCleanup'
 import { notifyDataChanged } from '@/services/api/events'
 import { apiFetch, isCloudApiConfigured } from '@/utils/platform'
 
-export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error' | 'offline' | 'free'
+export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error' | 'offline' | 'free' | 'needs_resolution'
+export type SyncConflictStrategy = 'merge' | 'cloud_only'
+
+export interface PendingSyncResolution {
+  userId: string
+  prevUserId: string | null
+  summary: LocalDataSummary
+}
+
+export interface SyncCycleResult {
+  ok: boolean
+  pulled: number
+  pushed: number
+  needsResolution?: boolean
+}
 
 export interface SyncState {
   status: SyncStatus
@@ -24,13 +40,32 @@ export interface SyncState {
   lastSyncAt: Date | null
   lastError: string | null
   pendingCount: number
+  pendingResolution: PendingSyncResolution | null
 }
 
 const META_LAST_PULLED_AT = 'last_pulled_at'
 const META_SYNC_USER_ID = 'sync_user_id'
+const HYDRATED_USER_STORAGE_KEY = 'fin_sync_hydrated_user_v1'
 const PUSH_BATCH_SIZE = 150
 const MAX_PULL_PAGES = 50
 const SYNC_TIMEOUT_MS = 25_000
+
+export function isUserCloudHydrated(userId: string): boolean {
+  try {
+    return localStorage.getItem(HYDRATED_USER_STORAGE_KEY) === userId
+  } catch {
+    return false
+  }
+}
+
+export function markUserCloudHydrated(userId: string | null): void {
+  try {
+    if (!userId) localStorage.removeItem(HYDRATED_USER_STORAGE_KEY)
+    else localStorage.setItem(HYDRATED_USER_STORAGE_KEY, userId)
+  } catch {
+    // silencioso
+  }
+}
 
 let state: SyncState = {
   status: 'idle',
@@ -38,11 +73,12 @@ let state: SyncState = {
   lastSyncAt: null,
   lastError: null,
   pendingCount: 0,
+  pendingResolution: null,
 }
 
 const listeners = new Set<() => void>()
-let activeSyncPromise: Promise<{ ok: boolean; pulled: number; pushed: number }> | null = null
-let pendingResyncUserId: string | null = null
+let activeSyncPromise: Promise<SyncCycleResult> | null = null
+let pendingResyncRequest: { userId: string; conflictStrategy?: SyncConflictStrategy } | null = null
 let consecutiveFailures = 0
 let nextAllowedAutoSyncAt = 0
 let compactedThisSession = false
@@ -68,8 +104,18 @@ export function setSyncFreeMode() {
     status: 'free',
     isSyncing: false,
     lastError: null,
+    pendingResolution: null,
   })
   scheduleTombstoneCompaction(false)
+}
+
+export function clearPendingSyncResolution() {
+  setState({
+    status: state.status === 'needs_resolution' ? 'idle' : state.status,
+    isSyncing: false,
+    lastError: null,
+    pendingResolution: null,
+  })
 }
 
 function scheduleTombstoneCompaction(isProSynced: boolean) {
@@ -207,8 +253,9 @@ async function pullRemoteChanges(initialSince: string | null): Promise<{ pulled:
 }
 
 async function runSyncCycleInternal(
-  userId: string
-): Promise<{ ok: boolean; pulled: number; pushed: number }> {
+  userId: string,
+  conflictStrategy?: SyncConflictStrategy
+): Promise<SyncCycleResult> {
   setState({ status: 'syncing', isSyncing: true, lastError: null })
 
   try {
@@ -217,14 +264,36 @@ async function runSyncCycleInternal(
 
     if (prevUserId !== userId) {
       lastPulledAt = null
-      if (prevUserId && prevUserId !== userId) {
-        // SEGURANÇA: troca entre duas contas distintas no mesmo navegador → zera banco local antes do pull
+      const localSummary = await getLocalDataSummary()
+
+      if (localSummary.total > 0) {
+        if (!conflictStrategy) {
+          // SEGURANÇA: nunca mesclar nem descartar dados locais automaticamente sem confirmação do usuário
+          setState({
+            status: 'needs_resolution',
+            isSyncing: false,
+            lastError: null,
+            pendingResolution: {
+              userId,
+              prevUserId,
+              summary: localSummary,
+            },
+          })
+          return { ok: false, pulled: 0, pushed: 0, needsResolution: true }
+        }
+
+        if (conflictStrategy === 'cloud_only') {
+          await clearLocalDatabase()
+          clearUserSessionData()
+        } else {
+          await enqueueAllLocalRecordsForSync()
+        }
+      } else if (prevUserId && prevUserId !== userId) {
+        // Banco local sem dados ativos, mas havia sessão anterior: limpa metadados/preferências residuais
         await clearLocalDatabase()
         clearUserSessionData()
-      } else {
-        // Migração legítima Free (anônimo) → primeira conta Pro: sobe dados locais para mesclar
-        await enqueueAllLocalRecordsForSync()
       }
+
       await setSyncMeta(META_SYNC_USER_ID, userId)
     }
 
@@ -232,6 +301,7 @@ async function runSyncCycleInternal(
     const { pulled, serverTime } = await pullRemoteChanges(lastPulledAt)
 
     await setSyncMeta(META_LAST_PULLED_AT, serverTime)
+    markUserCloudHydrated(userId)
 
     consecutiveFailures = 0
     nextAllowedAutoSyncAt = 0
@@ -243,9 +313,10 @@ async function runSyncCycleInternal(
       lastSyncAt: new Date(),
       lastError: null,
       pendingCount,
+      pendingResolution: null,
     })
 
-    if (pulled > 0 || (prevUserId && prevUserId !== userId)) {
+    if (pulled > 0 || prevUserId !== userId) {
       notifyDataChanged('all', 'refresh')
     }
 
@@ -259,6 +330,7 @@ async function runSyncCycleInternal(
         isSyncing: false,
         lastError: null,
         pendingCount,
+        pendingResolution: null,
       })
       return { ok: false, pulled: 0, pushed: 0 }
     }
@@ -290,13 +362,19 @@ async function runSyncCycleInternal(
  */
 export async function syncWithCloud(
   userId: string,
-  options?: { force?: boolean }
-): Promise<{ ok: boolean; pulled: number; pushed: number }> {
+  options?: { force?: boolean; conflictStrategy?: SyncConflictStrategy }
+): Promise<SyncCycleResult> {
   const force = Boolean(options?.force)
+  const conflictStrategy = options?.conflictStrategy
 
   if (!isCloudApiConfigured()) {
     setSyncFreeMode()
     return { ok: false, pulled: 0, pushed: 0 }
+  }
+
+  // Se já existe decisão pendente para este usuário e nenhuma estratégia foi informada, aguarda o usuário
+  if (!conflictStrategy && state.pendingResolution?.userId === userId) {
+    return { ok: false, pulled: 0, pushed: 0, needsResolution: true }
   }
 
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -305,16 +383,19 @@ export async function syncWithCloud(
     return { ok: false, pulled: 0, pushed: 0 }
   }
 
-  if (!force && Date.now() < nextAllowedAutoSyncAt) {
+  if (!force && !conflictStrategy && Date.now() < nextAllowedAutoSyncAt) {
     return { ok: false, pulled: 0, pushed: 0 }
   }
 
   if (activeSyncPromise) {
-    pendingResyncUserId = userId
+    pendingResyncRequest = {
+      userId,
+      conflictStrategy: conflictStrategy ?? pendingResyncRequest?.conflictStrategy,
+    }
     return activeSyncPromise
   }
 
-  const executeWithOptionalWebLock = async (): Promise<{ ok: boolean; pulled: number; pushed: number }> => {
+  const executeWithOptionalWebLock = async (): Promise<SyncCycleResult> => {
     if (typeof navigator !== 'undefined' && navigator.locks?.request) {
       return navigator.locks.request(
         'fin_cloud_sync_lock',
@@ -322,21 +403,35 @@ export async function syncWithCloud(
         async (lock) => {
           // Outra aba já está sincronizando; ela notificará via BroadcastChannel ao concluir
           if (!lock) return { ok: true, pulled: 0, pushed: 0 }
-          return runSyncCycleInternal(userId)
+          return runSyncCycleInternal(userId, conflictStrategy)
         }
       )
     }
-    return runSyncCycleInternal(userId)
+    return runSyncCycleInternal(userId, conflictStrategy)
   }
 
   activeSyncPromise = executeWithOptionalWebLock().finally(() => {
     activeSyncPromise = null
-    const nextUser = pendingResyncUserId
-    pendingResyncUserId = null
-    if (nextUser) {
-      void syncWithCloud(nextUser)
+    const next = pendingResyncRequest
+    pendingResyncRequest = null
+    if (next) {
+      void syncWithCloud(next.userId, {
+        force: Boolean(next.conflictStrategy),
+        conflictStrategy: next.conflictStrategy,
+      })
     }
   })
 
   return activeSyncPromise
+}
+
+/**
+ * Resolve explicitamente o conflito entre dados locais e conta em nuvem após confirmação do usuário.
+ */
+export async function resolveSyncConflict(strategy: SyncConflictStrategy): Promise<SyncCycleResult> {
+  const pending = state.pendingResolution
+  if (!pending) {
+    return { ok: false, pulled: 0, pushed: 0 }
+  }
+  return syncWithCloud(pending.userId, { force: true, conflictStrategy: strategy })
 }

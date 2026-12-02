@@ -157,7 +157,7 @@ export default function PieChart({
         width={size}
         height={size}
         viewBox={`0 0 ${size} ${size}`}
-        className="overflow-visible select-none drop-shadow-md"
+        className="overflow-visible select-none"
       >
         <g>
           {paths.map((slice) => {
@@ -182,7 +182,6 @@ export default function PieChart({
                     className="transition-all duration-200"
                     style={{
                       opacity: activeIndex === null ? 0.92 : isHighlighted ? 1 : 0.45,
-                      filter: isHighlighted ? 'drop-shadow(0 4px 10px rgba(0,0,0,0.5))' : 'none',
                     }}
                   />
                 ))}

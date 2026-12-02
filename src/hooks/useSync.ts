@@ -22,6 +22,7 @@ export function useSync() {
     lastSyncAt: syncState.lastSyncAt,
     lastError: syncState.lastError,
     pendingCount: syncState.pendingCount,
+    pendingResolution: syncState.pendingResolution,
     isPaused: false,
     syncNow,
     triggerSync: syncNow,

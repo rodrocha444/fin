@@ -12,6 +12,7 @@ import {
   Layers,
 } from 'lucide-react'
 import { useBudgetRows, useIncomeBudgetRows, useBudgetSummary } from '@/hooks/useBudget'
+import { useFinancialData } from '@/context/FinancialDataContext'
 import { setBudget, copyFromPreviousMonth, clearMonthBudgets, coverMonthSpent } from '@/services/api/budget'
 import { formatCurrency, currentMonth, formatMonthLabel, shiftMonth } from '@/utils/format'
 import { useAccountingPeriod } from '@/utils/accountingPeriod'
@@ -462,10 +463,11 @@ export default function BudgetPage() {
 
   const { startMonth } = useAccountingPeriod()
 
+  const { isInitialSyncing } = useFinancialData()
   const rows = useBudgetRows(month, budgetRegime)
   const incomeRows = useIncomeBudgetRows(month, budgetRegime)
   const summary = useBudgetSummary(month, budgetRegime)
-  const isBudgetLoading = !summary || !rows || !incomeRows
+  const isBudgetLoading = isInitialSyncing || !summary || !rows || !incomeRows
 
   const handleBudgetRegimeChange = (newRegime: AccountingRegime) => {
     setBudgetRegime(newRegime)
@@ -627,6 +629,8 @@ export default function BudgetPage() {
             month={month}
             onChangeMonth={handleMonthChange}
             minMonth={startMonth}
+            maxMonth={shiftMonth(currentMonth(), 12)}
+            nextDisabledTitle="Limite de 12 meses no futuro atingido"
             size="lg"
             showStatusBadge
           />
@@ -656,7 +660,7 @@ export default function BudgetPage() {
               {showMenu && (
                 <>
                   <div className="fixed inset-0 z-30" onClick={() => setShowMenu(false)} />
-                  <div className="absolute right-0 top-full mt-1.5 bg-slate-900/95 backdrop-blur-md border border-slate-700/90 rounded-xl shadow-2xl z-40 p-1.5 min-w-[210px] animate-in fade-in zoom-in-95 duration-150">
+                  <div className="absolute right-0 top-full mt-1.5 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl z-40 p-1.5 min-w-[210px] animate-in fade-in zoom-in-95 duration-150">
                     {!isPastMonth && (
                       <>
                         <button
@@ -892,7 +896,7 @@ export default function BudgetPage() {
       </div>
 
       {/* ── Tabela ─────────────────────────────────────────── */}
-      <div className="flex-1 overflow-y-auto overflow-x-hidden">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden bg-slate-950">
         {/* Banner de inconsistências / pendências (oculto em meses finalizados e durante carregamento) */}
         {!isPastMonth && !isBudgetLoading && <PendingIssuesCard month={month} regime={budgetRegime} />}
 
@@ -966,7 +970,7 @@ export default function BudgetPage() {
               {/* ── Seção de Despesas ── */}
               {rows && rows.length > 0 && (
                 <>
-                  <tr className="bg-slate-900/95 text-[10px] sm:text-xs font-bold text-slate-300 uppercase tracking-wider border-b-2 border-indigo-500/40 sticky top-0 backdrop-blur-md z-10 select-none shadow-md shadow-black/30">
+                  <tr className="bg-slate-900 text-[10px] sm:text-xs font-bold text-slate-300 uppercase tracking-wider border-b-2 border-indigo-500/40 sticky top-0 z-10 select-none shadow-md shadow-black/30">
                     <th className="py-2.5 sm:py-3 pl-3 sm:pl-6 pr-2 text-left" title="Envelopes de despesas organizados por grupos">
                       <div className="flex items-center gap-1.5 sm:gap-2">
                         <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 font-bold text-[10px] sm:text-xs tracking-wider uppercase shadow-sm">
@@ -1020,7 +1024,7 @@ export default function BudgetPage() {
               {/* ── Seção de Renda / Receitas ── */}
               {incomeRows && incomeRows.length > 0 && (
                 <>
-                  <tr className="bg-slate-900/95 text-[10px] sm:text-xs font-bold text-emerald-300 uppercase tracking-wider border-t-2 border-emerald-500/50 border-b border-emerald-900/40 select-none shadow-md shadow-black/30">
+                  <tr className="bg-slate-900 text-[10px] sm:text-xs font-bold text-emerald-300 uppercase tracking-wider border-t-2 border-emerald-500/50 border-b border-emerald-900/40 select-none shadow-md shadow-black/30">
                     <th className="py-2.5 sm:py-3 pl-3 sm:pl-6 pr-2 text-left" title="Entradas e receitas previstas e realizadas">
                       <div className="flex items-center gap-1.5 sm:gap-2">
                         <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-bold text-[10px] sm:text-xs tracking-wider uppercase shadow-sm">

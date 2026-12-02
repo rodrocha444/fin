@@ -75,6 +75,17 @@ export default function SyncStatusBadge({
       )
     }
 
+    if (status === 'needs_resolution') {
+      return (
+        <div
+          title="Aguardando decisão sobre os dados locais"
+          className={`p-1.5 rounded-lg text-amber-400 bg-amber-950/40 border border-amber-800/40 ${className}`}
+        >
+          <AlertCircle className="w-4 h-4" />
+        </div>
+      )
+    }
+
     if (status === 'offline') {
       return (
         <button
@@ -116,6 +127,18 @@ export default function SyncStatusBadge({
       <div className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-sky-950/60 text-sky-300 border border-sky-700/50 shadow-sm ${className}`}>
         <RefreshCw className="w-3.5 h-3.5 animate-spin text-sky-400" />
         <span>Sincronizando…</span>
+      </div>
+    )
+  }
+
+  if (status === 'needs_resolution') {
+    return (
+      <div
+        className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-amber-950/50 text-amber-300 border border-amber-800/50 ${className}`}
+        title="Escolha o que fazer com os dados locais antes de sincronizar."
+      >
+        <AlertCircle className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+        <span>Decisão pendente</span>
       </div>
     )
   }

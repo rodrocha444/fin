@@ -1,9 +1,10 @@
-import React, { createContext, useContext, useEffect, useMemo, useCallback, useRef } from 'react'
+import React, { createContext, useContext, useEffect, useMemo, useCallback, useRef, useState, useSyncExternalStore } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '@/context/AuthContext'
 import { syncAccountingStartDateWithRemote } from '@/utils/accountingPeriod'
 import { syncReportHiddenCategoriesWithRemote } from '@/utils/accountingRegime'
-import { setSyncFreeMode, syncWithCloud } from '@/services/sync'
+import { getSyncState, isUserCloudHydrated, setSyncFreeMode, subscribeSyncState, syncWithCloud } from '@/services/sync'
+import { isCloudApiConfigured } from '@/utils/platform'
 import {
   QUERY_KEYS,
   TABLE_INVALIDATION_MAP,
@@ -44,6 +45,7 @@ export interface FinancialDataContextValue {
   debtItems: DebtItem[]
   payees: Payee[]
   isLoading: boolean
+  isInitialSyncing: boolean
   isConfigured: boolean
   lastUpdated: Date | null
   refetch: (tableName?: string) => Promise<void>
@@ -54,8 +56,10 @@ const FinancialDataContext = createContext<FinancialDataContextValue | null>(nul
 // ── Provider ─────────────────────────────────────────────────────────────────
 export const FinancialDataProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const queryClient = useQueryClient()
-  const { isConfigured, user, isPro } = useAuth()
+  const { isConfigured, user, isPro, isPlanLoading } = useAuth()
   const syncDebounceRef = useRef<number | null>(null)
+  const [cloudHydratedUserId, setCloudHydratedUserId] = useState<string | null>(null)
+  const syncState = useSyncExternalStore(subscribeSyncState, getSyncState, getSyncState)
 
   const { isLoading: l0 } = useBootstrapQuery()
   const { data: accounts = [], isLoading: l1 } = useAccountsQuery()
@@ -68,7 +72,18 @@ export const FinancialDataProvider: React.FC<{ children: React.ReactNode }> = ({
   const { data: debtItems = [], isLoading: l8 } = useDebtItemsQuery()
   const { data: payees = [], isLoading: l9 } = usePayeesQuery()
 
-  const isLoading = l0 || l1 || l2 || l3 || l4 || l5 || l6 || l7 || l8 || l9
+  // Aguarda verificação inicial do plano, eventual decisão de conflito local e 1º pull da nuvem antes de exibir a tela
+  const isInitialSyncing = Boolean(
+    user?.id &&
+    isCloudApiConfigured() &&
+    (
+      isPlanLoading ||
+      Boolean(syncState.pendingResolution) ||
+      (isPro && cloudHydratedUserId !== user.id && !isUserCloudHydrated(user.id))
+    )
+  )
+
+  const isLoading = isInitialSyncing || l0 || l1 || l2 || l3 || l4 || l5 || l6 || l7 || l8 || l9
 
   // ── Sincronização entre abas (Local-First — Free & Pro) ───────────────────
   useEffect(() => {
@@ -128,13 +143,35 @@ export const FinancialDataProvider: React.FC<{ children: React.ReactNode }> = ({
 
   // ── Sincronização bidirecional com a nuvem (Exclusivo Pro) ────────────────
   useEffect(() => {
+    if (!user?.id) {
+      setCloudHydratedUserId(null)
+    }
+
     if (!user?.id || !isPro) {
       setSyncFreeMode()
       return
     }
 
+    let cancelled = false
+    const needsInitialHydration = !isUserCloudHydrated(user.id)
+
     // Pull/push imediato ao ativar sessão Pro (hidrata dados do D1 na 1ª carga)
-    void syncWithCloud(user.id)
+    const runInitialSync = async () => {
+      let needsResolution = false
+      try {
+        const res = await syncWithCloud(user.id)
+        needsResolution = Boolean(res.needsResolution)
+        if (needsInitialHydration && res.ok) {
+          await queryClient.refetchQueries({ queryKey: QUERY_KEYS.bootstrap })
+        }
+      } finally {
+        if (!cancelled && !needsResolution) {
+          setCloudHydratedUserId(user.id)
+        }
+      }
+    }
+
+    void runInitialSync()
 
     const triggerCloudSync = () => {
       if (document.visibilityState === 'visible') {
@@ -148,11 +185,12 @@ export const FinancialDataProvider: React.FC<{ children: React.ReactNode }> = ({
     const interval = window.setInterval(triggerCloudSync, 60_000)
 
     return () => {
+      cancelled = true
       document.removeEventListener('visibilitychange', triggerCloudSync)
       window.removeEventListener('online', handleOnline)
       window.clearInterval(interval)
     }
-  }, [user?.id, isPro])
+  }, [user?.id, isPro, queryClient])
 
   // ── refetch manual (compatibilidade com chamadas existentes) ────────────────
   const refetch = useCallback(async (tableName?: string) => {
@@ -173,6 +211,7 @@ export const FinancialDataProvider: React.FC<{ children: React.ReactNode }> = ({
     debtItems,
     payees,
     isLoading,
+    isInitialSyncing,
     isConfigured,
     lastUpdated: new Date(),
     refetch,
@@ -187,6 +226,7 @@ export const FinancialDataProvider: React.FC<{ children: React.ReactNode }> = ({
     debtItems,
     payees,
     isLoading,
+    isInitialSyncing,
     isConfigured,
     refetch,
   ])

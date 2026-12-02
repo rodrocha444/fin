@@ -40,6 +40,5 @@ android/app/build
 android/build
 android/capacitor-cordova-android-plugins
 android/local.properties
-android/apk-out
 *.apk
 *.aab

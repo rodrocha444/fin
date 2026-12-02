@@ -468,8 +468,8 @@ export default function AdvancedFinancialChart() {
           <div
             className="p-2 rounded-xl border flex-shrink-0"
             style={{
-              backgroundColor: `${scopeConfig.color}1a`,
-              borderColor: `${scopeConfig.color}33`,
+              backgroundColor: `color-mix(in srgb, ${scopeConfig.color} 15%, var(--color-slate-900))`,
+              borderColor: `color-mix(in srgb, ${scopeConfig.color} 30%, var(--color-slate-900))`,
               color: scopeConfig.color,
             }}
           >
@@ -483,8 +483,8 @@ export default function AdvancedFinancialChart() {
               <span
                 className="px-1.5 py-0.2 text-[10px] font-bold rounded-md border flex-shrink-0"
                 style={{
-                  backgroundColor: `${scopeConfig.color}20`,
-                  borderColor: `${scopeConfig.color}40`,
+                  backgroundColor: `color-mix(in srgb, ${scopeConfig.color} 18%, var(--color-slate-900))`,
+                  borderColor: `color-mix(in srgb, ${scopeConfig.color} 35%, var(--color-slate-900))`,
                   color: scopeConfig.color,
                 }}
               >
@@ -521,7 +521,7 @@ export default function AdvancedFinancialChart() {
       </div>
 
       {/* Métricas Rápidas */}
-      <div className="grid grid-cols-3 gap-1.5 bg-slate-950/60 p-2 rounded-xl border border-slate-800/80">
+      <div className="grid grid-cols-3 gap-1.5 bg-slate-950 p-2 rounded-xl border border-slate-800">
         <div className="px-1.5 py-0.5">
           <p className="text-[9px] sm:text-[10px] uppercase font-semibold text-slate-500">Máxima</p>
           <p className="text-xs font-bold text-emerald-400 tabular-nums truncate">{formatCurrency(stats.max)}</p>
@@ -537,7 +537,7 @@ export default function AdvancedFinancialChart() {
       </div>
 
       {/* ── 2. Seletor de Escopo / Conta e Segmentos ────────────────────────── */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 p-1.5 sm:p-2 bg-slate-950/60 rounded-xl border border-slate-800/80">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 p-1.5 sm:p-2 bg-slate-950 rounded-xl border border-slate-800">
         
         {/* Pílulas de Escopo com Scroll Suave no Mobile */}
         <div className="flex items-center gap-1 overflow-x-auto pb-1 sm:pb-0 select-none scrollbar-none">
@@ -956,7 +956,7 @@ export default function AdvancedFinancialChart() {
                 
                 {/* HUD de Ponto Ativo (Ancorado no Topo de Forma Limpa) */}
                 {activePoint && (
-                  <div className="flex items-center gap-2 bg-slate-950/95 backdrop-blur-md px-3 py-1.5 rounded-xl border border-slate-700/80 text-[11px] sm:text-xs shadow-xl animate-in fade-in duration-100 flex-wrap justify-between mb-2">
+                  <div className="flex items-center gap-2 bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-700 text-[11px] sm:text-xs shadow-xl animate-in fade-in duration-100 flex-wrap justify-between mb-2">
                     <div className="flex items-center gap-2">
                       <span className="font-bold text-slate-200">{formatDate(activePoint.date)}</span>
                       {activePoint.isFuture && (
@@ -1112,9 +1112,6 @@ export default function AdvancedFinancialChart() {
                         strokeWidth="2.5"
                         strokeLinecap="round"
                         strokeLinejoin="round"
-                        style={{
-                          filter: `drop-shadow(0 4px 12px ${scopeConfig.color}66)`,
-                        }}
                       />
                     </>
                   ) : (
@@ -1222,9 +1219,6 @@ export default function AdvancedFinancialChart() {
                             stroke="#ffffff"
                             strokeWidth="2.5"
                             className="animate-pulse"
-                            style={{
-                              filter: `drop-shadow(0 0 8px ${scopeConfig.color})`,
-                            }}
                           />
                         </>
                       )}

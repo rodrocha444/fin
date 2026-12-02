@@ -114,9 +114,9 @@ export default function AccountsPage() {
   const totalNetWorth = Math.abs(rawTotalNetWorth) < 0.005 ? 0 : Math.round(rawTotalNetWorth * 100) / 100
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="fade-in bg-slate-950 min-h-full">
       {/* ── Header Compacto e Simplificado ───────────────────────── */}
-      <div className="px-3 sm:px-6 py-2.5 border-b border-slate-800 bg-slate-900/95 backdrop-blur-sm flex-shrink-0 relative z-20">
+      <div className="px-3 sm:px-6 py-2.5 border-b border-slate-800 bg-slate-900 sticky top-0 z-10">
         <div className="flex items-center justify-between gap-2.5">
           {/* Métricas Compactas em Chips / Linha */}
           <div className="flex items-center gap-2 sm:gap-3 flex-wrap min-w-0 flex-1">
@@ -185,8 +185,8 @@ export default function AccountsPage() {
         </div>
       </div>
 
-      {/* ── Conteúdo com Scroll Independente ─────────────────────── */}
-      <div className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-6 space-y-6">
+      {/* ── Conteúdo ─────────────────────────────────────────────── */}
+      <div className="p-3 sm:p-6 space-y-6">
         <div className="max-w-4xl mx-auto space-y-6">
         {/* ════════════════════════════════════════════════════════════════
             1. SEÇÃO: DENTRO DO ORÇAMENTO (No Orçamento)
@@ -213,7 +213,7 @@ export default function AccountsPage() {
           {!accounts ? (
             <p className="text-slate-600 text-sm">Carregando contas…</p>
           ) : onBudgetAccounts.length === 0 ? (
-            <div className="card flex flex-col items-center justify-center py-10 px-4 text-center gap-3 bg-slate-900/60 border-dashed border-slate-800">
+            <div className="card flex flex-col items-center justify-center py-10 px-4 text-center gap-3 bg-slate-900 border-dashed border-slate-800">
               <div className="w-12 h-12 rounded-2xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
                 <Landmark className="w-6 h-6" />
               </div>
@@ -248,16 +248,18 @@ export default function AccountsPage() {
                         <div
                           key={acc.id}
                           onClick={() => navigate(`/accounts/${acc.id}`)}
-                          className="card cursor-pointer hover:border-slate-600 transition-all active:scale-[0.99] select-none p-3.5"
+                          className="card cursor-pointer bg-slate-900 hover:border-slate-600 transition-colors select-none p-3.5"
                           style={{
-                            background: `linear-gradient(135deg, ${acc.color}12 0%, transparent 65%)`,
-                            borderColor: acc.color + '35',
+                            borderColor: `color-mix(in srgb, ${acc.color} 30%, var(--color-slate-900))`,
                           }}
                         >
                           <div className="flex items-center gap-3">
                             <div
                               className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
-                              style={{ backgroundColor: acc.color + '25', color: acc.color }}
+                              style={{
+                                backgroundColor: `color-mix(in srgb, ${acc.color} 18%, var(--color-slate-900))`,
+                                color: acc.color,
+                              }}
                             >
                               {accountIcon(acc.type)}
                             </div>
@@ -312,16 +314,18 @@ export default function AccountsPage() {
                         <div
                           key={acc.id}
                           onClick={() => navigate(`/accounts/${acc.id}`)}
-                          className="card cursor-pointer hover:border-slate-600 transition-all active:scale-[0.99] select-none p-3.5"
+                          className="card cursor-pointer bg-slate-900 hover:border-slate-600 transition-colors select-none p-3.5"
                           style={{
-                            background: `linear-gradient(135deg, ${acc.color}12 0%, transparent 65%)`,
-                            borderColor: acc.color + '35',
+                            borderColor: `color-mix(in srgb, ${acc.color} 30%, var(--color-slate-900))`,
                           }}
                         >
                           <div className="flex items-center gap-3">
                             <div
                               className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
-                              style={{ backgroundColor: acc.color + '25', color: acc.color }}
+                              style={{
+                                backgroundColor: `color-mix(in srgb, ${acc.color} 18%, var(--color-slate-900))`,
+                                color: acc.color,
+                              }}
                             >
                               {accountIcon(acc.type)}
                             </div>
@@ -401,7 +405,7 @@ export default function AccountsPage() {
           </div>
 
           {offBudgetBankAccounts.length === 0 && debtAccounts.length === 0 ? (
-            <div className="card flex flex-col items-center justify-center py-8 gap-3 bg-slate-900/60 border-dashed border-slate-800">
+            <div className="card flex flex-col items-center justify-center py-8 gap-3 bg-slate-900 border-dashed border-slate-800">
               <HandCoins className="w-8 h-8 text-slate-700" />
               <p className="text-slate-500 text-xs">Nenhuma conta fora do orçamento cadastrada</p>
               <button
@@ -427,16 +431,18 @@ export default function AccountsPage() {
                         <div
                           key={acc.id}
                           onClick={() => navigate(`/accounts/${acc.id}`)}
-                          className="card cursor-pointer hover:border-slate-600 transition-all active:scale-[0.99] select-none p-3.5"
+                          className="card cursor-pointer bg-slate-900 hover:border-slate-600 transition-colors select-none p-3.5"
                           style={{
-                            background: `linear-gradient(135deg, ${acc.color}12 0%, transparent 65%)`,
-                            borderColor: acc.color + '35',
+                            borderColor: `color-mix(in srgb, ${acc.color} 30%, var(--color-slate-900))`,
                           }}
                         >
                           <div className="flex items-center gap-3">
                             <div
                               className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
-                              style={{ backgroundColor: acc.color + '25', color: acc.color }}
+                              style={{
+                                backgroundColor: `color-mix(in srgb, ${acc.color} 18%, var(--color-slate-900))`,
+                                color: acc.color,
+                              }}
                             >
                               {accountIcon(acc.type)}
                             </div>
@@ -492,17 +498,16 @@ export default function AccountsPage() {
                         <div
                           key={acc.id}
                           onClick={() => navigate(`/debts/${acc.id}`)}
-                          className="card cursor-pointer hover:border-slate-600 transition-all active:scale-[0.99] select-none p-3.5"
+                          className="card cursor-pointer bg-slate-900 hover:border-slate-600 transition-colors select-none p-3.5"
                           style={{
-                            background: `linear-gradient(135deg, ${(acc.color || '#6366f1')}12 0%, transparent 65%)`,
-                            borderColor: (acc.color || '#6366f1') + '35',
+                            borderColor: `color-mix(in srgb, ${acc.color || '#6366f1'} 30%, var(--color-slate-900))`,
                           }}
                         >
                           <div className="flex items-center gap-3">
                             <div
                               className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 font-bold text-sm"
                               style={{
-                                backgroundColor: (acc.color || '#6366f1') + '25',
+                                backgroundColor: `color-mix(in srgb, ${acc.color || '#6366f1'} 18%, var(--color-slate-900))`,
                                 color: acc.color || '#6366f1',
                               }}
                             >

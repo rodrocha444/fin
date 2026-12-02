@@ -233,7 +233,7 @@ export default function Modal({
       role="dialog"
       aria-modal="true"
       style={{ zIndex: computedNumericZIndex }}
-      className={`fixed inset-0 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200 print:static print:p-0 print:m-0 print:bg-transparent print:backdrop-blur-none print:z-auto print:block print:w-full print:h-auto ${zIndex || ''}`}
+      className={`fixed inset-0 bg-black/80 flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200 print:static print:p-0 print:m-0 print:bg-transparent print:z-auto print:block print:w-full print:h-auto ${zIndex || ''}`}
       onClick={e => {
         if (closeOnOverlayClick && e.target === e.currentTarget) {
           onClose()

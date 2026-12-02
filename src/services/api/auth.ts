@@ -139,6 +139,9 @@ export function parseAuthErrorMessage(
   if (lower.includes('auth session missing') || code === 'INVALID_TOKEN' || lower.includes('invalid token')) {
     return 'Sessão de recuperação expirada ou inválida. Solicite um novo link.'
   }
+  if (lower.includes('invalid origin') || code === 'INVALID_ORIGIN') {
+    return 'Origem não autorizada pelo servidor. Verifique o endereço de acesso ou a configuração de origens confiáveis.'
+  }
   if (lower.includes('rate limit')) return 'Muitas tentativas. Aguarde alguns instantes.'
   if (
     lower.includes('load failed') ||
