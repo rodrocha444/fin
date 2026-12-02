@@ -26,3 +26,4 @@ description: Regras de negócio do orçamento base zero (contas on/off-budget, t
 - Ciclos de cartão: `src/utils/invoices.ts`
 - Período e regime (Caixa vs Competência): `src/utils/accountingPeriod.ts`, `src/utils/accountingRegime.ts`
 - Mutations em `services/api/` devem disparar `notifyDataChanged(...)`.
+- Ao depurar saldos/transações reais ou conferir schema/RLS, usar o MCP `supabase` (read-only) — ver skill `fin-supabase-mcp`.

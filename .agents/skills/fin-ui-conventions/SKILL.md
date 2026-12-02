@@ -11,3 +11,4 @@ description: Padrões de UI e componentes do projeto fin. Use ao criar ou editar
 - **Dados:** hooks TanStack Query v5 em `src/hooks/`; contexto em `src/context/`.
 - **Formatação:** moeda/datas via `src/utils/format.ts`.
 - **Tipos:** compartilhados em `src/types/index.ts`.
+- **Docs de libs:** em caso de dúvida sobre APIs de TanStack Query v5, React Hook Form, Tailwind ou Recharts, consultar via MCP `context7` (`resolve-library-id` → `query-docs`).
