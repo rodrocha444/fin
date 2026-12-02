@@ -8,7 +8,7 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="apple-touch-icon" sizes="192x192" href="/pwa-192x192.png" />
     <link rel="apple-touch-icon" sizes="512x512" href="/pwa-512x512.png" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#000000" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -78,6 +78,23 @@
         if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
           navigator.serviceWorker.addEventListener('controllerchange', reloadOnce);
         }
+      })();
+    </script>
+    <script>
+      // No Capacitor (Android/iOS), os assets já estão empacotados localmente no APK/IPA:
+      // bloqueia e remove Service Workers do PWA para evitar cache obsoleto entre updates da loja.
+      (function () {
+        try {
+          var cap = window.Capacitor;
+          if (cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform() && 'serviceWorker' in navigator) {
+            navigator.serviceWorker.getRegistrations().then(function (regs) {
+              regs.forEach(function (r) { r.unregister(); });
+            }).catch(function () {});
+            navigator.serviceWorker.register = function () {
+              return Promise.resolve({});
+            };
+          }
+        } catch (e) {}
       })();
     </script>
   </head>

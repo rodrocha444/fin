@@ -11,7 +11,7 @@ export default defineConfig({
     host: true, // expõe em todas as interfaces de rede (0.0.0.0)
     strictPort: true, // erro se porta já estiver em uso
     // Em dev, /api → Worker local (`npm run dev:worker` = wrangler dev)
-    proxy: { '/api': 'http://localhost:8787' },
+    proxy: { '/api': process.env.VITE_API_PROXY_TARGET || 'http://localhost:8787' },
   },
   plugins: [
     react(),

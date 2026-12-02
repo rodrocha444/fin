@@ -13,6 +13,7 @@ import {
   payeeToRow,
 } from './types'
 import { createId } from '@/utils/id'
+import { saveOrShareJsonFile } from '@/utils/platform'
 
 export interface DatabaseBackup {
   meta: {
@@ -190,19 +191,9 @@ export async function exportDatabase(): Promise<DatabaseBackup> {
 export async function downloadDatabaseBackup(): Promise<void> {
   const backup = await exportDatabase()
   const jsonStr = JSON.stringify(backup, null, 2)
-  const blob = new Blob([jsonStr], { type: 'application/json' })
-  const url = URL.createObjectURL(blob)
-
   const timestamp = format(new Date(), 'yyyy-MM-dd_HH-mm')
   const filename = `fin_backup_${timestamp}.json`
-
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  document.body.appendChild(a)
-  a.click()
-  document.body.removeChild(a)
-  URL.revokeObjectURL(url)
+  await saveOrShareJsonFile(filename, jsonStr)
 }
 
 export async function importDatabase(

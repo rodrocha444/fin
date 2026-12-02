@@ -1,5 +1,6 @@
 // src/hooks/usePwaInstall.ts — Hook para detecção e acionamento da instalação PWA
 import { useState, useEffect, useCallback } from 'react'
+import { isNativeApp } from '@/utils/platform'
 
 interface BeforeInstallPromptEvent extends Event {
   readonly platforms: string[]
@@ -21,8 +22,9 @@ export function usePwaInstall() {
   const [isDismissed, setIsDismissed] = useState(true)
 
   useEffect(() => {
-    // 1. Detecta se já está rodando em modo standalone (PWA instalado)
+    // 1. Detecta se já está rodando em modo standalone (PWA instalado ou App Nativo Capacitor)
     const checkStandalone = () => {
+      if (isNativeApp()) return true
       const isStandaloneMedia = window.matchMedia('(display-mode: standalone)').matches
       const isNavigatorStandalone = (window.navigator as unknown as { standalone?: boolean }).standalone === true
       return isStandaloneMedia || isNavigatorStandalone

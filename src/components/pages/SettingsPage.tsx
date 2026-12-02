@@ -4,11 +4,15 @@ import {
   Plus, Eye, EyeOff, Pencil, Trash2, ChevronDown, ChevronRight,
   Download, Upload, Database, CheckCircle2,
   Copy, Check, AlertCircle, FolderInput, Loader2,
-  CalendarRange, CalendarCheck, ShieldAlert, LogOut, User as UserIcon,
-  Smartphone, SlidersHorizontal, Sun, Moon, Monitor,
+  CalendarRange, CalendarCheck, ShieldAlert, LogOut, LogIn, User as UserIcon,
+  Smartphone, SlidersHorizontal, Sun, Moon, Monitor, Cloud, RefreshCw, Crown,
 } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
+import { usePlan } from '@/hooks/usePlan'
+import { useSync } from '@/hooks/useSync'
 import { useTheme, type ThemePreference } from '@/context/ThemeContext'
+import ProGateCard from '@/components/molecules/ProGateCard'
+import { apiFetch, saveOrShareJsonFile } from '@/utils/platform'
 import { useFinancialData } from '@/context/FinancialDataContext'
 import {
   createGroup, updateGroup, deleteGroup, toggleGroupVisibility,
@@ -67,22 +71,102 @@ export default function SettingsPage() {
   const confirm = useConfirm()
   const showAlert = useAlert()
   const { user, signOut } = useAuth()
+  const { isPro, canSyncCloud, canUseCloudBackup } = usePlan()
+  const { status: syncStatus, isSyncing, lastSyncAt, lastError: syncError, pendingCount, syncNow } = useSync()
   const { theme, setTheme } = useTheme()
   const navigate = useNavigate()
+
+  const [cloudBackups, setCloudBackups] = useState<Array<{ key: string; size: number; uploaded: string }>>([])
+  const [isLoadingCloudBackups, setIsLoadingCloudBackups] = useState(false)
+  const [isCreatingCloudBackup, setIsCreatingCloudBackup] = useState(false)
+
+  const loadCloudBackups = async () => {
+    if (!canUseCloudBackup) return
+    setIsLoadingCloudBackups(true)
+    try {
+      const res = await apiFetch('/api/backups')
+      if (res.ok) {
+        const list = (await res.json()) as Array<{ key: string; size: number; uploaded: string }>
+        setCloudBackups(Array.isArray(list) ? list : [])
+      }
+    } catch {
+      // silencioso offline
+    } finally {
+      setIsLoadingCloudBackups(false)
+    }
+  }
+
+  useEffect(() => {
+    if (canUseCloudBackup && settingsTab === 'account') {
+      void loadCloudBackups()
+    }
+  }, [canUseCloudBackup, settingsTab])
+
+  const handleCreateCloudBackup = async () => {
+    if (!canUseCloudBackup || isCreatingCloudBackup) return
+    setIsCreatingCloudBackup(true)
+    setBackupStatus(null)
+    try {
+      // Garante envio das mutações pendentes antes do snapshot no R2
+      await syncNow()
+      const res = await apiFetch('/api/backups', { method: 'POST' })
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null
+        throw new Error(body?.error || `HTTP ${res.status}`)
+      }
+      await loadCloudBackups()
+      setBackupStatus({ type: 'success', message: 'Backup em nuvem criado com sucesso!' })
+    } catch (err: any) {
+      setBackupStatus({ type: 'error', message: err?.message || 'Erro ao criar backup em nuvem.' })
+    } finally {
+      setIsCreatingCloudBackup(false)
+    }
+  }
+
+  const handleDownloadCloudBackup = async (key: string) => {
+    try {
+      const res = await apiFetch(`/api/backups/download?key=${encodeURIComponent(key)}`)
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const jsonText = await res.text()
+      const filename = key.split('/').pop() || 'fin_cloud_backup.json'
+      await saveOrShareJsonFile(filename, jsonText)
+    } catch (err: any) {
+      setBackupStatus({ type: 'error', message: err?.message || 'Erro ao baixar backup da nuvem.' })
+    }
+  }
+
+  const handleDeleteCloudBackup = async (key: string) => {
+    const ok = await confirm({
+      title: 'Excluir Backup na Nuvem',
+      message: 'Deseja remover permanentemente este backup armazenado na nuvem?',
+      confirmText: 'Excluir',
+      cancelText: 'Cancelar',
+      variant: 'danger',
+    })
+    if (!ok) return
+    try {
+      const res = await apiFetch(`/api/backups?key=${encodeURIComponent(key)}`, {
+        method: 'DELETE',
+      })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      setCloudBackups((prev) => prev.filter((b) => b.key !== key))
+    } catch (err: any) {
+      setBackupStatus({ type: 'error', message: err?.message || 'Erro ao excluir backup.' })
+    }
+  }
 
   const { isStandalone, isIos, hasNativePrompt, promptInstall } = usePwaInstall()
 
   const handleLogout = async () => {
     const ok = await confirm({
       title: 'Sair da Conta',
-      message: 'Deseja realmente encerrar a sessão da sua conta?',
+      message: 'Ao sair, a sincronização em nuvem será pausada, mas seus dados locais continuarão salvos neste dispositivo no modo Free. Deseja encerrar a sessão?',
       confirmText: 'Sair',
       cancelText: 'Cancelar',
       variant: 'danger',
     })
     if (ok) {
-      await signOut()
-      navigate('/login', { replace: true })
+      await signOut({ clearLocalData: false })
     }
   }
 
@@ -454,7 +538,7 @@ export default function SettingsPage() {
         {/* ── ABA 1: CONTA ───────────────────────────────────── */}
         {settingsTab === 'account' && (
           <div className="space-y-4 animate-in fade-in duration-150">
-            {/* ── Card Sessão / Conta de Usuário ───────────────── */}
+            {/* ── Card Sessão / Conta de Usuário & Plano ───────────────── */}
             <div className="card p-5 space-y-4 bg-slate-900 border border-slate-800">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
                 <div className="flex items-center gap-2.5">
@@ -462,12 +546,28 @@ export default function SettingsPage() {
                     <UserIcon className="w-5 h-5" />
                   </div>
                   <div>
-                    <h2 className="text-sm font-semibold text-slate-200">Sua Conta</h2>
-                    <p className="text-xs text-slate-500">Dados do usuário autenticado no Fin</p>
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-sm font-semibold text-slate-200">Sua Conta & Plano</h2>
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                          isPro
+                            ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30'
+                            : 'bg-slate-800 text-slate-300 border-slate-700'
+                        }`}
+                      >
+                        {isPro && <Crown className="w-3 h-3" />}
+                        {isPro ? 'Plano Pro' : 'Plano Free (Local)'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-500">
+                      {isPro
+                        ? 'Sincronização em nuvem, relatórios e backups automáticos ativos'
+                        : 'Dados salvos localmente neste navegador (100% offline)'}
+                    </p>
                   </div>
                 </div>
 
-                {user && (
+                {user ? (
                   <button
                     type="button"
                     onClick={handleLogout}
@@ -476,14 +576,71 @@ export default function SettingsPage() {
                     <LogOut className="w-3.5 h-3.5" />
                     <span>Sair da Conta</span>
                   </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => navigate('/login')}
+                    className="btn-primary py-1.5 px-3 text-xs font-semibold flex items-center gap-1.5"
+                  >
+                    <LogIn className="w-3.5 h-3.5" />
+                    <span>Entrar / Plano Pro</span>
+                  </button>
                 )}
               </div>
 
               <div className="space-y-2 text-xs">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between py-2 gap-1">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between py-1.5 gap-1">
                   <span className="text-slate-400 font-medium">E-mail:</span>
-                  <span className="text-slate-200 font-mono">{user?.email || 'Nenhum usuário logado'}</span>
+                  <span className="text-slate-200 font-mono">
+                    {user?.email || 'Modo convidado (sem conta vinculada)'}
+                  </span>
                 </div>
+
+                {canSyncCloud && (
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between py-2 px-3 rounded-xl bg-slate-950/70 border border-slate-800/80 gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Cloud className={`w-4 h-4 flex-shrink-0 ${syncStatus === 'error' ? 'text-rose-400' : syncStatus === 'offline' ? 'text-amber-400' : 'text-emerald-400'}`} />
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium text-slate-200">
+                          {isSyncing
+                            ? 'Sincronizando com a nuvem…'
+                            : syncStatus === 'error'
+                              ? 'Erro na sincronização'
+                              : syncStatus === 'offline'
+                                ? 'Offline (alterações na fila local)'
+                                : 'Sincronizado com a nuvem'}
+                        </p>
+                        <p className="text-[11px] text-slate-500 truncate">
+                          {syncError
+                            ? syncError
+                            : lastSyncAt
+                              ? `Último sync: ${lastSyncAt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}${pendingCount > 0 ? ` · ${pendingCount} pendente(s)` : ''}`
+                              : pendingCount > 0
+                                ? `${pendingCount} alteração(ões) aguardando envio`
+                                : 'Aguardando primeira sincronização'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => void syncNow()}
+                      disabled={isSyncing}
+                      className="btn-secondary py-1.5 px-3 text-xs flex items-center gap-1.5 flex-shrink-0"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+                      <span>Sincronizar</span>
+                    </button>
+                  </div>
+                )}
+
+                {!isPro && (
+                  <ProGateCard
+                    compact
+                    title="Ative a Sincronização Cloud (Plano Pro)"
+                    description="Sincronize seus dados entre dispositivos, acesse relatórios completos e tenha backups automáticos diários na nuvem."
+                  />
+                )}
               </div>
             </div>
 
@@ -717,6 +874,86 @@ export default function SettingsPage() {
                   onChange={handleImportFile}
                   className="hidden"
                 />
+              </div>
+
+              {/* Backup em Nuvem (R2 — Exclusivo Pro) */}
+              <div className="pt-3 border-t border-slate-800/80 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+                      <Cloud className="w-3.5 h-3.5 text-indigo-400" />
+                      <span>Backups na Nuvem (Automático & Histórico)</span>
+                    </h3>
+                    <p className="text-[11px] text-slate-500">
+                      Cópias automáticas diárias com retenção dos últimos 14 snapshots
+                    </p>
+                  </div>
+                  {canUseCloudBackup && (
+                    <button
+                      type="button"
+                      onClick={handleCreateCloudBackup}
+                      disabled={isCreatingCloudBackup}
+                      className="btn-secondary py-1.5 px-3 text-xs font-medium flex items-center gap-1.5 flex-shrink-0"
+                    >
+                      {isCreatingCloudBackup ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Cloud className="w-3.5 h-3.5 text-indigo-400" />
+                      )}
+                      <span>{isCreatingCloudBackup ? 'Salvando…' : 'Salvar na Nuvem'}</span>
+                    </button>
+                  )}
+                </div>
+
+                {canUseCloudBackup ? (
+                  isLoadingCloudBackups ? (
+                    <p className="text-xs text-slate-500">Carregando backups na nuvem…</p>
+                  ) : cloudBackups.length === 0 ? (
+                    <p className="text-xs text-slate-500">Nenhum snapshot em nuvem encontrado ainda.</p>
+                  ) : (
+                    <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                      {cloudBackups.map((b) => (
+                        <div
+                          key={b.key}
+                          className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-950/70 border border-slate-800/80 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-slate-200 font-mono text-[11px] truncate">
+                              {new Date(b.uploaded).toLocaleString('pt-BR')}
+                            </p>
+                            <p className="text-[10px] text-slate-500">
+                              {(b.size / 1024).toFixed(1)} KB
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1.5 flex-shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => void handleDownloadCloudBackup(b.key)}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-300 hover:bg-slate-800/70 transition-colors"
+                              title="Baixar snapshot"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteCloudBackup(b.key)}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-950/30 transition-colors"
+                              title="Excluir snapshot"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )
+                ) : (
+                  <ProGateCard
+                    compact
+                    title="Backups Automáticos em Nuvem"
+                    description="No plano Free seus backups são manuais (JSON). Assine o Plano Pro para snapshots automáticos diários na nuvem."
+                  />
+                )}
               </div>
             </div>
           </div>

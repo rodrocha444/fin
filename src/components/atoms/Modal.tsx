@@ -44,6 +44,11 @@ function getModalStackSnapshot() {
   return modalStack
 }
 
+/** Indica se há ao menos um Modal aberto (usado pelo botão Voltar físico do Android). */
+export function hasOpenModal(): boolean {
+  return modalStack.length > 0
+}
+
 const FOCUSABLE_SELECTORS = [
   'button:not([disabled])',
   '[href]',

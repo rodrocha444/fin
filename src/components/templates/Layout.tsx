@@ -1,6 +1,6 @@
 // src/components/templates/Layout.tsx — Template principal de Layout da aplicação
 import { useState } from 'react'
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import {
   LayoutGrid,
   Wallet,
@@ -34,7 +34,6 @@ export default function Layout() {
   const { user, signOut } = useAuth()
   const { resolvedTheme, toggleTheme } = useTheme()
   const confirm = useConfirm()
-  const navigate = useNavigate()
   const { pathname } = useLocation()
 
   const normalizedPath = pathname.replace(/\/+$/, '') || '/'
@@ -52,13 +51,12 @@ export default function Layout() {
     })
 
     if (confirmed) {
-      await signOut()
-      navigate('/login', { replace: true })
+      await signOut({ clearLocalData: false })
     }
   }
 
   return (
-    <div className="flex h-full print:block print:h-auto">
+    <div className="flex h-full pt-[env(safe-area-inset-top)] print:block print:h-auto">
 
       {/* ── Sidebar (apenas desktop, lg+) ─────────────────── */}
       <aside className="hidden lg:flex w-56 flex-shrink-0 flex-col bg-slate-900 border-r border-slate-800 print:hidden">
@@ -153,7 +151,7 @@ export default function Layout() {
 
         {/* ── Bottom Nav mobile (apenas nas 4 páginas principais) ─────────────────── */}
         {showTabBar && (
-          <nav className="lg:hidden flex items-center bg-slate-900 border-t border-slate-800 flex-shrink-0 pb-5 print:hidden">
+          <nav className="lg:hidden flex items-center bg-slate-900 border-t border-slate-800 flex-shrink-0 pb-[max(1.25rem,env(safe-area-inset-bottom))] print:hidden">
             {NAV.map(({ to, label, icon: Icon }) => (
               <NavLink
                 key={to}

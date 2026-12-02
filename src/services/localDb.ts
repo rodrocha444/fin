@@ -1,5 +1,5 @@
-// src/services/localDb.ts — Banco local IndexedDB (Dexie) + motor de consultas compatível com QuerySpec
-// Fonte primária de leitura/escrita (arquitetura local-first). Soft-delete consistente + outbox de sync.
+// src/services/localDb.ts — Banco local IndexedDB (Dexie) otimizado com B-Tree fast-paths,
+// soft-delete consistente, outbox atômico sem race condition e compactação de tombstones.
 import Dexie, { type Table } from 'dexie'
 import type { Tables } from '@/types/database.types'
 
@@ -83,6 +83,31 @@ export const DOMAIN_TABLES: readonly DomainTableName[] = [
 
 const DOMAIN_TABLE_SET = new Set<string>(DOMAIN_TABLES)
 
+/** Colunas com índice B-Tree declarado no schema Dexie (elegíveis para fast-path com string/number) */
+const INDEXED_COLUMNS: Record<DomainTableName, ReadonlySet<string>> = {
+  accounts: new Set(['id', 'updated_at', 'deleted_at']),
+  category_groups: new Set(['id', 'updated_at', 'deleted_at', 'sort_order']),
+  categories: new Set(['id', 'group_id', 'updated_at', 'deleted_at', 'sort_order']),
+  budget_months: new Set(['id', 'month', 'category_id', 'updated_at', 'deleted_at']),
+  transactions: new Set([
+    'id',
+    'account_id',
+    'date',
+    'category_id',
+    'transfer_account_id',
+    'installment_group_id',
+    'split_group_id',
+    'updated_at',
+    'deleted_at',
+  ]),
+  installment_groups: new Set(['id', 'account_id', 'category_id', 'updated_at', 'deleted_at']),
+  scheduled_transactions: new Set(['id', 'account_id', 'updated_at', 'deleted_at']),
+  payees: new Set(['id', 'name', 'updated_at', 'deleted_at']),
+  debt_accounts: new Set(['id', 'updated_at', 'deleted_at']),
+  debt_items: new Set(['id', 'debt_account_id', 'status', 'updated_at', 'deleted_at']),
+  debt_item_changes: new Set(['id', 'debt_item_id', 'updated_at', 'deleted_at']),
+}
+
 const BOOLEAN_COLUMNS: Partial<Record<DomainTableName, readonly string[]>> = {
   accounts: ['is_active'],
   category_groups: ['is_hidden', 'is_system'],
@@ -157,7 +182,7 @@ export async function requestPersistentStorage(): Promise<boolean> {
   }
 }
 
-// ── Helpers de normalização e comparação ─────────────────────────────────────
+// ── Helpers de normalização, cache de Regex e planejador B-Tree ──────────────
 
 function nowIso(): string {
   return new Date().toISOString()
@@ -168,6 +193,69 @@ function getDomainTable(name: string): Table<LocalRow, string> {
     throw Object.assign(new Error(`Tabela inválida: ${name}`), { code: '42P01' })
   }
   return localDb.table<LocalRow, string>(name)
+}
+
+function isIdbScalarKey(val: unknown): val is string | number {
+  return typeof val === 'string' || (typeof val === 'number' && Number.isFinite(val))
+}
+
+/**
+ * Planejador de consulta B-Tree: evita full-scan (`toArray()`) quando há filtro
+ * seletivo em chave primária (`id`) ou coluna indexada do IndexedDB.
+ */
+async function fetchCandidateRows(
+  tableName: DomainTableName,
+  dexieTable: Table<LocalRow, string>,
+  filters: LocalFilter[]
+): Promise<LocalRow[]> {
+  const indexed = INDEXED_COLUMNS[tableName]
+
+  // 1. Prioridade máxima: lookup O(1) por chave primária `.eq('id', ...)`
+  for (const f of filters) {
+    if (f.kind === 'cond' && !f.negate && f.col === 'id' && f.op === 'eq' && typeof f.val === 'string') {
+      const row = await dexieTable.get(f.val)
+      return row ? [row] : []
+    }
+  }
+
+  // 2. Batch lookup O(k) por chave primária `.in('id', [...])`
+  for (const f of filters) {
+    if (f.kind === 'cond' && !f.negate && f.col === 'id' && f.op === 'in' && Array.isArray(f.val)) {
+      if (f.val.length === 0) return []
+      const strIds = f.val.filter((v): v is string => typeof v === 'string')
+      if (strIds.length === f.val.length) {
+        const rows = await dexieTable.bulkGet(strIds)
+        return rows.filter((r): r is LocalRow => r !== undefined)
+      }
+    }
+  }
+
+  // 3. Lookup B-Tree `.eq(indexedCol, val)` ou `.in(indexedCol, vals)`
+  for (const f of filters) {
+    if (f.kind !== 'cond' || f.negate || !indexed.has(f.col)) continue
+    if (f.op === 'eq' && isIdbScalarKey(f.val)) {
+      return dexieTable.where(f.col).equals(f.val).toArray()
+    }
+    if (f.op === 'in' && Array.isArray(f.val)) {
+      if (f.val.length === 0) return []
+      const keys = f.val.filter(isIdbScalarKey)
+      if (keys.length === f.val.length) {
+        return dexieTable.where(f.col).anyOf(keys).toArray()
+      }
+    }
+  }
+
+  // 4. Range scan B-Tree (ex.: `date` gte/lte)
+  for (const f of filters) {
+    if (f.kind !== 'cond' || f.negate || !indexed.has(f.col) || !isIdbScalarKey(f.val)) continue
+    if (f.op === 'gte') return dexieTable.where(f.col).aboveOrEqual(f.val).toArray()
+    if (f.op === 'gt') return dexieTable.where(f.col).above(f.val).toArray()
+    if (f.op === 'lte') return dexieTable.where(f.col).belowOrEqual(f.val).toArray()
+    if (f.op === 'lt') return dexieTable.where(f.col).below(f.val).toArray()
+  }
+
+  // 5. Fallback: full scan em memória
+  return dexieTable.toArray()
 }
 
 function normalizeBooleans(table: DomainTableName, row: Record<string, unknown>): Record<string, unknown> {
@@ -196,12 +284,29 @@ function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
+const LIKE_REGEX_CACHE = new Map<string, RegExp>()
+const MAX_REGEX_CACHE = 256
+
+function getLikeRegex(pattern: string, caseInsensitive: boolean): RegExp {
+  const cacheKey = `${caseInsensitive ? 'i' : 's'}:${pattern}`
+  let re = LIKE_REGEX_CACHE.get(cacheKey)
+  if (re) return re
+
+  if (LIKE_REGEX_CACHE.size >= MAX_REGEX_CACHE) {
+    const firstKey = LIKE_REGEX_CACHE.keys().next().value
+    if (firstKey !== undefined) LIKE_REGEX_CACHE.delete(firstKey)
+  }
+
+  const normalized = pattern.replace(/\*/g, '%')
+  const regexStr = '^' + escapeRegex(normalized).replace(/%/g, '.*').replace(/_/g, '.') + '$'
+  re = new RegExp(regexStr, caseInsensitive ? 'is' : 's')
+  LIKE_REGEX_CACHE.set(cacheKey, re)
+  return re
+}
+
 function matchLike(fieldVal: unknown, pattern: string, caseInsensitive: boolean): boolean {
   if (fieldVal === null || fieldVal === undefined) return false
-  const normalized = String(pattern ?? '').replace(/\*/g, '%')
-  const regexStr = '^' + escapeRegex(normalized).replace(/%/g, '.*').replace(/_/g, '.') + '$'
-  const re = new RegExp(regexStr, caseInsensitive ? 'is' : 's')
-  return re.test(String(fieldVal))
+  return getLikeRegex(String(pattern ?? ''), caseInsensitive).test(String(fieldVal))
 }
 
 function compareValues(a: unknown, b: unknown): number {
@@ -363,8 +468,8 @@ export async function runLocalQuery<T = any>(spec: LocalQuerySpec): Promise<Loca
     let count: number | null = null
 
     if (spec.op === 'select') {
-      const allRows = await dexieTable.toArray()
-      let matched = allRows.filter((r) => matchesFilters(tableName, r, spec.filters, includeDeleted))
+      const candidates = await fetchCandidateRows(tableName, dexieTable, spec.filters)
+      let matched = candidates.filter((r) => matchesFilters(tableName, r, spec.filters, includeDeleted))
 
       if (spec.count) {
         count = matched.length
@@ -403,19 +508,33 @@ export async function runLocalQuery<T = any>(spec: LocalQuerySpec): Promise<Loca
       resultRows = await localDb.transaction('rw', [dexieTable, localDb._sync_queue], async () => {
         const written: LocalRow[] = []
         const queueItems: SyncQueueItem[] = []
-        const allExisting = conflictCol !== 'id' ? await dexieTable.toArray() : null
+
+        // Pré-carrega em lote único O(k) via bulkGet quando conflito é 'id'
+        const existingById = new Map<string, LocalRow>()
+        let allExisting: LocalRow[] | null = null
+
+        if (conflictCol === 'id') {
+          const ids = inputRows
+            .map((r) => r.id)
+            .filter((id): id is string => typeof id === 'string' && id.length > 0)
+          if (ids.length > 0) {
+            const fetched = await dexieTable.bulkGet(ids)
+            for (const row of fetched) {
+              if (row) existingById.set(row.id, row)
+            }
+          }
+        } else {
+          allExisting = await dexieTable.toArray()
+        }
 
         for (const raw of inputRows) {
           if (!raw.id || typeof raw.id !== 'string') {
             throw Object.assign(new Error('Campo id é obrigatório'), { code: '23502' })
           }
 
-          let existing: LocalRow | undefined
-          if (conflictCol === 'id') {
-            existing = await dexieTable.get(raw.id)
-          } else if (allExisting) {
-            existing = allExisting.find((r) => r[conflictCol] === raw[conflictCol])
-          }
+          const existing = conflictCol === 'id'
+            ? existingById.get(raw.id)
+            : allExisting?.find((r) => r[conflictCol] === raw[conflictCol])
 
           if (spec.op === 'insert' && existing && (existing.deleted_at === null || existing.deleted_at === undefined)) {
             throw Object.assign(new Error(`Registro duplicado em ${tableName}: ${raw.id}`), { code: '23505' })
@@ -437,6 +556,7 @@ export async function runLocalQuery<T = any>(spec: LocalQuerySpec): Promise<Loca
             deleted_at: null,
           }) as LocalRow
 
+          existingById.set(merged.id, merged)
           written.push(merged)
           queueItems.push({
             key: `${tableName}:${merged.id}`,
@@ -462,8 +582,8 @@ export async function runLocalQuery<T = any>(spec: LocalQuerySpec): Promise<Loca
       const now = nowIso()
 
       resultRows = await localDb.transaction('rw', [dexieTable, localDb._sync_queue], async () => {
-        const allRows = await dexieTable.toArray()
-        const matched = allRows.filter((r) => matchesFilters(tableName, r, spec.filters, includeDeleted))
+        const candidates = await fetchCandidateRows(tableName, dexieTable, spec.filters)
+        const matched = candidates.filter((r) => matchesFilters(tableName, r, spec.filters, includeDeleted))
         if (matched.length === 0) return []
 
         const updated: LocalRow[] = []
@@ -489,11 +609,10 @@ export async function runLocalQuery<T = any>(spec: LocalQuerySpec): Promise<Loca
         return updated
       })
     } else if (spec.op === 'delete') {
-      // Soft-delete consistente: marca deleted_at e updated_at + enfileira tombstone para o sync
       const now = nowIso()
       resultRows = await localDb.transaction('rw', [dexieTable, localDb._sync_queue], async () => {
-        const allRows = await dexieTable.toArray()
-        const matched = allRows.filter((r) => matchesFilters(tableName, r, spec.filters, includeDeleted))
+        const candidates = await fetchCandidateRows(tableName, dexieTable, spec.filters)
+        const matched = candidates.filter((r) => matchesFilters(tableName, r, spec.filters, includeDeleted))
         if (matched.length === 0) return []
 
         const tombstones: LocalRow[] = []
@@ -622,15 +741,67 @@ export async function runLocalBootstrap(): Promise<LocalBootstrapData> {
   )
 }
 
-// ── Utilitários de Outbox / Sync (base para a Etapa 3) ───────────────────────
+// ── Utilitários de Outbox / Sync endurecidos contra Race Conditions ──────────
 
 export async function getPendingSyncItems(): Promise<SyncQueueItem[]> {
   return localDb._sync_queue.orderBy('updated_at').toArray()
 }
 
-export async function clearSyncedItems(keys: string[]): Promise<void> {
-  if (keys.length === 0) return
-  await localDb._sync_queue.bulkDelete(keys)
+/**
+ * Busca registros locais correspondentes a um lote de itens da fila em uma única transação de leitura.
+ */
+export async function getLocalRecordsForSyncBatch(
+  entries: SyncQueueItem[]
+): Promise<Array<{ entry: SyncQueueItem; record: LocalRow | undefined }>> {
+  if (entries.length === 0) return []
+  const byTable = new Map<DomainTableName, SyncQueueItem[]>()
+  for (const e of entries) {
+    let list = byTable.get(e.table)
+    if (!list) {
+      list = []
+      byTable.set(e.table, list)
+    }
+    list.push(e)
+  }
+
+  const tables = Array.from(byTable.keys()).map((t) => localDb.table<LocalRow, string>(t))
+  const foundMap = new Map<string, LocalRow>()
+
+  await localDb.transaction('r', tables, async () => {
+    await Promise.all(
+      Array.from(byTable.entries()).map(async ([tableName, group]) => {
+        const rows = await localDb.table<LocalRow, string>(tableName).bulkGet(group.map((g) => g.record_id))
+        for (let i = 0; i < group.length; i++) {
+          const row = rows[i]
+          if (row) foundMap.set(group[i].key, row)
+        }
+      })
+    )
+  })
+
+  return entries.map((entry) => ({ entry, record: foundMap.get(entry.key) }))
+}
+
+/**
+ * Remove da fila APENAS os itens que não sofreram nova edição local enquanto o request de push estava em voo.
+ */
+export async function ackSyncedItems(
+  acked: Array<{ key: string; updated_at: string }>
+): Promise<void> {
+  if (acked.length === 0) return
+  await localDb.transaction('rw', localDb._sync_queue, async () => {
+    const currentItems = await localDb._sync_queue.bulkGet(acked.map((a) => a.key))
+    const keysToDelete: string[] = []
+    for (let i = 0; i < acked.length; i++) {
+      const current = currentItems[i]
+      if (current && current.updated_at <= acked[i].updated_at) {
+        keysToDelete.push(acked[i].key)
+      }
+    }
+    if (keysToDelete.length > 0) {
+      await localDb._sync_queue.bulkDelete(keysToDelete)
+    }
+  })
 }
 
 export async function getSyncMeta(key: string): Promise<string | null> {
@@ -642,7 +813,171 @@ export async function setSyncMeta(key: string, value: string): Promise<void> {
   await localDb._sync_meta.put({ key, value })
 }
 
-/** Limpa completamente o banco local (uso administrativo / reset total). */
+export async function getPendingSyncCount(): Promise<number> {
+  return localDb._sync_queue.count()
+}
+
+/**
+ * Enfileira todos os registros ativos locais para push (migração Free → Pro no primeiro sync).
+ */
+export async function enqueueAllLocalRecordsForSync(): Promise<number> {
+  let total = 0
+  const now = nowIso()
+
+  await localDb.transaction(
+    'rw',
+    [...DOMAIN_TABLES.map((t) => localDb.table(t)), localDb._sync_queue],
+    async () => {
+      const queueItems: SyncQueueItem[] = []
+      for (const tableName of DOMAIN_TABLES) {
+        const rows = (await localDb.table<LocalRow, string>(tableName).toArray()).filter(isActiveRow)
+        for (const row of rows) {
+          queueItems.push({
+            key: `${tableName}:${row.id}`,
+            table: tableName,
+            record_id: row.id,
+            op: 'upsert',
+            updated_at: row.updated_at ?? now,
+          })
+        }
+      }
+      if (queueItems.length > 0) {
+        await localDb._sync_queue.bulkPut(queueItems)
+      }
+      total = queueItems.length
+    }
+  )
+
+  return total
+}
+
+/**
+ * Aplica registros recebidos da nuvem no Dexie usando Last-Write-Wins (updated_at),
+ * protegendo registros que possuam mutações locais mais recentes ainda não enviadas no `_sync_queue`.
+ */
+export async function applyRemoteChanges(
+  changes: Record<string, Record<string, unknown>[]>
+): Promise<number> {
+  const tablesToTouch = Object.keys(changes).filter(
+    (t): t is DomainTableName => DOMAIN_TABLE_SET.has(t) && Array.isArray(changes[t]) && changes[t].length > 0
+  )
+  if (tablesToTouch.length === 0) return 0
+
+  let applied = 0
+
+  await localDb.transaction(
+    'rw',
+    [...tablesToTouch.map((t) => localDb.table(t)), localDb._sync_queue],
+    async () => {
+      for (const tableName of tablesToTouch) {
+        const dexieTable = localDb.table<LocalRow, string>(tableName)
+        const incoming = changes[tableName]
+        const ids = incoming
+          .map((r) => r.id)
+          .filter((id): id is string => typeof id === 'string' && id.length > 0)
+        if (ids.length === 0) continue
+
+        const [existingList, dirtyList] = await Promise.all([
+          dexieTable.bulkGet(ids),
+          localDb._sync_queue.bulkGet(ids.map((id) => `${tableName}:${id}`)),
+        ])
+
+        const existingMap = new Map<string, LocalRow>()
+        for (const row of existingList) {
+          if (row) existingMap.set(row.id, row)
+        }
+        const dirtyMap = new Map<string, SyncQueueItem>()
+        for (const q of dirtyList) {
+          if (q) dirtyMap.set(q.record_id, q)
+        }
+
+        const toPut: LocalRow[] = []
+        const resolvedQueueKeys: string[] = []
+
+        for (const raw of incoming) {
+          if (typeof raw.id !== 'string' || !raw.id) continue
+          const existing = existingMap.get(raw.id)
+          const dirty = dirtyMap.get(raw.id)
+          const remoteUpdated = typeof raw.updated_at === 'string' ? raw.updated_at : ''
+          const localUpdated = existing?.updated_at ?? ''
+
+          // Se há mutação local pendente mais recente que o servidor, preserva a versão local
+          if (dirty && dirty.updated_at > remoteUpdated) {
+            continue
+          }
+
+          if (!existing || !localUpdated || remoteUpdated >= localUpdated) {
+            const normalized = normalizeBooleans(tableName, {
+              ...raw,
+              deleted_at: raw.deleted_at ?? null,
+            }) as LocalRow
+            toPut.push(normalized)
+            if (dirty && remoteUpdated >= dirty.updated_at) {
+              resolvedQueueKeys.push(dirty.key)
+            }
+          }
+        }
+
+        if (toPut.length > 0) {
+          await dexieTable.bulkPut(toPut)
+          applied += toPut.length
+        }
+        if (resolvedQueueKeys.length > 0) {
+          await localDb._sync_queue.bulkDelete(resolvedQueueKeys)
+        }
+      }
+    }
+  )
+
+  return applied
+}
+
+const TOMBSTONE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000 // 30 dias
+
+/**
+ * Compacta tombstones locais (`deleted_at`) com mais de 30 dias que não estejam pendentes na fila de sync.
+ * Evita crescimento indefinido do IndexedDB ao longo de anos de uso.
+ */
+export async function pruneOldTombstones(isProSynced: boolean): Promise<number> {
+  const cutoffIso = new Date(Date.now() - TOMBSTONE_RETENTION_MS).toISOString()
+  let purged = 0
+
+  await localDb.transaction(
+    'rw',
+    [...DOMAIN_TABLES.map((t) => localDb.table(t)), localDb._sync_queue],
+    async () => {
+      // No modo Free sem sync, limpa também itens órfãos muito antigos da fila para não acumular eternamente
+      if (!isProSynced) {
+        const oldQueueKeys = await localDb._sync_queue
+          .where('updated_at')
+          .below(cutoffIso)
+          .primaryKeys()
+        if (oldQueueKeys.length > 0) {
+          await localDb._sync_queue.bulkDelete(oldQueueKeys)
+        }
+      }
+
+      const pendingItems = await localDb._sync_queue.toArray()
+      const pendingKeySet = new Set(pendingItems.map((p) => p.key))
+
+      for (const tableName of DOMAIN_TABLES) {
+        const table = localDb.table<LocalRow, string>(tableName)
+        const oldDeleted = await table.where('deleted_at').below(cutoffIso).toArray()
+        const idsToPurge = oldDeleted
+          .filter((r) => r.deleted_at && !pendingKeySet.has(`${tableName}:${r.id}`))
+          .map((r) => r.id)
+        if (idsToPurge.length > 0) {
+          await table.bulkDelete(idsToPurge)
+          purged += idsToPurge.length
+        }
+      }
+    }
+  )
+
+  return purged
+}
+
+/** Limpa completamente o banco local (uso administrativo / troca de conta). */
 export async function clearLocalDatabase(): Promise<void> {
   await localDb.transaction(
     'rw',

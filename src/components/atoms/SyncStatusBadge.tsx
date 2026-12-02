@@ -1,7 +1,8 @@
-// src/components/atoms/SyncStatusBadge.tsx — Indicador visual de conexão com o servidor (Cloud-Only)
+// src/components/atoms/SyncStatusBadge.tsx — Indicador visual Local-First (Free) & Cloud Sync (Pro)
 import { useNavigate } from 'react-router-dom'
-import { Cloud, CloudCheck, RefreshCw } from 'lucide-react'
-import { useFinancialData } from '@/context/FinancialDataContext'
+import { Cloud, CloudCheck, CloudOff, AlertCircle, HardDrive, RefreshCw } from 'lucide-react'
+import { usePlan } from '@/hooks/usePlan'
+import { useSync } from '@/hooks/useSync'
 
 interface SyncStatusBadgeProps {
   compact?: boolean
@@ -17,48 +18,91 @@ export default function SyncStatusBadge({
   className = '',
 }: SyncStatusBadgeProps) {
   const navigate = useNavigate()
-  const { isConfigured, isLoading, lastUpdated, refetch } = useFinancialData()
+  const { isPro } = usePlan()
+  const { status, isSyncing, lastSyncAt, pendingCount, syncNow } = useSync()
 
   const handleClick = (e: React.MouseEvent) => {
     e.stopPropagation()
     if (!interactive) return
 
-    if (!isConfigured) {
+    if (!isPro) {
       navigate('/settings')
-    } else if (!isLoading) {
-      refetch()
+    } else if (!isSyncing) {
+      void syncNow()
     }
   }
 
-  const timeLabel = lastUpdated
-    ? lastUpdated.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+  const timeLabel = lastSyncAt
+    ? lastSyncAt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
     : null
 
-  if (compact) {
-    if (!isConfigured) {
+  // ── Modo Free (100% Local-First) ────────────────────────────────────────────
+  if (!isPro) {
+    if (compact) {
       return (
         <button
           onClick={handleClick}
-          title="Servidor indisponível"
-          className={`p-1.5 rounded-lg text-slate-500 hover:text-slate-300 hover:bg-slate-800 transition-colors ${className}`}
+          title="Armazenamento local neste dispositivo (Plano Free)"
+          className={`p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors ${className}`}
         >
-          <Cloud className="w-4 h-4 opacity-60" />
+          <HardDrive className="w-4 h-4" />
         </button>
-      )
-    }
-
-    if (isLoading) {
-      return (
-        <div title="Carregando dados da nuvem..." className={`p-1.5 rounded-lg text-sky-400 bg-sky-950/40 border border-sky-800/40 ${className}`}>
-          <RefreshCw className="w-4 h-4 animate-spin" />
-        </div>
       )
     }
 
     return (
       <button
         onClick={handleClick}
-        title={timeLabel ? `Conectado à nuvem (${timeLabel})` : 'Conectado à nuvem'}
+        title="Dados salvos localmente neste dispositivo. Clique para ver opções do Plano Pro."
+        className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-slate-800/60 text-slate-300 border border-slate-700/60 hover:bg-slate-800 hover:text-slate-100 transition-all ${className}`}
+      >
+        <div className="flex items-center gap-1.5">
+          <HardDrive className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
+          <span>Modo Local</span>
+        </div>
+        <span className="text-[10px] text-indigo-400 font-semibold">Free</span>
+      </button>
+    )
+  }
+
+  // ── Modo Pro (Cloud Sync Ativo) ─────────────────────────────────────────────
+  if (compact) {
+    if (isSyncing) {
+      return (
+        <div title="Sincronizando com a nuvem..." className={`p-1.5 rounded-lg text-sky-400 bg-sky-950/40 border border-sky-800/40 ${className}`}>
+          <RefreshCw className="w-4 h-4 animate-spin" />
+        </div>
+      )
+    }
+
+    if (status === 'offline') {
+      return (
+        <button
+          onClick={handleClick}
+          title={`Offline (${pendingCount} pendente(s) localmente)`}
+          className={`p-1.5 rounded-lg text-amber-400 hover:bg-slate-800 transition-colors ${className}`}
+        >
+          <CloudOff className="w-4 h-4" />
+        </button>
+      )
+    }
+
+    if (status === 'error') {
+      return (
+        <button
+          onClick={handleClick}
+          title="Falha ao sincronizar. Toque para tentar novamente."
+          className={`p-1.5 rounded-lg text-rose-400 hover:bg-slate-800 transition-colors ${className}`}
+        >
+          <AlertCircle className="w-4 h-4" />
+        </button>
+      )
+    }
+
+    return (
+      <button
+        onClick={handleClick}
+        title={timeLabel ? `Sincronizado (${timeLabel})` : 'Sincronizado com a nuvem'}
         className={`p-1.5 rounded-lg text-emerald-400 hover:bg-slate-800 transition-colors flex items-center gap-1 ${className}`}
       >
         <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
@@ -67,24 +111,45 @@ export default function SyncStatusBadge({
     )
   }
 
-  if (!isConfigured) {
+  if (isSyncing) {
+    return (
+      <div className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-sky-950/60 text-sky-300 border border-sky-700/50 shadow-sm ${className}`}>
+        <RefreshCw className="w-3.5 h-3.5 animate-spin text-sky-400" />
+        <span>Sincronizando…</span>
+      </div>
+    )
+  }
+
+  if (status === 'offline') {
     return (
       <button
         onClick={handleClick}
-        className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-slate-800/60 text-slate-400 border border-slate-700/50 hover:bg-slate-800 hover:text-slate-200 transition-all ${className}`}
+        className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-amber-950/40 text-amber-300 border border-amber-800/40 hover:bg-amber-900/30 transition-all ${className}`}
+        title="Sem conexão. Alterações salvas localmente na fila."
       >
-        <Cloud className="w-3.5 h-3.5 text-slate-500" />
-        <span>Nuvem não configurada</span>
+        <div className="flex items-center gap-1.5">
+          <CloudOff className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+          <span>Offline (Local)</span>
+        </div>
+        {pendingCount > 0 && (
+          <span className="text-[10px] text-amber-400 font-mono">{pendingCount}</span>
+        )}
       </button>
     )
   }
 
-  if (isLoading) {
+  if (status === 'error') {
     return (
-      <div className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-sky-950/60 text-sky-300 border border-sky-700/50 shadow-sm ${className}`}>
-        <RefreshCw className="w-3.5 h-3.5 animate-spin text-sky-400" />
-        <span>Atualizando…</span>
-      </div>
+      <button
+        onClick={handleClick}
+        className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-rose-950/40 text-rose-300 border border-rose-800/40 hover:bg-rose-900/30 transition-all ${className}`}
+        title="Erro ao sincronizar. Clique para tentar novamente."
+      >
+        <div className="flex items-center gap-1.5">
+          <Cloud className="w-3.5 h-3.5 text-rose-400 flex-shrink-0" />
+          <span>Tentar Sync</span>
+        </div>
+      </button>
     )
   }
 
@@ -92,7 +157,7 @@ export default function SyncStatusBadge({
     <button
       onClick={handleClick}
       className={`group flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-emerald-950/40 text-emerald-300 border border-emerald-800/40 hover:bg-emerald-900/30 transition-all ${className}`}
-      title="Conectado e sincronizado com o servidor. Clique para recarregar."
+      title="Conectado e sincronizado com a nuvem. Clique para sincronizar agora."
     >
       <div className="flex items-center gap-1.5">
         <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse flex-shrink-0" />

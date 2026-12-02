@@ -32,6 +32,8 @@ import CategoryTransactionsModal from '@/components/organisms/CategoryTransactio
 import ReportSettingsModal, { type ReportSettingsTab } from '@/components/organisms/ReportSettingsModal'
 import AdvancedFinancialChart from '@/components/organisms/AdvancedFinancialChart'
 import AccountFlowBreakdownCard, { type AccountFlowRow } from '@/components/organisms/AccountFlowBreakdownCard'
+import ProGateCard from '@/components/molecules/ProGateCard'
+import { usePlan } from '@/hooks/usePlan'
 import type { Transaction } from '@/types'
 
 interface TransactionsModalState {
@@ -46,6 +48,7 @@ interface TransactionsModalState {
 
 export default function ReportsPage() {
   const navigate = useNavigate()
+  const { canAccessReports } = usePlan()
   const [month, setMonth] = useState(() => currentMonth())
   const [regime, setRegime] = useState<AccountingRegime>(() => getSavedAccountingRegime())
   const [modalState, setModalState] = useState<TransactionsModalState | null>(null)
@@ -263,6 +266,15 @@ export default function ReportsPage() {
       isIncome: type === 'income',
       categoryId,
     })
+  }
+
+  if (!canAccessReports) {
+    return (
+      <ProGateCard
+        title="Relatórios Financeiros Avançados"
+        description="Acompanhe a evolução do seu patrimônio, distribuição de receitas e despesas por categoria e alternância entre regime de caixa e competência."
+      />
+    )
   }
 
   return (

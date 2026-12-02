@@ -2,11 +2,11 @@
 import { lazy, Suspense } from 'react'
 import { HashRouter, Routes, Route, Navigate } from 'react-router-dom'
 import Layout from '@/components/templates/Layout'
-import ProtectedRoute from '@/components/organisms/ProtectedRoute'
 import { AuthProvider, useAuth } from '@/context/AuthContext'
 import { FinancialDataProvider } from '@/context/FinancialDataContext'
 import { ConfirmProvider } from '@/context/ConfirmContext'
 import { ThemeProvider } from '@/context/ThemeContext'
+import { useNativeAppLifecycle } from '@/hooks/useNativeAppLifecycle'
 
 // Code-splitting das páginas para redução do bundle inicial
 const LoginPage = lazy(() => import('@/components/pages/LoginPage'))
@@ -32,6 +32,7 @@ function PageFallback() {
 
 function AppRouter() {
   const { isLoading } = useAuth()
+  useNativeAppLifecycle()
 
   // Aguarda a inicialização da sessão (Better Auth) antes de montar o HashRouter
   if (isLoading) {
@@ -42,24 +43,22 @@ function AppRouter() {
     <HashRouter>
       <Suspense fallback={<PageFallback />}>
         <Routes>
-          {/* Rota pública de Autenticação */}
+          {/* Rota pública de Autenticação (opcional — usada para ativar sync cloud / plano Pro) */}
           <Route path="/login" element={<LoginPage />} />
 
-          {/* Rotas protegidas (exigem sessão ativa) */}
-          <Route element={<ProtectedRoute />}>
-            <Route path="/" element={<Layout />}>
-              <Route index element={<Navigate to="/budget" replace />} />
-              <Route path="budget" element={<BudgetPage />} />
-              <Route path="accounts" element={<AccountsPage />} />
-              <Route path="accounts/:id" element={<AccountDetailPage />} />
-              <Route path="accounts/debt/:id" element={<DebtAccountPage />} />
-              <Route path="transactions" element={<Navigate to="/accounts" replace />} />
-              <Route path="debts" element={<Navigate to="/accounts" replace />} />
-              <Route path="debts/:id" element={<DebtAccountPage />} />
-              <Route path="scheduled" element={<Navigate to="/budget" replace />} />
-              <Route path="reports" element={<ReportsPage />} />
-              <Route path="settings" element={<SettingsPage />} />
-            </Route>
+          {/* Rotas principais (Local-First: funcionam 100% offline no modo Free sem login obrigatório) */}
+          <Route path="/" element={<Layout />}>
+            <Route index element={<Navigate to="/budget" replace />} />
+            <Route path="budget" element={<BudgetPage />} />
+            <Route path="accounts" element={<AccountsPage />} />
+            <Route path="accounts/:id" element={<AccountDetailPage />} />
+            <Route path="accounts/debt/:id" element={<DebtAccountPage />} />
+            <Route path="transactions" element={<Navigate to="/accounts" replace />} />
+            <Route path="debts" element={<Navigate to="/accounts" replace />} />
+            <Route path="debts/:id" element={<DebtAccountPage />} />
+            <Route path="scheduled" element={<Navigate to="/budget" replace />} />
+            <Route path="reports" element={<ReportsPage />} />
+            <Route path="settings" element={<SettingsPage />} />
           </Route>
 
           {/* Fallback de rotas desconhecidas */}

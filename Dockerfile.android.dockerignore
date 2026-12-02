@@ -1,0 +1,12 @@
+.git
+.DS_Store
+.wrangler
+dist
+node_modules/*
+!node_modules/@capacitor
+android/.gradle
+android/app/build
+android/build
+android/apk-out
+*.apk
+*.aab

@@ -1,19 +1,32 @@
-// src/hooks/useSync.ts — Compatibilidade (Cloud-Only via Cloudflare)
-import { useFinancialData } from '@/context/FinancialDataContext'
+// src/hooks/useSync.ts — Estado reativo e controle do motor de sincronização cloud (Pro)
+import { useCallback, useSyncExternalStore } from 'react'
+import { useAuth } from '@/context/AuthContext'
+import {
+  getSyncState,
+  subscribeSyncState,
+  syncWithCloud,
+} from '@/services/sync'
 
 export function useSync() {
-  const { isConfigured, isLoading, lastUpdated, refetch } = useFinancialData()
+  const { user, isPro } = useAuth()
+  const syncState = useSyncExternalStore(subscribeSyncState, getSyncState, getSyncState)
+
+  const syncNow = useCallback(async () => {
+    if (!user || !isPro) return { ok: false, pulled: 0, pushed: 0 }
+    return syncWithCloud(user.id, { force: true })
+  }, [user, isPro])
 
   return {
-    status: isConfigured ? 'synced' : 'unconfigured',
-    isSyncing: isLoading,
-    lastSyncAt: lastUpdated,
-    lastError: null,
+    status: !user || !isPro ? 'free' : syncState.status,
+    isSyncing: syncState.isSyncing,
+    lastSyncAt: syncState.lastSyncAt,
+    lastError: syncState.lastError,
+    pendingCount: syncState.pendingCount,
     isPaused: false,
-    syncNow: () => refetch(),
-    triggerSync: () => refetch(),
+    syncNow,
+    triggerSync: syncNow,
     pauseSync: () => {},
-    resumeSync: () => refetch(),
+    resumeSync: syncNow,
     overrideCloud: async () => ({ success: true }),
     overrideLocal: async () => ({ success: true }),
     togglePause: () => {},

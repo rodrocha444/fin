@@ -1,6 +1,5 @@
 // src/hooks/queries.ts — Hooks de consulta dedicados do TanStack Query v5
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useAuth } from '@/context/AuthContext'
 import { getBackendConfig } from '@/services/db'
 import { runLocalBootstrap } from '@/services/localDb'
 import { fetchAllRows } from '@/services/api/client'
@@ -110,11 +109,10 @@ export async function fetchPayees(): Promise<Payee[]> {
 export function useBootstrapQuery() {
   const queryClient = useQueryClient()
   const isConfigured = Boolean(getBackendConfig())
-  const { user } = useAuth()
 
   return useQuery<boolean>({
-    queryKey: [...QUERY_KEYS.bootstrap, user?.id ?? 'anon'],
-    enabled: isConfigured && Boolean(user),
+    queryKey: QUERY_KEYS.bootstrap,
+    enabled: isConfigured,
     staleTime: 1000 * 30,
     queryFn: async () => {
       const d = await runLocalBootstrap()
@@ -151,10 +149,9 @@ export function useBootstrapQuery() {
 // ── Opções comuns ────────────────────────────────────────────────────────────
 function useQueryOptions() {
   const isConfigured = Boolean(getBackendConfig())
-  const { user } = useAuth()
   const { isSuccess: isBootstrapped, isError: isBootstrapError } = useBootstrapQuery()
   return {
-    enabled: isConfigured && Boolean(user) && (isBootstrapped || isBootstrapError),
+    enabled: isConfigured && (isBootstrapped || isBootstrapError),
     staleTime: 1000 * 30,
     refetchOnWindowFocus: false,
   }

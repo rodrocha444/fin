@@ -33,3 +33,13 @@ dist-ssr
 # Dumps de migração (contêm credenciais)
 migrate-data.sql
 scripts/*.sql
+
+# Capacitor / Android build artifacts
+android/.gradle
+android/app/build
+android/build
+android/capacitor-cordova-android-plugins
+android/local.properties
+android/apk-out
+*.apk
+*.aab

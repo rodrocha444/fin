@@ -15,9 +15,18 @@
     "deploy": "tsc -b && vite build && wrangler deploy",
     "db:migrate": "wrangler d1 migrations apply fin-db --remote",
     "db:migrate:local": "wrangler d1 migrations apply fin-db --local",
-    "cf:types": "wrangler types"
+    "cf:types": "wrangler types",
+    "cap:sync": "tsc -b && vite build && cap sync android",
+    "cap:open:android": "cap open android",
+    "android:apk": "npm run cap:sync && DOCKER_BUILDKIT=1 docker build --platform=linux/amd64 -f Dockerfile.android --output type=local,dest=./android/apk-out ."
   },
   "dependencies": {
+    "@capacitor/android": "^9.0.0",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/core": "^9.0.0",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/share": "^9.0.2",
+    "@capacitor/status-bar": "^9.0.2",
     "@hookform/resolvers": "^5.7.1",
     "@paralleldrive/cuid2": "^3.3.0",
     "@tanstack/react-query": "^5.101.4",
@@ -37,6 +46,7 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.0.0",
     "@cloudflare/workers-types": "^5.20261201.1",
     "@tailwindcss/vite": "^4.3.3",
     "@types/node": "^24.13.3",

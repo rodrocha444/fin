@@ -1,8 +1,9 @@
-import React, { createContext, useContext, useEffect, useMemo, useCallback } from 'react'
+import React, { createContext, useContext, useEffect, useMemo, useCallback, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '@/context/AuthContext'
 import { syncAccountingStartDateWithRemote } from '@/utils/accountingPeriod'
 import { syncReportHiddenCategoriesWithRemote } from '@/utils/accountingRegime'
+import { setSyncFreeMode, syncWithCloud } from '@/services/sync'
 import {
   QUERY_KEYS,
   TABLE_INVALIDATION_MAP,
@@ -53,7 +54,8 @@ const FinancialDataContext = createContext<FinancialDataContextValue | null>(nul
 // ── Provider ─────────────────────────────────────────────────────────────────
 export const FinancialDataProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const queryClient = useQueryClient()
-  const { isConfigured, user } = useAuth()
+  const { isConfigured, user, isPro } = useAuth()
+  const syncDebounceRef = useRef<number | null>(null)
 
   const { isLoading: l0 } = useBootstrapQuery()
   const { data: accounts = [], isLoading: l1 } = useAccountsQuery()
@@ -66,18 +68,16 @@ export const FinancialDataProvider: React.FC<{ children: React.ReactNode }> = ({
   const { data: debtItems = [], isLoading: l8 } = useDebtItemsQuery()
   const { data: payees = [], isLoading: l9 } = usePayeesQuery()
 
-  const isLoading = user ? (l0 || l1 || l2 || l3 || l4 || l5 || l6 || l7 || l8 || l9) : false
+  const isLoading = l0 || l1 || l2 || l3 || l4 || l5 || l6 || l7 || l8 || l9
 
-  // ── Sincronização entre abas/dispositivos: BroadcastChannel + refetch em foco/online + polling leve ──
+  // ── Sincronização entre abas (Local-First — Free & Pro) ───────────────────
   useEffect(() => {
-    if (!user) return
-
     const invalidateTable = (table: string) => {
       const keysToInvalidate = TABLE_INVALIDATION_MAP[table] ?? TABLE_INVALIDATION_MAP.all
       for (const key of keysToInvalidate) {
         queryClient.invalidateQueries({ queryKey: key })
       }
-      if (table === 'payees') {
+      if (table === 'payees' || table === 'all') {
         syncAccountingStartDateWithRemote()
         syncReportHiddenCategoriesWithRemote()
       }
@@ -86,34 +86,31 @@ export const FinancialDataProvider: React.FC<{ children: React.ReactNode }> = ({
     const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('fin_data_sync') : null
     channel?.addEventListener('message', (e) => invalidateTable(e.data?.table ?? 'all'))
 
-    const refreshAll = () => {
-      if (document.visibilityState === 'visible') invalidateTable('all')
-    }
-    document.addEventListener('visibilitychange', refreshAll)
-    window.addEventListener('online', refreshAll)
-    const interval = window.setInterval(refreshAll, 60_000)
-
     return () => {
       channel?.close()
-      document.removeEventListener('visibilitychange', refreshAll)
-      window.removeEventListener('online', refreshAll)
-      window.clearInterval(interval)
     }
-  }, [user, queryClient])
+  }, [queryClient])
 
   // ── Barramento de eventos local — integração com notifyDataChanged() ────────
   useEffect(() => {
-    if (!user) return
-
     const handleLocalDataChanged = (e: Event) => {
-      const { table } = (e as CustomEvent<{ table: string }>).detail ?? {}
-      const keysToInvalidate = TABLE_INVALIDATION_MAP[table ?? 'all'] ?? TABLE_INVALIDATION_MAP.all
+      const detail = (e as CustomEvent<{ table?: string; action?: string }>).detail ?? {}
+      const table = detail.table ?? 'all'
+      const keysToInvalidate = TABLE_INVALIDATION_MAP[table] ?? TABLE_INVALIDATION_MAP.all
       for (const key of keysToInvalidate) {
         queryClient.invalidateQueries({ queryKey: key })
       }
-      if (table === 'payees') {
+      if (table === 'payees' || table === 'all') {
         syncAccountingStartDateWithRemote()
         syncReportHiddenCategoriesWithRemote()
+      }
+
+      // Agenda push incremental para a nuvem quando Pro e houve mutação real (não refresh)
+      if (user?.id && isPro && detail.action && detail.action !== 'refresh') {
+        if (syncDebounceRef.current) window.clearTimeout(syncDebounceRef.current)
+        syncDebounceRef.current = window.setTimeout(() => {
+          void syncWithCloud(user.id)
+        }, 1500)
       }
     }
 
@@ -122,8 +119,40 @@ export const FinancialDataProvider: React.FC<{ children: React.ReactNode }> = ({
     return () => {
       window.removeEventListener('fin_data_changed', handleLocalDataChanged)
       window.removeEventListener('finplan_data_changed', handleLocalDataChanged)
+      if (syncDebounceRef.current) {
+        window.clearTimeout(syncDebounceRef.current)
+        syncDebounceRef.current = null
+      }
     }
-  }, [user, queryClient])
+  }, [user?.id, isPro, queryClient])
+
+  // ── Sincronização bidirecional com a nuvem (Exclusivo Pro) ────────────────
+  useEffect(() => {
+    if (!user?.id || !isPro) {
+      setSyncFreeMode()
+      return
+    }
+
+    // Pull/push imediato ao ativar sessão Pro (hidrata dados do D1 na 1ª carga)
+    void syncWithCloud(user.id)
+
+    const triggerCloudSync = () => {
+      if (document.visibilityState === 'visible') {
+        void syncWithCloud(user.id)
+      }
+    }
+    const handleOnline = () => void syncWithCloud(user.id)
+
+    document.addEventListener('visibilitychange', triggerCloudSync)
+    window.addEventListener('online', handleOnline)
+    const interval = window.setInterval(triggerCloudSync, 60_000)
+
+    return () => {
+      document.removeEventListener('visibilitychange', triggerCloudSync)
+      window.removeEventListener('online', handleOnline)
+      window.clearInterval(interval)
+    }
+  }, [user?.id, isPro])
 
   // ── refetch manual (compatibilidade com chamadas existentes) ────────────────
   const refetch = useCallback(async (tableName?: string) => {

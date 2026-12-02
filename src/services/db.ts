@@ -127,12 +127,29 @@ export interface DbClient {
   }
 }
 
+let cachedAuthUserId: string | null | undefined = undefined
+
+/** Sincroniza em memória o userId ativo (evita requests HTTP repetidos em getSession()). */
+export function setActiveAuthUserId(userId: string | null): void {
+  cachedAuthUserId = userId
+}
+
 const client: DbClient = {
   from: (table) => new QueryBuilder(table),
   auth: {
     async getSession() {
-      const { data } = await authClient.getSession()
-      return { data: { session: data?.user ? { user: { id: data.user.id } } : null } }
+      if (cachedAuthUserId !== undefined) {
+        return { data: { session: cachedAuthUserId ? { user: { id: cachedAuthUserId } } : null } }
+      }
+      try {
+        const { data } = await authClient.getSession()
+        const id = data?.user?.id ?? null
+        cachedAuthUserId = id
+        return { data: { session: id ? { user: { id } } : null } }
+      } catch {
+        cachedAuthUserId = null
+        return { data: { session: null } }
+      }
     },
   },
 }

@@ -3,3 +3,9 @@ dist
 .git
 .DS_Store
 npm-debug.log*
+.wrangler
+android/.gradle
+android/app/build
+android/build
+*.apk
+*.aab

@@ -1,5 +1,6 @@
 // worker/auth.ts — Better Auth (D1) com compatibilidade para hashes bcrypt legados
 import { betterAuth } from 'better-auth'
+import { bearer } from 'better-auth/plugins'
 import { hashPassword, verifyPassword } from 'better-auth/crypto'
 import bcrypt from 'bcryptjs'
 import type { Env } from './env'
@@ -29,7 +30,15 @@ export function createAuth(env: Env, request?: Request) {
     secret: env.BETTER_AUTH_SECRET,
     baseURL: env.BETTER_AUTH_URL || origin,
     basePath: '/api/auth',
-    trustedOrigins: [...(origin ? [origin] : []), 'http://localhost:5444', ...trusted],
+    plugins: [bearer({ requireSignature: true })],
+    trustedOrigins: [
+      ...(origin ? [origin] : []),
+      'http://localhost:5444',
+      'https://localhost',
+      'http://localhost',
+      'capacitor://localhost',
+      ...trusted,
+    ],
     emailAndPassword: {
       enabled: true,
       autoSignIn: true,

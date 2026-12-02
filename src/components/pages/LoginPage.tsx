@@ -392,6 +392,16 @@ export default function LoginPage() {
                 Voltar para o login
               </button>
             )}
+
+            <div className="mt-4 pt-4 border-t border-slate-800/60">
+              <button
+                type="button"
+                onClick={() => navigate('/budget')}
+                className="text-xs text-slate-400 hover:text-slate-200 transition-colors"
+              >
+                Continuar sem conta (Plano Free 100% Local)
+              </button>
+            </div>
           </div>
         </div>
 

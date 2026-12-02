@@ -1,5 +1,6 @@
 // src/services/api/auth.ts — Serviços de Autenticação (Better Auth no Cloudflare Worker)
 import { authClient, type AuthUser, type AuthSession } from '@/services/authClient'
+import { getApiBaseUrl, isCloudApiConfigured, setMobileAuthToken } from '@/utils/platform'
 
 export type AuthChangeEvent = 'SIGNED_IN' | 'SIGNED_OUT' | 'PASSWORD_RECOVERY' | 'INITIAL_SESSION'
 type Listener = (event: AuthChangeEvent, session: AuthSession | null) => void
@@ -29,7 +30,8 @@ channel?.addEventListener('message', async (e) => {
 })
 
 function getAuthRedirectUrl(): string {
-  return `${window.location.origin}/?reset=1`
+  const base = getApiBaseUrl() || window.location.origin
+  return `${base}/?reset=1`
 }
 
 /** Token de recuperação de senha vindo do link de e-mail (?reset=1&token=...) */
@@ -69,8 +71,13 @@ export async function signUp(
 export async function resendSignUpConfirmation(_email: string): Promise<void> {}
 
 export async function signOut(): Promise<void> {
-  const { error } = await authClient.signOut()
-  if (error) throw error
+  try {
+    if (isCloudApiConfigured()) {
+      await authClient.signOut()
+    }
+  } finally {
+    setMobileAuthToken(null)
+  }
   emit('SIGNED_OUT', null)
 }
 
@@ -87,6 +94,7 @@ export async function updatePassword(password: string): Promise<void> {
 }
 
 export async function getSession(): Promise<AuthSession | null> {
+  if (!isCloudApiConfigured()) return null
   const { data } = await authClient.getSession()
   return toSession(data as any)
 }
