@@ -252,7 +252,7 @@ function CategoryRow({
 }) {
   const spent = Math.abs(row.activity || 0)
   const available = row.available || 0
-  const isOverspent = available < -0.005
+  const isOverspent = !isPastMonth && available < -0.005
 
   const availColor = isOverspent
     ? 'text-rose-400 bg-rose-950/60 border-rose-800/60'
