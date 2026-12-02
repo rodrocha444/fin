@@ -11,7 +11,7 @@ export const TABLES: Record<string, string[]> = {
   payees: ['id', 'user_id', 'created_at', 'updated_at', 'name', 'default_category_id', 'deleted_at'],
   debt_accounts: ['id', 'user_id', 'created_at', 'updated_at', 'name', 'phone', 'notes', 'color', 'is_active', 'deleted_at'],
   debt_items: ['id', 'user_id', 'created_at', 'updated_at', 'debt_account_id', 'description', 'type', 'amount', 'due_date', 'settled_date', 'status', 'notes', 'installment_group_id', 'installment_number', 'installment_total', 'total_amount', 'deleted_at'],
-  debt_item_changes: ['id', 'user_id', 'created_at', 'updated_at', 'debt_item_id', 'previous_amount', 'new_amount', 'changed_at', 'notes'],
+  debt_item_changes: ['id', 'user_id', 'created_at', 'updated_at', 'debt_item_id', 'previous_amount', 'new_amount', 'changed_at', 'notes', 'deleted_at'],
 }
 
 export const BOOLEAN_COLUMNS: Record<string, string[]> = {

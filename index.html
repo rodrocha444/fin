@@ -56,6 +56,30 @@
         }, false);
       }
     </script>
+    <script>
+      // Recuperação automática se o HTML em cache referenciar chunks antigos após novo deploy
+      (function () {
+        var RELOAD_KEY = 'fin_chunk_reload_at';
+        function reloadOnce() {
+          try {
+            var last = Number(sessionStorage.getItem(RELOAD_KEY) || 0);
+            if (Date.now() - last < 10000) return;
+            sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
+          } catch (e) {}
+          window.location.reload();
+        }
+        window.addEventListener('error', function (e) {
+          var target = e && e.target;
+          var src = target && (target.src || target.href);
+          if (typeof src === 'string' && src.indexOf('/assets/') !== -1) {
+            reloadOnce();
+          }
+        }, true);
+        if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+          navigator.serviceWorker.addEventListener('controllerchange', reloadOnce);
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -2,6 +2,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '@/context/AuthContext'
 import { getBackendConfig } from '@/services/db'
+import { runLocalBootstrap } from '@/services/localDb'
 import { fetchAllRows } from '@/services/api/client'
 import { applyRemoteAccountingStartDate, syncAccountingStartDateWithRemote } from '@/utils/accountingPeriod'
 import { applyRemoteReportHiddenCategories } from '@/utils/accountingRegime'
@@ -105,22 +106,7 @@ export async function fetchPayees(): Promise<Payee[]> {
     .map(rowToPayee)
 }
 
-interface BootstrapResponse {
-  data: {
-    accounts: any[]
-    category_groups: any[]
-    categories: any[]
-    budget_months: any[]
-    transactions: any[]
-    installment_groups: any[]
-    debt_accounts: any[]
-    debt_items: any[]
-    payees: any[]
-  } | null
-  error: { message: string; code?: string } | null
-}
-
-/** Carrega todas as tabelas iniciais em 1 único round-trip (/api/bootstrap) e hidrata o cache do TanStack Query */
+/** Carrega todas as tabelas iniciais do IndexedDB em uma única transação e hidrata o cache do TanStack Query */
 export function useBootstrapQuery() {
   const queryClient = useQueryClient()
   const isConfigured = Boolean(getBackendConfig())
@@ -131,23 +117,17 @@ export function useBootstrapQuery() {
     enabled: isConfigured && Boolean(user),
     staleTime: 1000 * 30,
     queryFn: async () => {
-      const res = await fetch('/api/bootstrap', { credentials: 'include' })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const payload = (await res.json()) as BootstrapResponse
-      if (payload.error || !payload.data) {
-        throw new Error(payload.error?.message || 'Erro ao carregar dados iniciais')
-      }
-      const d = payload.data
+      const d = await runLocalBootstrap()
 
       const accPeriodRow = d.payees.find(
         (r) => typeof r.id === 'string' && r.id.startsWith('system_accounting_period')
       )
-      const accountingStartDate = applyRemoteAccountingStartDate(accPeriodRow?.name ?? null)
+      const accountingStartDate = applyRemoteAccountingStartDate((accPeriodRow?.name as string) ?? null)
 
       const hiddenRow = d.payees.find(
         (r) => typeof r.id === 'string' && r.id.startsWith('system_report_hidden_categories')
       )
-      applyRemoteReportHiddenCategories(hiddenRow?.name ?? null)
+      applyRemoteReportHiddenCategories((hiddenRow?.name as string) ?? null)
 
       queryClient.setQueryData(QUERY_KEYS.accounts, d.accounts.map(rowToAccount))
       queryClient.setQueryData(QUERY_KEYS.categoryGroups, d.category_groups.map(rowToCategoryGroup))

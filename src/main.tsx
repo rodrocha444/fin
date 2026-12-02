@@ -6,20 +6,10 @@ import { queryClient } from './lib/queryClient'
 import './index.css'
 import App from './App'
 
-// Recupera automaticamente se um chunk antigo expirar após novo deploy
+// Recupera automaticamente se um chunk dinâmico antigo expirar após novo deploy
 window.addEventListener('vite:preloadError', () => {
   window.location.reload()
 })
-
-// Quando um novo Service Worker assume após deploy, recarrega para usar os assets novos
-if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
-  let reloading = false
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (reloading) return
-    reloading = true
-    window.location.reload()
-  })
-}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

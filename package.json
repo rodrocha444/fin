@@ -25,6 +25,7 @@
     "bcryptjs": "^3.0.3",
     "better-auth": "^1.7.29",
     "date-fns": "^4.4.0",
+    "dexie": "^4.4.7",
     "hono": "^4.13.23",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",

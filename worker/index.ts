@@ -57,8 +57,15 @@ app.delete('/api/backups', async (c) => {
 app.get('/api/health', (c) => c.json({ ok: true }))
 app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404))
 
-// Qualquer outra rota → assets (SPA)
-app.all('*', (c) => c.env.ASSETS.fetch(c.req.raw))
+// Assets ausentes retornam 404 real (nunca index.html com text/html); demais rotas servem a SPA
+app.all('*', (c) => {
+  const { pathname } = new URL(c.req.url)
+  if (pathname.startsWith('/assets/') || /\.(?:js|mjs|css|map|ico|png|svg|webp|woff2?)$/i.test(pathname)) {
+    return c.text('Not found', 404)
+  }
+  const indexUrl = new URL('/index.html', c.req.url)
+  return c.env.ASSETS.fetch(new Request(indexUrl, c.req.raw))
+})
 
 export default {
   fetch: app.fetch,

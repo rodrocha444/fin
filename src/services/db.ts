@@ -1,7 +1,8 @@
-// src/services/db.ts — Cliente de dados (Cloudflare Worker + D1)
-// Expõe a mesma superfície do query builder usada antes (from/select/insert/update/upsert/delete + filtros),
-// serializando a consulta para POST /api/db. O isolamento por usuário é feito no Worker (sessão Better Auth).
+// src/services/db.ts — Cliente de dados Local-First (IndexedDB via Dexie)
+// Expõe a mesma superfície do query builder (from/select/insert/update/upsert/delete + filtros),
+// executando todas as leituras e escritas localmente com soft-delete e outbox para sync cloud (Pro).
 import { authClient } from '@/services/authClient'
+import { runLocalQuery, requestPersistentStorage, type LocalQuerySpec } from '@/services/localDb'
 
 export interface DbError {
   message: string
@@ -14,25 +15,7 @@ export interface DbResult<T = any> {
   count?: number | null
 }
 
-type Filter =
-  | { kind: 'cond'; col: string; op: string; val: unknown; negate?: boolean }
-  | { kind: 'or'; expr: string }
-
-interface Spec {
-  table: string
-  op: 'select' | 'insert' | 'update' | 'delete' | 'upsert'
-  columns?: string
-  count?: boolean
-  head?: boolean
-  filters: Filter[]
-  order: { column: string; ascending: boolean }[]
-  limit?: number
-  range?: [number, number]
-  single?: 'single' | 'maybe'
-  values?: unknown
-  onConflict?: string
-  returning?: boolean
-}
+type Spec = LocalQuerySpec
 
 export const BACKEND_CONFIG = { url: '/api' } as const
 
@@ -125,24 +108,8 @@ export class QueryBuilder<T = any[]> implements PromiseLike<DbResult<T>> {
   }
 
   private async execute(): Promise<DbResult<T>> {
-    try {
-      const res = await fetch(`${BACKEND_CONFIG.url}/db`, {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(this.spec),
-      })
-      if (res.status === 401) {
-        return { data: null as T, error: { message: 'Não autenticado', code: 'UNAUTHENTICATED' } }
-      }
-      if (!res.ok) {
-        return { data: null as T, error: { message: `Erro do servidor (${res.status})`, code: String(res.status) } }
-      }
-      const json = (await res.json()) as DbResult<T>
-      return { data: (json.data ?? null) as T, error: json.error ?? null, count: json.count ?? null }
-    } catch (err) {
-      return { data: null as T, error: { message: err instanceof Error ? err.message : 'Falha de rede', code: 'NETWORK' } }
-    }
+    void requestPersistentStorage()
+    return runLocalQuery<T>(this.spec)
   }
 
   then<R1 = DbResult<T>, R2 = never>(
