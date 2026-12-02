@@ -1,0 +1,261 @@
+// src/components/organisms/BudgetHeroBreakdown.tsx — Demonstrativo expansível ("Raio-X") da composição do valor A Orçar
+import { CreditCard, Info } from 'lucide-react'
+import { formatCurrency } from '@/utils/format'
+import type { BudgetSummary, CardInvoiceSummary } from '@/types'
+
+interface BudgetHeroBreakdownProps {
+  summary: BudgetSummary
+  isFuture: boolean
+  isProjectedView: boolean
+  futureViewMode: 'accumulated' | 'isolated'
+  heroValue: number
+  heroLabel: string
+  onSelectCardInvoice?: (invoice: CardInvoiceSummary) => void
+}
+
+const round2 = (v: number) => {
+  const r = Math.round(v * 100) / 100
+  return Math.abs(r) < 0.005 ? 0 : r
+}
+
+function formatSigned(value: number, forceSign: '+' | '-' | 'auto' = 'auto'): string {
+  const clean = round2(value)
+  if (Math.abs(clean) < 0.005) return formatCurrency(0)
+  if (forceSign === '+') return `+${formatCurrency(Math.abs(clean))}`
+  if (forceSign === '-') return `-${formatCurrency(Math.abs(clean))}`
+  return clean > 0 ? `+${formatCurrency(clean)}` : `-${formatCurrency(Math.abs(clean))}`
+}
+
+export default function BudgetHeroBreakdown({
+  summary,
+  isFuture,
+  isProjectedView,
+  futureViewMode,
+  heroValue,
+  heroLabel,
+  onSelectCardInvoice,
+}: BudgetHeroBreakdownProps) {
+  const checkingBalance = round2(summary.checkingBalance ?? 0)
+  const pendingIncome = round2(summary.pendingExpectedIncome ?? 0)
+  const positiveAvailable = round2(summary.positiveAvailable ?? 0)
+  const invoicesDue = round2(summary.currentInvoicesDue ?? 0)
+  const openCards = (summary.cardInvoices ?? []).filter(c => c.remainingDue > 0.005)
+
+  const rollover = round2(summary.rolloverFromPreviousMonth ?? 0)
+  const futureExpectedIncome = round2(summary.totalExpectedIncome ?? 0)
+  const futureCombinedIncome = round2(pendingIncome + (summary.totalIncome ?? 0))
+  const otherFutureOutflows = isFuture
+    ? round2((summary.totalSpent ?? 0) + (summary.uncategorizedSpent ?? 0) - invoicesDue)
+    : 0
+
+  const totalColor =
+    heroValue > 0.005
+      ? 'text-emerald-400'
+      : heroValue < -0.005
+      ? 'text-rose-400'
+      : 'text-slate-300'
+
+  return (
+    <div className="mt-2.5 pt-2.5 border-t border-slate-800/90 text-[11px] sm:text-xs space-y-1.5 max-h-[42vh] overflow-y-auto pr-0.5 fade-in">
+      {!isFuture ? (
+        <>
+          {/* 1. Saldo em conta corrente */}
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-slate-300 truncate">Saldo em contas correntes</span>
+            <span
+              className={`font-semibold tabular-nums flex-shrink-0 ${
+                checkingBalance > 0.005
+                  ? 'text-emerald-400'
+                  : checkingBalance < -0.005
+                  ? 'text-rose-400'
+                  : 'text-slate-400'
+              }`}
+            >
+              {formatSigned(checkingBalance)}
+            </span>
+          </div>
+
+          {/* 2. Receitas a receber (apenas no modo Com Previsto) */}
+          {isProjectedView && (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-slate-300 truncate">Receitas a receber no mês</span>
+              <span
+                className={`font-semibold tabular-nums flex-shrink-0 ${
+                  pendingIncome > 0.005 ? 'text-emerald-400' : 'text-slate-500'
+                }`}
+              >
+                {formatSigned(pendingIncome, '+')}
+              </span>
+            </div>
+          )}
+
+          {/* 3. Reservado nos envelopes de categorias */}
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-slate-300 truncate">Disponível nos envelopes</span>
+            <span
+              className={`font-semibold tabular-nums flex-shrink-0 ${
+                positiveAvailable > 0.005 ? 'text-rose-300' : 'text-slate-500'
+              }`}
+            >
+              {formatSigned(positiveAvailable, '-')}
+            </span>
+          </div>
+
+          {/* 4. Reservado para faturas de cartão do mês */}
+          {(invoicesDue > 0.005 || openCards.length > 0) && (
+            <div className="space-y-1 pt-0.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-amber-200 font-medium flex items-center gap-1.5 min-w-0">
+                  <CreditCard className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+                  <span className="truncate">Reservado p/ faturas do mês</span>
+                </span>
+                <span className="font-semibold tabular-nums text-amber-300 flex-shrink-0">
+                  {formatSigned(invoicesDue, '-')}
+                </span>
+              </div>
+
+              {openCards.length > 0 && (
+                <div className="pl-4 space-y-0.5 border-l border-amber-500/30 ml-1.5">
+                  {openCards.map(card => (
+                    <button
+                      key={card.accountId}
+                      type="button"
+                      onClick={() => onSelectCardInvoice?.(card)}
+                      className="w-full flex items-center justify-between gap-2 py-0.5 text-[10px] sm:text-[11px] text-slate-400 hover:text-amber-200 transition-colors text-left cursor-pointer"
+                      title={`Toque para ver os lançamentos da fatura de ${card.accountName}`}
+                    >
+                      <span className="truncate">
+                        {card.accountName}
+                        {card.paymentDueDay ? ` · vence dia ${card.paymentDueDay}` : ''}
+                      </span>
+                      <span className="tabular-nums font-medium text-amber-300/90 flex-shrink-0">
+                        {formatCurrency(card.remainingDue)}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex items-start gap-1.5 p-2 rounded-lg bg-[#0e0e11] border border-amber-500/20 text-[10px] sm:text-[11px] text-slate-400 leading-snug">
+                <Info className="w-3.5 h-3.5 text-amber-400 flex-shrink-0 mt-0.5" />
+                <span>
+                  Compras no cartão já entraram na coluna <strong className="text-slate-200">Gasto</strong>, mas esse dinheiro segue na conta corrente até o pagamento da fatura.
+                </span>
+              </div>
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          {/* Mês Futuro: Com Saldos Anteriores vs Isolado */}
+          {futureViewMode === 'accumulated' ? (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-300 truncate">Saldo projetado anterior</span>
+                <span
+                  className={`font-semibold tabular-nums flex-shrink-0 ${
+                    rollover > 0.005
+                      ? 'text-emerald-400'
+                      : rollover < -0.005
+                      ? 'text-rose-400'
+                      : 'text-slate-400'
+                  }`}
+                >
+                  {formatSigned(rollover)}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-300 truncate">Receitas previstas no mês</span>
+                <span
+                  className={`font-semibold tabular-nums flex-shrink-0 ${
+                    futureCombinedIncome > 0.005 ? 'text-emerald-400' : 'text-slate-500'
+                  }`}
+                >
+                  {formatSigned(futureCombinedIncome, '+')}
+                </span>
+              </div>
+            </>
+          ) : (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-slate-300 truncate">Receita prevista no mês</span>
+              <span
+                className={`font-semibold tabular-nums flex-shrink-0 ${
+                  futureExpectedIncome > 0.005 ? 'text-emerald-400' : 'text-slate-500'
+                }`}
+              >
+                {formatSigned(futureExpectedIncome, '+')}
+              </span>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-slate-300 truncate">Disponível nos envelopes</span>
+            <span
+              className={`font-semibold tabular-nums flex-shrink-0 ${
+                positiveAvailable > 0.005 ? 'text-rose-300' : 'text-slate-500'
+              }`}
+            >
+              {formatSigned(positiveAvailable, '-')}
+            </span>
+          </div>
+
+          {invoicesDue > 0.005 && (
+            <div className="space-y-1 pt-0.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-amber-200 font-medium flex items-center gap-1.5 min-w-0">
+                  <CreditCard className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+                  <span className="truncate">Faturas previstas no mês</span>
+                </span>
+                <span className="font-semibold tabular-nums text-amber-300 flex-shrink-0">
+                  {formatSigned(invoicesDue, '-')}
+                </span>
+              </div>
+
+              {openCards.length > 0 && (
+                <div className="pl-4 space-y-0.5 border-l border-amber-500/30 ml-1.5">
+                  {openCards.map(card => (
+                    <button
+                      key={card.accountId}
+                      type="button"
+                      onClick={() => onSelectCardInvoice?.(card)}
+                      className="w-full flex items-center justify-between gap-2 py-0.5 text-[10px] sm:text-[11px] text-slate-400 hover:text-amber-200 transition-colors text-left cursor-pointer"
+                      title={`Toque para ver os lançamentos previstos de ${card.accountName}`}
+                    >
+                      <span className="truncate">
+                        {card.accountName}
+                        {card.paymentDueDay ? ` · vence dia ${card.paymentDueDay}` : ''}
+                      </span>
+                      <span className="tabular-nums font-medium text-amber-300/90 flex-shrink-0">
+                        {formatCurrency(card.remainingDue)}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {Math.abs(otherFutureOutflows) > 0.005 && (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-slate-300 truncate">Despesas em conta agendadas</span>
+              <span className="font-semibold tabular-nums text-rose-300 flex-shrink-0">
+                {otherFutureOutflows > 0
+                  ? formatSigned(otherFutureOutflows, '-')
+                  : formatSigned(Math.abs(otherFutureOutflows), '+')}
+              </span>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Linha final de fechamento */}
+      <div className="pt-1.5 border-t border-slate-800/90 flex items-center justify-between gap-2 font-bold">
+        <span className="text-slate-200 truncate">= {heroLabel}</span>
+        <span className={`tabular-nums flex-shrink-0 ${totalColor}`}>
+          {formatCurrency(heroValue)}
+        </span>
+      </div>
+    </div>
+  )
+}

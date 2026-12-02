@@ -8,6 +8,7 @@ import {
   Loader2,
   HelpCircle,
   ChevronDown,
+  ChevronUp,
   ArrowUpRight,
   Layers,
   Tags,
@@ -22,6 +23,8 @@ import MonthNavigator from '@/components/atoms/MonthNavigator'
 import PendingIssuesCard from '@/components/organisms/PendingIssuesCard'
 import CategoryTransactionsModal from '@/components/organisms/CategoryTransactionsModal'
 import AdjustEnvelopeModal from '@/components/organisms/AdjustEnvelopeModal'
+import BudgetHeroBreakdown from '@/components/organisms/BudgetHeroBreakdown'
+import BudgetCardInvoiceModal from '@/components/organisms/BudgetCardInvoiceModal'
 import Modal from '@/components/atoms/Modal'
 import type {
   Category,
@@ -188,6 +191,19 @@ function IncomeGroupRow({
 }) {
   const [open, setOpen] = useState(true)
 
+  const totalReceived = row.totalReceived || 0
+  const totalToReceive =
+    Math.round(
+      row.categories.reduce(
+        (sum, cat) => sum + Math.max(0, Math.round((cat.expected - cat.received) * 100) / 100),
+        0
+      ) * 100
+    ) / 100
+  const hasTotalToReceive = totalToReceive > 0.005
+  const totalToReceiveColor = hasTotalToReceive
+    ? 'text-emerald-400'
+    : 'text-slate-500 font-normal'
+
   return (
     <div className="rounded-xl border border-slate-800 budget-group-card overflow-hidden">
       <table className="w-full table-fixed">
@@ -197,7 +213,7 @@ function IncomeGroupRow({
             className={`cursor-pointer select-none bg-emerald-950/60 hover:bg-emerald-950/80 active:bg-emerald-900/50 transition-colors group/grow border-emerald-900/50 ${open ? 'border-b' : 'border-b-0'}`}
             onClick={() => setOpen(o => !o)}
           >
-            <td colSpan={isPastMonth ? 2 : 3} className="py-2.5 px-3 sm:px-4">
+            <td className="py-2.5 pl-3 sm:pl-4 pr-2">
               <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
                 <div className="w-1 h-3.5 sm:h-4 rounded-full bg-emerald-500 flex-shrink-0" />
                 <span className="text-emerald-400 group-hover/grow:text-emerald-200 transition-transform flex-shrink-0">
@@ -211,6 +227,28 @@ function IncomeGroupRow({
                 </span>
               </div>
             </td>
+
+            {/* Subtotal Recebido */}
+            <td
+              className={`py-2.5 text-right select-none ${isPastMonth ? 'pl-2 pr-3 sm:pr-4' : 'px-2'}`}
+              title="Subtotal recebido neste grupo"
+            >
+              <span className="text-xs sm:text-sm font-bold tabular-nums text-emerald-100">
+                {totalReceived > 0.005 ? formatCurrency(totalReceived) : <span className="text-slate-500 font-normal">R$ 0,00</span>}
+              </span>
+            </td>
+
+            {/* Subtotal A Receber (oculto em meses finalizados) */}
+            {!isPastMonth && (
+              <td
+                className="py-2.5 pl-2 pr-3 sm:pr-4 text-right select-none"
+                title="Subtotal a receber neste grupo"
+              >
+                <span className={`inline-block pr-2.5 text-xs sm:text-sm font-bold tabular-nums ${totalToReceiveColor}`}>
+                  {hasTotalToReceive ? formatCurrency(totalToReceive) : 'R$ 0,00'}
+                </span>
+              </td>
+            )}
           </tr>
           {open &&
             row.categories.map(c => (
@@ -462,6 +500,8 @@ export default function BudgetPage() {
   } | null>(null)
   const [savingCategoryId, setSavingCategoryId] = useState<string | null>(null)
   const [showHelpModal, setShowHelpModal] = useState(false)
+  const [showHeroBreakdown, setShowHeroBreakdown] = useState(false)
+  const [selectedInvoiceAccountId, setSelectedInvoiceAccountId] = useState<string | null>(null)
   const [viewMode, setViewMode] = useState<'projected' | 'cash'>(() => {
     try {
       const saved = localStorage.getItem('fin_budget_view_mode')
@@ -528,6 +568,7 @@ export default function BudgetPage() {
     setShowMenu(false)
     setSelectedCategoryModal(null)
     setAdjustEnvelopeData(null)
+    setSelectedInvoiceAccountId(null)
     setMonth(newMonth)
   }
 
@@ -670,6 +711,18 @@ export default function BudgetPage() {
       : heroValue < -0.005
       ? 'border-rose-800/50 shadow-rose-950/20'
       : 'border-slate-700/60'
+
+  const heroTitleLabel = isFuture
+    ? futureViewMode === 'accumulated'
+      ? 'Projetado Acumulado'
+      : 'A Orçar no Mês'
+    : isProjectedView
+    ? 'A Orçar no Mês'
+    : 'Disponível em Caixa'
+
+  const selectedInvoice = selectedInvoiceAccountId
+    ? summary?.cardInvoices?.find(c => c.accountId === selectedInvoiceAccountId) ?? null
+    : null
 
   return (
     <div className="flex flex-col h-full">
@@ -883,21 +936,39 @@ export default function BudgetPage() {
                   /* Regime de Caixa */
                   <div className="flex flex-col min-w-0 flex-1">
                     <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 flex items-center gap-1 mb-0.5">
-                      {isFuture
-                        ? (futureViewMode === 'accumulated' ? 'Projetado Acumulado' : 'A Orçar no Mês')
-                        : (isProjectedView ? 'A Orçar no Mês' : 'Disponível em Caixa')}
+                      {heroTitleLabel}
                       <button
                         type="button"
                         onClick={() => setShowHelpModal(true)}
-                        className="text-slate-500 hover:text-indigo-400 transition-colors"
+                        className="text-slate-500 hover:text-indigo-400 transition-colors cursor-pointer"
                         title="Como funciona o Orçamento?"
                       >
                         <HelpCircle className="w-3 h-3" />
                       </button>
                     </span>
-                    <span className={`text-xl sm:text-2xl font-extrabold tabular-nums tracking-tight leading-none ${heroColor}`}>
-                      {formatCurrency(heroValue)}
-                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowHeroBreakdown(v => !v)}
+                      aria-expanded={showHeroBreakdown}
+                      className="group/hero flex flex-col items-start text-left cursor-pointer"
+                      title={
+                        showHeroBreakdown
+                          ? 'Toque para ocultar a composição do cálculo'
+                          : 'Toque para ver como chegamos neste valor'
+                      }
+                    >
+                      <span className={`text-xl sm:text-2xl font-extrabold tabular-nums tracking-tight leading-none ${heroColor}`}>
+                        {formatCurrency(heroValue)}
+                      </span>
+                      <span className="mt-1 inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-medium text-slate-400 group-hover/hero:text-indigo-300 transition-colors">
+                        <span>{showHeroBreakdown ? 'Ocultar cálculo' : 'Ver composição do cálculo'}</span>
+                        {showHeroBreakdown ? (
+                          <ChevronUp className="w-3 h-3 text-indigo-400 flex-shrink-0" />
+                        ) : (
+                          <ChevronDown className="w-3 h-3 text-indigo-400 flex-shrink-0" />
+                        )}
+                      </span>
+                    </button>
                   </div>
                 )}
 
@@ -963,6 +1034,19 @@ export default function BudgetPage() {
                   )}
                 </div>
               </div>
+
+              {/* Demonstrativo expansível ("Raio-X" do valor A Orçar) */}
+              {!isAccrual && showHeroBreakdown && (
+                <BudgetHeroBreakdown
+                  summary={summary}
+                  isFuture={isFuture}
+                  isProjectedView={isProjectedView}
+                  futureViewMode={futureViewMode}
+                  heroValue={heroValue}
+                  heroLabel={heroTitleLabel}
+                  onSelectCardInvoice={inv => setSelectedInvoiceAccountId(inv.accountId)}
+                />
+              )}
             </div>
           </div>
         )}
@@ -1156,6 +1240,16 @@ export default function BudgetPage() {
         />
       )}
 
+      {/* Modal de Detalhes e Pagamento de Fatura (aberto a partir do Raio-X do Hero) */}
+      {selectedInvoice && (
+        <BudgetCardInvoiceModal
+          month={month}
+          isFuture={isFuture}
+          invoice={selectedInvoice}
+          onClose={() => setSelectedInvoiceAccountId(null)}
+        />
+      )}
+
       {/* Modal para Adicionar Valor ou Ajustar Envelope */}
       {adjustEnvelopeData && (
         <AdjustEnvelopeModal
@@ -1200,32 +1294,41 @@ export default function BudgetPage() {
               <span className="text-slate-100 font-semibold text-base">Entenda o Orçamento</span>
             </div>
           }
+          footer={
+            <button
+              type="button"
+              onClick={() => setShowHelpModal(false)}
+              className="btn-primary w-full py-2.5 text-xs font-semibold"
+            >
+              Entendido, fechar
+            </button>
+          }
         >
           <div className="p-5 space-y-4 text-xs leading-relaxed text-slate-300">
-            <div className="p-3.5 bg-indigo-950/30 border border-indigo-500/30 rounded-2xl space-y-2">
+            <div className="p-3.5 bg-[#101322] border border-indigo-500/30 rounded-2xl space-y-2">
               <h4 className="font-bold text-slate-100 flex items-center gap-1.5 text-sm">
-                💡 Como funciona o saldo a orçar?
+                💡 Como funciona o saldo no topo?
               </h4>
               <p className="text-slate-300 text-[11px] leading-relaxed">
-                Você pode planejar todos os seus gastos do mês antes mesmo do salário cair na conta.
+                Indica quanto vai <strong>sobrar na conta corrente no fim do mês</strong>, considerando apenas compromissos daquele mês. Toque no valor ou em <strong>Ver composição do cálculo</strong> para abrir a conta linha por linha.
               </p>
               <div className="space-y-1.5 pt-1 text-[11px]">
                 <div className="flex items-start gap-1.5">
                   <span className="text-indigo-400 font-bold whitespace-nowrap">• Com Previsto:</span>
                   <span className="text-slate-300">
-                    Soma o caixa livre com as receitas ainda <strong>A Receber</strong> no mês, permitindo distribuir os envelopes até zerar (<strong>R$ 0,00</strong>).
+                    Exibe <strong>A Orçar no Mês</strong> — soma o saldo das contas correntes com as receitas ainda <strong>A Receber</strong> e desconta o <strong>Disponível</strong> positivo dos envelopes e as faturas que vencem no mês.
                   </span>
                 </div>
                 <div className="flex items-start gap-1.5">
                   <span className="text-indigo-400 font-bold whitespace-nowrap">• Em Caixa:</span>
                   <span className="text-slate-300">
-                    Mostra apenas o saldo livre já disponível nas contas correntes, descontando o reservado nos envelopes e faturas de cartão em aberto.
+                    Exibe <strong>Disponível em Caixa</strong> — considera apenas o saldo já disponível hoje nas contas correntes, descontando os envelopes positivos e as faturas que vencem no mês (sem contar receitas futuras).
                   </span>
                 </div>
                 <div className="flex items-start gap-1.5 pt-1.5 border-t border-indigo-900/40">
                   <span className="text-indigo-400 font-bold whitespace-nowrap">• Meses Futuros:</span>
                   <span className="text-slate-300">
-                    Alterne entre <strong>Com Saldos Anteriores</strong> (acumula sobras e déficits projetados dos meses anteriores) e <strong>Isolado no Mês</strong> (considera apenas as receitas e despesas previstas deste mês).
+                    Alterne entre <strong>Com Saldos Anteriores</strong> (<strong>Projetado Acumulado</strong>, carregando sobras ou déficits projetados dos meses anteriores) e <strong>Isolado no Mês</strong> (<strong>A Orçar no Mês</strong> considerando apenas receitas previstas, envelopes, faturas previstas e despesas agendadas daquele mês).
                   </span>
                 </div>
               </div>
@@ -1236,39 +1339,37 @@ export default function BudgetPage() {
                 Como ler e editar os Envelopes:
               </h4>
 
-              <div className="space-y-2.5 bg-slate-950/60 p-3.5 rounded-2xl border border-slate-800">
+              <div className="space-y-2.5 bg-slate-950 p-3.5 rounded-2xl border border-slate-800">
                 <div>
                   <span className="font-bold text-indigo-300">Despesas — Gasto e Disponível:</span>
                   <p className="text-[11px] text-slate-400 mt-0.5">
-                    <strong>Gasto</strong> mostra o total já lançado no mês (toque na categoria ou no valor para ver as transações). <strong>Disponível</strong> é o saldo restante no envelope: verde indica saldo livre e vermelho indica estouro. Toque no valor de <strong>Disponível</strong> para ajustar pelo <strong>Saldo Disponível</strong> ou pelo <strong>Teto Orçado</strong>.
+                    <strong>Gasto</strong> soma as despesas do mês (no cartão de crédito, conforme o mês de vencimento da fatura — toque na categoria ou no valor para ver os lançamentos). <strong>Disponível</strong> é o saldo restante no envelope: verde indica saldo livre e vermelho indica estouro. Toque em <strong>Disponível</strong> para ajustar pelo <strong>Saldo Disponível</strong> ou pelo <strong>Teto Orçado</strong>.
+                  </p>
+                </div>
+                <div className="border-t border-slate-800 pt-2.5">
+                  <span className="font-bold text-amber-300">Faturas de Cartão e Composição do Cálculo:</span>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    Compras no cartão entram em <strong>Gasto</strong> nas categorias pelo mês de vencimento da fatura (compras após o dia de fechamento vão para a fatura do mês seguinte). Como o dinheiro permanece na conta corrente até o pagamento, esse valor fica reservado automaticamente. Toque no valor do topo (<strong>Ver composição do cálculo</strong>) para ver o total retido por cartão, abrir os lançamentos da fatura ou registrar o pagamento.
                   </p>
                 </div>
                 <div className="border-t border-slate-800 pt-2.5">
                   <span className="font-bold text-emerald-300">Receitas — Recebido e A Receber:</span>
                   <p className="text-[11px] text-slate-400 mt-0.5">
-                    <strong>Recebido</strong> mostra o que já entrou no mês. <strong>A Receber</strong> é o previsto que ainda vai entrar e alimenta o modo <strong>Com Previsto</strong>. Toque no valor para ajustar o <strong>A Receber</strong> ou a <strong>Meta Prevista</strong>.
+                    <strong>Recebido</strong> mostra o que já entrou no mês (toque para ver os lançamentos). <strong>A Receber</strong> é o previsto restante que alimenta o modo <strong>Com Previsto</strong>. Toque em <strong>A Receber</strong> para ajustar pelo valor <strong>A Receber</strong> ou pela <strong>Meta Prevista</strong>.
                   </p>
                 </div>
                 <div className="border-t border-slate-800 pt-2.5">
                   <span className="font-bold text-slate-200">Meses Finalizados:</span>
                   <p className="text-[11px] text-slate-400 mt-0.5">
-                    Meses anteriores ao atual exibem apenas os valores realizados (<strong>Gasto</strong> e <strong>Recebido</strong>), ocultando o planejamento.
+                    Meses anteriores ao atual exibem apenas os valores realizados (<strong>Gasto</strong> e <strong>Recebido</strong>), ocultando o resumo do topo e as colunas de planejamento.
                   </p>
                 </div>
               </div>
             </div>
 
-            <div className="p-3 bg-emerald-950/20 border border-emerald-800/40 rounded-xl text-[11px] text-emerald-300">
-              🎯 <strong>A Regra de Ouro do Orçamento Base Zero:</strong> Distribua seu dinheiro até o valor a orçar ficar <strong>R$ 0,00</strong>. Assim cada real da sua receita tem uma destinação definida!
+            <div className="p-3 bg-[#091a14] border border-emerald-800/40 rounded-xl text-[11px] text-emerald-300">
+              🎯 <strong>A Regra de Ouro do Orçamento Base Zero:</strong> Distribua seus envelopes até <strong>A Orçar no Mês</strong> ficar em <strong>R$ 0,00</strong> — assim cada real da sua receita tem uma destinação definida.
             </div>
-
-            <button
-              type="button"
-              onClick={() => setShowHelpModal(false)}
-              className="btn-primary w-full py-2.5 text-xs font-semibold mt-2"
-            >
-              Entendido, fechar
-            </button>
           </div>
         </Modal>
       )}

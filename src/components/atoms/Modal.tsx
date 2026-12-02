@@ -16,6 +16,7 @@ export interface ModalProps {
   closeOnOverlayClick?: boolean
   closeOnEsc?: boolean
   className?: string
+  headerClassName?: string
   contentClassName?: string
   initialFocusRef?: React.RefObject<HTMLElement | null>
   zIndex?: string
@@ -86,6 +87,7 @@ export default function Modal({
   closeOnOverlayClick = true,
   closeOnEsc = true,
   className = '',
+  headerClassName = '',
   contentClassName = '',
   initialFocusRef,
   zIndex,
@@ -248,7 +250,7 @@ export default function Modal({
 
         {/* Cabeçalho do Modal (se houver título ou botão fechar) */}
         {(title || !hideCloseButton || headerRight) && (
-          <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800/80 flex-shrink-0 print:hidden">
+          <div className={`flex items-center justify-between border-b border-slate-800/80 flex-shrink-0 print:hidden ${headerClassName || 'px-5 py-4'}`}>
             <div className="flex items-center gap-2.5 min-w-0 pr-2">
               {icon && <div className="flex-shrink-0">{icon}</div>}
               <div className="min-w-0">
@@ -282,13 +284,13 @@ export default function Modal({
         )}
 
         {/* Conteúdo principal */}
-        <div className={`flex-1 overflow-y-auto print:overflow-visible print:h-auto print:p-0 print:m-0 print:block ${contentClassName}`}>
+        <div className={`flex-1 overflow-y-auto ${!footer && !contentClassName.includes('pb-') ? 'pb-[env(safe-area-inset-bottom)] sm:pb-0' : ''} print:overflow-visible print:h-auto print:p-0 print:m-0 print:block ${contentClassName}`}>
           {children}
         </div>
 
         {/* Rodapé opcional */}
         {footer && (
-          <div className="px-5 py-3.5 border-t border-slate-800/80 bg-slate-950/40 flex-shrink-0 print:hidden">
+          <div className="px-5 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:py-3.5 border-t border-slate-800/80 bg-slate-950/40 flex-shrink-0 print:hidden">
             {footer}
           </div>
         )}

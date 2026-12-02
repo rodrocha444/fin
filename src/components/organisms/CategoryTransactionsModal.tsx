@@ -9,7 +9,6 @@ import {
   Trash2,
   Pencil,
   CreditCard,
-  Layers,
 } from 'lucide-react'
 import { useFinancialData } from '@/context/FinancialDataContext'
 import { useCategoryMonthTransactions } from '@/hooks/useTransactions'
@@ -79,7 +78,7 @@ export default function CategoryTransactionsModal({
   onClose,
 }: CategoryTransactionsModalProps) {
   const { accounts, installmentGroups = [], categories = [] } = useFinancialData()
-  const hookTxs = useCategoryMonthTransactions(category?.id, month, regime) ?? []
+  const hookTxs = useCategoryMonthTransactions(category?.id, month, regime, isIncome) ?? []
   const rawTransactions = customTransactions ?? hookTxs
   const confirm = useConfirm()
 
@@ -248,16 +247,7 @@ export default function CategoryTransactionsModal({
 
   const titleText = customTitle || category?.name || 'Extrato de Lançamentos'
   const descriptionText =
-    customDescription ||
-    (regime
-      ? `Transações em ${monthLabel} · ${
-          regime === 'accrual' ? 'Regime de Competência' : 'Regime de Caixa'
-        }`
-      : `Transações em ${monthLabel}`)
-
-  const totalInstallmentGroupsCount = useMemo(() => {
-    return consolidatedItems.filter(i => i.kind === 'installmentGroup').length
-  }, [consolidatedItems])
+    customDescription || (regime === 'accrual' ? 'Regime de Competência' : undefined)
 
   return (
     <>
@@ -265,9 +255,11 @@ export default function CategoryTransactionsModal({
         isOpen={true}
         onClose={onClose}
         size="2xl"
+        headerClassName="px-4 sm:px-5 py-2.5 sm:py-3"
+        contentClassName="overflow-hidden flex flex-col pb-0"
         title={
           <div className="flex items-center gap-2 flex-wrap">
-            <h2 className="font-semibold text-slate-100 text-base sm:text-lg">
+            <h2 className="font-semibold text-slate-100 text-base sm:text-lg leading-tight">
               {titleText}
             </h2>
             <span
@@ -279,12 +271,6 @@ export default function CategoryTransactionsModal({
             >
               {isIncome ? 'Receitas' : 'Despesas'}
             </span>
-            {totalInstallmentGroupsCount > 0 && (
-              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-violet-950/80 text-violet-300 border border-violet-800/50 flex items-center gap-1">
-                <Layers className="w-3 h-3" />
-                <span>Parcelas Agrupadas</span>
-              </span>
-            )}
           </div>
         }
         description={descriptionText}
@@ -302,14 +288,14 @@ export default function CategoryTransactionsModal({
           </button>
         }
       >
-        <div className="flex flex-col h-full">
+        <div className="flex flex-col h-full min-h-0">
           {/* Resumo Financeiro no Topo do Modal */}
-          <div className="p-4 sm:p-5 border-b border-slate-800/60 flex-shrink-0 space-y-3">
+          <div className="px-4 pt-2 pb-2.5 sm:px-5 sm:pt-2.5 sm:pb-3 border-b border-slate-800/60 flex-shrink-0 space-y-2.5">
             {isBudgetView ? (
               <div
                 className={`grid ${
                   isIncome ? 'grid-cols-1' : 'grid-cols-3'
-                } gap-2 sm:gap-3 p-3 bg-slate-950/60 rounded-xl border border-slate-800/80`}
+                } gap-2 sm:gap-3 px-3 py-2.5 bg-slate-950/60 rounded-xl border border-slate-800/80`}
               >
                 {!isIncome && (
                   <div>
@@ -404,7 +390,7 @@ export default function CategoryTransactionsModal({
           </div>
 
           {/* Lista de Transações com Agrupamento de Parcelas */}
-          <div className="flex-1 overflow-y-auto divide-y divide-slate-800/40">
+          <div className="flex-1 overflow-y-auto divide-y divide-slate-800/40 pb-[env(safe-area-inset-bottom)] sm:pb-0">
             {filteredItems.length === 0 ? (
               <div className="py-16 px-4 text-center text-slate-500 text-xs">
                 <Receipt className="w-9 h-9 text-slate-700 mx-auto mb-2.5" />

@@ -7,7 +7,7 @@ import {
 } from '@/hooks/queries'
 import { compareTransactionsByDate } from '@/utils/format'
 import { buildGroupPurchaseMonthMap, type AccountingRegime } from '@/utils/accountingRegime'
-import { toMonthKey } from '@/services/api/budget'
+import { toMonthKey, getExpenseEffectiveMonth } from '@/services/api/budget'
 import type { Transaction } from '@/types'
 
 export interface CreditCardPurchase {
@@ -97,38 +97,64 @@ export function useAccountTransactionsWithScheduled(accountId: string | undefine
 export function useCategoryMonthTransactions(
   categoryId: string | undefined,
   month: string,
-  regime: AccountingRegime = 'cash'
+  regime: AccountingRegime = 'cash',
+  isIncome?: boolean
 ): Transaction[] | undefined {
   const { data: transactions = [], isLoading: l1 } = useTransactionsQuery()
   const { data: installmentGroups = [], isLoading: l2 } = useInstallmentGroupsQuery()
-  const isLoading = l1 || l2
+  const { data: accounts = [], isLoading: l3 } = useAccountsQuery()
+  const isLoading = l1 || l2 || l3
 
   return useMemo(() => {
     if (isLoading && transactions.length === 0) return undefined
     if (!categoryId) return []
 
-    if (regime === 'accrual') {
-      const groupMonthMap = buildGroupPurchaseMonthMap(transactions, installmentGroups)
-      return transactions
-        .filter(t => {
-          if (t.categoryId !== categoryId) return false
-          if (t.installmentGroupId) {
-            const purchaseMonth = groupMonthMap.get(t.installmentGroupId)
-            return purchaseMonth === month
-          }
-          const txMonth = toMonthKey(new Date(t.date))
-          return txMonth === month
-        })
-        .sort(compareTransactionsByDate)
-    }
+    const accountMap = new Map(accounts.map(a => [a.id!, a]))
+    const groupMonthMap =
+      regime === 'accrual'
+        ? buildGroupPurchaseMonthMap(transactions, installmentGroups)
+        : undefined
 
     return transactions
       .filter(t => {
         if (t.categoryId !== categoryId) return false
-        return toMonthKey(new Date(t.date)) === month
+
+        let matchesExpense = false
+        let matchesIncome = false
+
+        if (t.type === 'expense') {
+          const acc = t.accountId ? accountMap.get(t.accountId) : undefined
+          matchesExpense = acc?.type !== 'off_budget'
+        } else if (t.type === 'income') {
+          const acc = t.accountId ? accountMap.get(t.accountId) : undefined
+          matchesIncome = acc?.type !== 'off_budget'
+        } else if (t.type === 'transfer') {
+          const fromAcc = t.accountId ? accountMap.get(t.accountId) : undefined
+          const toAcc = t.transferAccountId ? accountMap.get(t.transferAccountId) : undefined
+          matchesExpense = fromAcc?.type !== 'off_budget' && toAcc?.type === 'off_budget'
+          matchesIncome = fromAcc?.type === 'off_budget' && toAcc?.type !== 'off_budget'
+        }
+
+        if (isIncome === true) {
+          if (!matchesIncome) return false
+          return toMonthKey(t.date) === month
+        }
+
+        if (isIncome === false) {
+          if (!matchesExpense) return false
+          return getExpenseEffectiveMonth(t, regime, groupMonthMap, accountMap) === month
+        }
+
+        if (matchesExpense) {
+          return getExpenseEffectiveMonth(t, regime, groupMonthMap, accountMap) === month
+        }
+        if (matchesIncome) {
+          return toMonthKey(t.date) === month
+        }
+        return false
       })
       .sort(compareTransactionsByDate)
-  }, [transactions, installmentGroups, categoryId, month, regime, isLoading])
+  }, [transactions, installmentGroups, accounts, categoryId, month, regime, isIncome, isLoading])
 }
 
 /** Transações de um mês (YYYY-MM), consolidando rateios para o extrato */

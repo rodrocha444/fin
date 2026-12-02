@@ -409,7 +409,7 @@ export async function coverMonthSpent(
  *   • Parcelas → mês de início do grupo
  *   • Outros → mês da data da transação
  */
-function getExpenseEffectiveMonth(
+export function getExpenseEffectiveMonth(
   tx: Transaction,
   regime: AccountingRegime,
   groupMonthMap?: Map<string, string>,
@@ -947,7 +947,6 @@ export function calculateBudgetSummary(
   // ── Mês futuro (Regime de Caixa): passada única O(N) + encadeamento O(M) ──
   const ccAccounts = accounts.filter(a => a.type === 'credit_card' && a.isActive !== false && a.id)
   const ccRunningDebt = new Map<string, number>()
-  const ccDeltaByMonth = new Map<string, Map<string, number>>() // month -> (cardId -> delta)
   const ccSelectedStats = new Map<
     string,
     { chargesBeforeM: number; chargesInM: number; paymentsBeforeM: number; paymentsInM: number }
@@ -962,13 +961,6 @@ export function calculateBudgetSummary(
   const addCCMonthDelta = (txMonth: string, cardId: string, delta: number) => {
     if (txMonth <= curMonth) {
       ccRunningDebt.set(cardId, (ccRunningDebt.get(cardId) ?? 0) + delta)
-    } else {
-      let mMap = ccDeltaByMonth.get(txMonth)
-      if (!mMap) {
-        mMap = new Map()
-        ccDeltaByMonth.set(txMonth, mMap)
-      }
-      mMap.set(cardId, (mMap.get(cardId) ?? 0) + delta)
     }
   }
 
@@ -1122,8 +1114,6 @@ export function calculateBudgetSummary(
 
   // Iterar de curMonth+1 até o mês selecionado (inclusive) em O(M)
   let m = shiftMonth(curMonth, 1)
-  let prevCCDebt = curCCDebt
-  let selectedMonthCC = 0
   let selectedMonthPositiveAvail = 0
   let selectedMonthTotalBudgeted = 0
   let selectedMonthTotalExpectedIncome = 0
@@ -1136,16 +1126,6 @@ export function calculateBudgetSummary(
 
   while (m <= month) {
     const mTotals = monthBudgetTotals.get(m) ?? { income: 0, expense: 0, hasExplicitBudget: false }
-
-    const mCCDeltas = ccDeltaByMonth.get(m)
-    if (mCCDeltas) {
-      for (const [cardId, delta] of mCCDeltas.entries()) {
-        ccRunningDebt.set(cardId, (ccRunningDebt.get(cardId) ?? 0) + delta)
-      }
-    }
-    const currCCDebt = sumCurrentCCDebt()
-    const mCC = Math.max(0, round(currCCDebt - prevCCDebt))
-    prevCCDebt = currCCDebt
 
     const mIncomeStats = computeIncomeStatsFromMaps(m, incomeByMonthCat.get(m))
     const mCheckingIncome = checkingIncomeByMonth.get(m) ?? 0
@@ -1169,7 +1149,6 @@ export function calculateBudgetSummary(
     }
 
     if (m === month) {
-      selectedMonthCC = mCC
       selectedMonthPositiveAvail = mPositiveAvail
       selectedMonthTotalBudgeted = mTotals.expense
       selectedMonthTotalExpectedIncome = mTotals.income
@@ -1198,8 +1177,11 @@ export function calculateBudgetSummary(
     const initialRaw = Number(acc.initialBalance ?? 0)
     const initialDebt = initialRaw > 0 ? initialRaw : Math.abs(initialRaw)
     const s = ccSelectedStats.get(acc.id!)!
-    const previousBalance = Math.max(0, round(initialDebt + s.chargesBeforeM - s.paymentsBeforeM))
-    const remainingDue = Math.max(0, round(initialDebt + s.chargesBeforeM + s.chargesInM - s.paymentsBeforeM - s.paymentsInM))
+    // Em meses futuros, faturas de meses anteriores já foram descontadas no encadeamento de caixa;
+    // apenas eventual crédito a favor (dívida negativa) reduz a fatura prevista deste mês.
+    const rawPriorDebt = round(initialDebt + s.chargesBeforeM - s.paymentsBeforeM)
+    const creditCarryover = Math.min(0, rawPriorDebt)
+    const remainingDue = Math.max(0, round(creditCarryover + s.chargesInM - s.paymentsInM))
     return {
       accountId: acc.id!,
       accountName: acc.name,
@@ -1209,9 +1191,11 @@ export function calculateBudgetSummary(
       monthCharges: Math.max(0, round(s.chargesInM)),
       monthPayments: round(s.paymentsInM),
       remainingDue,
-      previousBalance,
+      previousBalance: 0,
     }
   })
+
+  const futureInvoicesDue = round(futureCardInvoices.reduce((sum, inv) => sum + inv.remainingDue, 0))
 
   const isolatedTBB =
     selectedMonthTotalExpectedIncome -
@@ -1231,7 +1215,8 @@ export function calculateBudgetSummary(
     pendingExpectedIncome: round(selectedMonthPendingIncome),
     totalBudgeted: round(selectedMonthTotalBudgeted),
     totalSpent: round(selectedMonthTotalSpent),
-    currentInvoicesDue: round(selectedMonthCC),
+    uncategorizedSpent: round(selectedMonthUncategorizedSpent),
+    currentInvoicesDue: futureInvoicesDue,
     cardInvoices: futureCardInvoices,
     toBeBudgeted: round(realSeed),
     projectedToBeBudgeted: round(projSeed),

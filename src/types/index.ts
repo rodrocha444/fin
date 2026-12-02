@@ -178,6 +178,8 @@ export interface BudgetSummary {
   totalBudgeted: number
   /** Total gasto efetivo em despesas no mês selecionado */
   totalSpent?: number
+  /** Gastos sem categoria lançados em meses futuros (para conciliação exata do resumo) */
+  uncategorizedSpent?: number
   /** Faturas de cartão a pagar no mês selecionado (total pendente) */
   currentInvoicesDue?: number
   /** Detalhamento por cartão de crédito para o mês selecionado */
