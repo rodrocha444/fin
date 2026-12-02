@@ -6,6 +6,7 @@ import { syncReportHiddenCategoriesWithRemote } from '@/utils/accountingRegime'
 import {
   QUERY_KEYS,
   TABLE_INVALIDATION_MAP,
+  useBootstrapQuery,
   useAccountsQuery,
   useCategoryGroupsQuery,
   useCategoriesQuery,
@@ -54,6 +55,7 @@ export const FinancialDataProvider: React.FC<{ children: React.ReactNode }> = ({
   const queryClient = useQueryClient()
   const { isConfigured, user } = useAuth()
 
+  const { isLoading: l0 } = useBootstrapQuery()
   const { data: accounts = [], isLoading: l1 } = useAccountsQuery()
   const { data: categoryGroups = [], isLoading: l2 } = useCategoryGroupsQuery()
   const { data: categories = [], isLoading: l3 } = useCategoriesQuery()
@@ -64,18 +66,18 @@ export const FinancialDataProvider: React.FC<{ children: React.ReactNode }> = ({
   const { data: debtItems = [], isLoading: l8 } = useDebtItemsQuery()
   const { data: payees = [], isLoading: l9 } = usePayeesQuery()
 
-  const isLoading = user ? (l1 || l2 || l3 || l4 || l5 || l6 || l7 || l8 || l9) : false
+  const isLoading = user ? (l0 || l1 || l2 || l3 || l4 || l5 || l6 || l7 || l8 || l9) : false
 
   // ── Sincronização entre abas/dispositivos: BroadcastChannel + refetch em foco/online + polling leve ──
   useEffect(() => {
     if (!user) return
 
     const invalidateTable = (table: string) => {
-      const keysToInvalidate = TABLE_INVALIDATION_MAP[table] ?? Object.values(QUERY_KEYS)
+      const keysToInvalidate = TABLE_INVALIDATION_MAP[table] ?? TABLE_INVALIDATION_MAP.all
       for (const key of keysToInvalidate) {
         queryClient.invalidateQueries({ queryKey: key })
       }
-      if (table === 'payees' || table === 'all') {
+      if (table === 'payees') {
         syncAccountingStartDateWithRemote()
         syncReportHiddenCategoriesWithRemote()
       }
@@ -102,17 +104,14 @@ export const FinancialDataProvider: React.FC<{ children: React.ReactNode }> = ({
   // ── Barramento de eventos local — integração com notifyDataChanged() ────────
   useEffect(() => {
     if (!user) return
-    // Sincroniza configurações de período contábil e categorias ocultas dos relatórios com a nuvem
-    syncAccountingStartDateWithRemote()
-    syncReportHiddenCategoriesWithRemote()
 
     const handleLocalDataChanged = (e: Event) => {
       const { table } = (e as CustomEvent<{ table: string }>).detail ?? {}
-      const keysToInvalidate = TABLE_INVALIDATION_MAP[table ?? 'all'] ?? Object.values(QUERY_KEYS)
+      const keysToInvalidate = TABLE_INVALIDATION_MAP[table ?? 'all'] ?? TABLE_INVALIDATION_MAP.all
       for (const key of keysToInvalidate) {
         queryClient.invalidateQueries({ queryKey: key })
       }
-      if (table === 'payees' || table === 'all') {
+      if (table === 'payees') {
         syncAccountingStartDateWithRemote()
         syncReportHiddenCategoriesWithRemote()
       }
@@ -128,7 +127,7 @@ export const FinancialDataProvider: React.FC<{ children: React.ReactNode }> = ({
 
   // ── refetch manual (compatibilidade com chamadas existentes) ────────────────
   const refetch = useCallback(async (tableName?: string) => {
-    const keysToInvalidate = TABLE_INVALIDATION_MAP[tableName ?? 'all'] ?? Object.values(QUERY_KEYS)
+    const keysToInvalidate = TABLE_INVALIDATION_MAP[tableName ?? 'all'] ?? TABLE_INVALIDATION_MAP.all
     for (const key of keysToInvalidate) {
       await queryClient.invalidateQueries({ queryKey: key })
     }

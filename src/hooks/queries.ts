@@ -1,9 +1,10 @@
 // src/hooks/queries.ts — Hooks de consulta dedicados do TanStack Query v5
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '@/context/AuthContext'
 import { getBackendConfig } from '@/services/db'
 import { fetchAllRows } from '@/services/api/client'
-import { syncAccountingStartDateWithRemote } from '@/utils/accountingPeriod'
+import { applyRemoteAccountingStartDate, syncAccountingStartDateWithRemote } from '@/utils/accountingPeriod'
+import { applyRemoteReportHiddenCategories } from '@/utils/accountingRegime'
 import {
   rowToAccount,
   rowToCategoryGroup,
@@ -29,6 +30,7 @@ import type {
 
 // ── Query Keys ───────────────────────────────────────────────────────────────
 export const QUERY_KEYS = {
+  bootstrap: ['bootstrap'] as const,
   accounts: ['accounts'] as const,
   categoryGroups: ['category_groups'] as const,
   categories: ['categories'] as const,
@@ -52,7 +54,7 @@ export const TABLE_INVALIDATION_MAP: Record<string, ReadonlyArray<readonly strin
   debt_accounts: [QUERY_KEYS.debtAccounts],
   debt_items: [QUERY_KEYS.debtItems],
   payees: [QUERY_KEYS.payees, QUERY_KEYS.accountingPeriod],
-  all: Object.values(QUERY_KEYS),
+  all: [QUERY_KEYS.bootstrap],
 }
 
 // ── Funções de Fetch ─────────────────────────────────────────────────────────
@@ -103,13 +105,78 @@ export async function fetchPayees(): Promise<Payee[]> {
     .map(rowToPayee)
 }
 
+interface BootstrapResponse {
+  data: {
+    accounts: any[]
+    category_groups: any[]
+    categories: any[]
+    budget_months: any[]
+    transactions: any[]
+    installment_groups: any[]
+    debt_accounts: any[]
+    debt_items: any[]
+    payees: any[]
+  } | null
+  error: { message: string; code?: string } | null
+}
+
+/** Carrega todas as tabelas iniciais em 1 único round-trip (/api/bootstrap) e hidrata o cache do TanStack Query */
+export function useBootstrapQuery() {
+  const queryClient = useQueryClient()
+  const isConfigured = Boolean(getBackendConfig())
+  const { user } = useAuth()
+
+  return useQuery<boolean>({
+    queryKey: [...QUERY_KEYS.bootstrap, user?.id ?? 'anon'],
+    enabled: isConfigured && Boolean(user),
+    staleTime: 1000 * 30,
+    queryFn: async () => {
+      const res = await fetch('/api/bootstrap', { credentials: 'include' })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const payload = (await res.json()) as BootstrapResponse
+      if (payload.error || !payload.data) {
+        throw new Error(payload.error?.message || 'Erro ao carregar dados iniciais')
+      }
+      const d = payload.data
+
+      const accPeriodRow = d.payees.find(
+        (r) => typeof r.id === 'string' && r.id.startsWith('system_accounting_period')
+      )
+      const accountingStartDate = applyRemoteAccountingStartDate(accPeriodRow?.name ?? null)
+
+      const hiddenRow = d.payees.find(
+        (r) => typeof r.id === 'string' && r.id.startsWith('system_report_hidden_categories')
+      )
+      applyRemoteReportHiddenCategories(hiddenRow?.name ?? null)
+
+      queryClient.setQueryData(QUERY_KEYS.accounts, d.accounts.map(rowToAccount))
+      queryClient.setQueryData(QUERY_KEYS.categoryGroups, d.category_groups.map(rowToCategoryGroup))
+      queryClient.setQueryData(QUERY_KEYS.categories, d.categories.map(rowToCategory))
+      queryClient.setQueryData(QUERY_KEYS.budgetMonths, d.budget_months.map(rowToBudgetMonth))
+      queryClient.setQueryData(QUERY_KEYS.transactions, d.transactions.map(rowToTransaction))
+      queryClient.setQueryData(QUERY_KEYS.installmentGroups, d.installment_groups.map(rowToInstallmentGroup))
+      queryClient.setQueryData(QUERY_KEYS.debtAccounts, d.debt_accounts.map(rowToDebtAccount))
+      queryClient.setQueryData(QUERY_KEYS.debtItems, d.debt_items.map(rowToDebtItem))
+      queryClient.setQueryData(
+        QUERY_KEYS.payees,
+        d.payees.filter((r) => !r.id?.startsWith('system_')).map(rowToPayee)
+      )
+      queryClient.setQueryData(QUERY_KEYS.accountingPeriod, accountingStartDate)
+
+      return true
+    },
+  })
+}
+
 // ── Opções comuns ────────────────────────────────────────────────────────────
 function useQueryOptions() {
   const isConfigured = Boolean(getBackendConfig())
   const { user } = useAuth()
+  const { isSuccess: isBootstrapped, isError: isBootstrapError } = useBootstrapQuery()
   return {
-    enabled: isConfigured && Boolean(user),
+    enabled: isConfigured && Boolean(user) && (isBootstrapped || isBootstrapError),
     staleTime: 1000 * 30,
+    refetchOnWindowFocus: false,
   }
 }
 

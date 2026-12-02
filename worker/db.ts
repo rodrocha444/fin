@@ -272,3 +272,40 @@ export async function runQuery(db: D1Database, spec: QuerySpec, userId: string):
     return { data: null, error: { message, code: 'D1_ERROR' } }
   }
 }
+
+const BOOTSTRAP_QUERIES = [
+  { key: 'accounts', table: 'accounts', sql: 'SELECT * FROM accounts WHERE "user_id" = ?' },
+  { key: 'category_groups', table: 'category_groups', sql: 'SELECT * FROM category_groups WHERE "user_id" = ? ORDER BY "sort_order" ASC, "id" ASC' },
+  { key: 'categories', table: 'categories', sql: 'SELECT * FROM categories WHERE "user_id" = ? ORDER BY "sort_order" ASC, "id" ASC' },
+  { key: 'budget_months', table: 'budget_months', sql: 'SELECT * FROM budget_months WHERE "user_id" = ?' },
+  { key: 'transactions', table: 'transactions', sql: 'SELECT * FROM transactions WHERE "user_id" = ?' },
+  { key: 'installment_groups', table: 'installment_groups', sql: 'SELECT * FROM installment_groups WHERE "user_id" = ?' },
+  { key: 'debt_accounts', table: 'debt_accounts', sql: 'SELECT * FROM debt_accounts WHERE "user_id" = ?' },
+  { key: 'debt_items', table: 'debt_items', sql: 'SELECT * FROM debt_items WHERE "user_id" = ?' },
+  { key: 'payees', table: 'payees', sql: 'SELECT * FROM payees WHERE "user_id" = ?' },
+] as const
+
+export type BootstrapTableKey = (typeof BOOTSTRAP_QUERIES)[number]['key']
+
+export interface BootstrapResult {
+  data: Record<BootstrapTableKey, Record<string, unknown>[]> | null
+  error: { message: string; code?: string } | null
+}
+
+/** Carrega todas as tabelas iniciais do usuário em um único db.batch() (1 round-trip D1) */
+export async function runBootstrap(db: D1Database, userId: string): Promise<BootstrapResult> {
+  try {
+    const results = await db.batch<Record<string, unknown>>(
+      BOOTSTRAP_QUERIES.map((q) => db.prepare(q.sql).bind(userId))
+    )
+    const data = {} as Record<BootstrapTableKey, Record<string, unknown>[]>
+    for (let i = 0; i < BOOTSTRAP_QUERIES.length; i++) {
+      const { key, table } = BOOTSTRAP_QUERIES[i]
+      data[key] = results[i].results.map((r) => normalizeRow(table, r))
+    }
+    return { data, error: null }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    return { data: null, error: { message, code: 'D1_ERROR' } }
+  }
+}

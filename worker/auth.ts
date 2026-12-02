@@ -46,7 +46,15 @@ export function createAuth(env: Env, request?: Request) {
       },
     },
     user: { fields: {} },
-    session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24 },
+    session: {
+      expiresIn: 60 * 60 * 24 * 30,
+      updateAge: 60 * 60 * 24,
+      cookieCache: {
+        enabled: true,
+        maxAge: 60 * 5,
+        strategy: 'compact',
+      },
+    },
     advanced: { database: { generateId: () => crypto.randomUUID() } },
   })
 }

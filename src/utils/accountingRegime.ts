@@ -94,6 +94,26 @@ export function getSavedReportHiddenCategories(): string[] {
   return []
 }
 
+/**
+ * Aplica localmente as categorias ocultas dos relatórios recebidas do backend (ex.: /api/bootstrap)
+ */
+export function applyRemoteReportHiddenCategories(raw: string | null | undefined): string[] {
+  if (typeof raw !== 'string') return getSavedReportHiddenCategories()
+  const remoteIds = parseHiddenCategoryIds(raw)
+  const localIds = getSavedReportHiddenCategories()
+  if (!areStringArraysEqual(remoteIds, localIds)) {
+    try {
+      localStorage.setItem(REPORT_HIDDEN_CATEGORIES_STORAGE_KEY, JSON.stringify(remoteIds))
+    } catch {
+      // fallback
+    }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(REPORT_HIDDEN_CATEGORIES_EVENT_KEY, { detail: { ids: remoteIds } }))
+    }
+  }
+  return remoteIds
+}
+
 export function saveReportHiddenCategories(hiddenIds: string[]): void {
   const uniqueIds = Array.from(new Set(hiddenIds.filter(Boolean)))
   try {

@@ -1,7 +1,7 @@
 // worker/index.ts — Entrada do Worker: Better Auth + API de dados (D1) + backups (R2) + assets SPA
 import { Hono } from 'hono'
 import { createAuth } from './auth'
-import { runQuery, type QuerySpec } from './db'
+import { runBootstrap, runQuery, type QuerySpec } from './db'
 import { backupAllUsers, listBackups, saveBackup } from './backups'
 import type { Env } from './env'
 
@@ -12,6 +12,7 @@ app.all('/api/auth/*', (c) => createAuth(c.env, c.req.raw).handler(c.req.raw))
 
 // ── Rotas protegidas ────────────────────────────────────────
 app.use('/api/db', async (c, next) => requireUser(c, next))
+app.use('/api/bootstrap', async (c, next) => requireUser(c, next))
 app.use('/api/backups/*', async (c, next) => requireUser(c, next))
 app.use('/api/backups', async (c, next) => requireUser(c, next))
 
@@ -21,6 +22,10 @@ async function requireUser(c: any, next: () => Promise<void>) {
   c.set('userId', session.user.id)
   await next()
 }
+
+app.get('/api/bootstrap', async (c) => {
+  return c.json(await runBootstrap(c.env.DB, c.get('userId')))
+})
 
 app.post('/api/db', async (c) => {
   const spec = (await c.req.json()) as QuerySpec

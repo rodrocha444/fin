@@ -1,5 +1,5 @@
 // src/utils/accountingPeriod.ts — Gerenciamento e sincronização nuvem do Início do Período Contábil
-import { useEffect, useSyncExternalStore } from 'react'
+import { useSyncExternalStore } from 'react'
 import { format } from 'date-fns'
 import { getDbClient } from '@/services/db'
 
@@ -33,6 +33,23 @@ export function getAccountingStartDate(): string | null {
   const val = localStorage.getItem(STORAGE_KEY)
   if (!val || val.trim() === '') return null
   return val.trim()
+}
+
+/**
+ * Aplica localmente a data de início contábil recebida do backend (ex.: /api/bootstrap)
+ */
+export function applyRemoteAccountingStartDate(remoteDate: string | null | undefined): string | null {
+  const clean = remoteDate?.trim() || null
+  if (clean) {
+    const localDate = getAccountingStartDate()
+    if (clean !== localDate && typeof window !== 'undefined') {
+      localStorage.setItem(STORAGE_KEY, clean)
+      window.dispatchEvent(new CustomEvent(EVENT_KEY, { detail: { date: clean } }))
+      window.dispatchEvent(new CustomEvent(LEGACY_EVENT_KEY, { detail: { date: clean } }))
+    }
+    return clean
+  }
+  return getAccountingStartDate()
 }
 
 /**
@@ -207,11 +224,6 @@ export function useAccountingStartDate(): string | null {
  */
 export function useAccountingPeriod() {
   const startDate = useAccountingStartDate()
-
-  useEffect(() => {
-    // Sincroniza inicialmente com o backend para dispositivos móveis
-    void syncAccountingStartDateWithRemote()
-  }, [])
 
   const updateStartDate = (newDate: string | null) => {
     void setAccountingStartDate(newDate)
