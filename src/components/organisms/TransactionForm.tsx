@@ -188,14 +188,9 @@ export default function TransactionForm({
 
   const accounts = useAccounts() ?? []
 
-  // Se for transferência com conta destino definida e nenhuma conta de origem, sugere a primeira checking
   const initialAccountId = transaction
     ? transaction.accountId
-    : (defaultAccountId ?? (
-        defaultMode === 'transfer' && defaultTransferAccountId
-          ? accounts.find(a => a.type !== 'credit_card' && a.id !== defaultTransferAccountId)?.id ?? accounts[0]?.id
-          : undefined
-      ))
+    : defaultAccountId
 
   const todayStr = format(new Date(), 'yyyy-MM-dd')
 

@@ -1,6 +1,5 @@
 // src/utils/accountingPeriod.ts — Gerenciamento e sincronização nuvem do Início do Período Contábil
 import { useSyncExternalStore } from 'react'
-import { format } from 'date-fns'
 import { getDbClient } from '@/services/db'
 
 const STORAGE_KEY = 'fin_accounting_start_date'
@@ -9,6 +8,14 @@ const LEGACY_EVENT_KEY = 'finplan_accounting_period_changed'
 const SYSTEM_PAYEE_ID = 'system_accounting_period'
 
 let inFlightSync: Promise<string | null> | null = null
+let cachedStartDate: string | null | undefined = undefined
+
+function formatDateYMD(d: Date): string {
+  const y = d.getFullYear()
+  const m = d.getMonth() + 1
+  const day = d.getDate()
+  return `${y}-${m < 10 ? '0' : ''}${m}-${day < 10 ? '0' : ''}${day}`
+}
 
 /**
  * Retorna o ID isolado por usuário no formato system_accounting_period_<uid>
@@ -30,9 +37,10 @@ async function getSystemPayeeId(): Promise<string> {
  */
 export function getAccountingStartDate(): string | null {
   if (typeof window === 'undefined') return null
+  if (cachedStartDate !== undefined) return cachedStartDate
   const val = localStorage.getItem(STORAGE_KEY)
-  if (!val || val.trim() === '') return null
-  return val.trim()
+  cachedStartDate = !val || val.trim() === '' ? null : val.trim()
+  return cachedStartDate
 }
 
 /**
@@ -43,6 +51,7 @@ export function applyRemoteAccountingStartDate(remoteDate: string | null | undef
   if (clean) {
     const localDate = getAccountingStartDate()
     if (clean !== localDate && typeof window !== 'undefined') {
+      cachedStartDate = clean
       localStorage.setItem(STORAGE_KEY, clean)
       window.dispatchEvent(new CustomEvent(EVENT_KEY, { detail: { date: clean } }))
       window.dispatchEvent(new CustomEvent(LEGACY_EVENT_KEY, { detail: { date: clean } }))
@@ -76,6 +85,7 @@ export function syncAccountingStartDateWithRemote(): Promise<string | null> {
         const remoteDate = String(data.name).trim()
         const localDate = getAccountingStartDate()
         if (remoteDate !== localDate) {
+          cachedStartDate = remoteDate
           localStorage.setItem(STORAGE_KEY, remoteDate)
           if (typeof window !== 'undefined') {
             window.dispatchEvent(new CustomEvent(EVENT_KEY, { detail: { date: remoteDate } }))
@@ -126,6 +136,7 @@ export async function setAccountingStartDate(date: string | null): Promise<void>
   const clean = date?.trim() || null
 
   if (typeof window !== 'undefined') {
+    cachedStartDate = clean
     if (!clean) {
       localStorage.removeItem(STORAGE_KEY)
     } else {
@@ -177,8 +188,8 @@ export function isDateBeforeAccountingStart(date: Date | string | null | undefin
   if (!startStr) return false
 
   const targetStr = typeof date === 'string'
-    ? (date.length >= 10 ? date.substring(0, 10) : format(new Date(date), 'yyyy-MM-dd'))
-    : format(date, 'yyyy-MM-dd')
+    ? (date.length >= 10 ? date.substring(0, 10) : formatDateYMD(new Date(date)))
+    : formatDateYMD(date)
 
   return targetStr < startStr
 }
@@ -197,6 +208,7 @@ function subscribeAccountingPeriod(onStoreChange: () => void): () => void {
 
   const handleStorage = (e: StorageEvent) => {
     if (e.key === STORAGE_KEY || e.key === null) {
+      cachedStartDate = undefined
       onStoreChange()
     }
   }

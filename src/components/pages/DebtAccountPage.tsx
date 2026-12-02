@@ -4,7 +4,7 @@ import { useParams, useNavigate } from 'react-router-dom'
 import {
   ArrowLeft,
   Plus,
-  Printer,
+  Share2,
   Pencil,
   Trash2,
   CheckCircle,
@@ -185,18 +185,19 @@ export default function DebtAccountPage() {
   return (
     <div className="fade-in">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-3 sm:px-6 pt-3 pb-4 border-b border-slate-800 bg-slate-900 print:hidden">
-        <div className="flex items-center gap-3">
+      <div className="flex items-center justify-between gap-2 sm:gap-3 px-3 sm:px-6 py-3 border-b border-slate-800 bg-slate-900 print:hidden">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
           <button
             onClick={() => navigate('/accounts')}
-            className="p-2 rounded-xl text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors flex-shrink-0"
+            className="p-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-300 hover:text-slate-100 hover:bg-slate-700 transition-colors flex-shrink-0"
             title="Voltar à lista de contas"
+            aria-label="Voltar à lista de contas"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
 
           <div
-            className="w-10 h-10 rounded-2xl flex items-center justify-center flex-shrink-0 font-bold text-sm shadow-sm"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl flex items-center justify-center flex-shrink-0 font-bold text-sm shadow-sm"
             style={{
               backgroundColor: (account.color || '#6366f1') + '30',
               color: account.color || '#6366f1',
@@ -205,45 +206,50 @@ export default function DebtAccountPage() {
             {account.name.charAt(0).toUpperCase()}
           </div>
 
-          <div>
-            <h1 className="text-base sm:text-lg font-bold text-slate-100">{account.name}</h1>
-            <div className="flex items-center gap-2 flex-wrap text-xs text-slate-400 mt-0.5">
-              {account.phone && (
-                <span className="flex items-center gap-1">
-                  <Phone className="w-3 h-3" />
-                  {account.phone}
-                </span>
-              )}
-              {account.notes && (
-                <>
-                  {account.phone && <span>·</span>}
-                  <span className="text-slate-500 truncate max-w-[200px]">{account.notes}</span>
-                </>
-              )}
-            </div>
+          <div className="min-w-0 flex-1">
+            <h1 className="text-sm sm:text-lg font-bold text-slate-100 truncate">{account.name}</h1>
+            {(account.phone || account.notes) && (
+              <div className="flex items-center gap-1.5 text-xs text-slate-400 mt-0.5 min-w-0">
+                {account.phone && (
+                  <span className="flex items-center gap-1 flex-shrink-0">
+                    <Phone className="w-3 h-3" />
+                    {account.phone}
+                  </span>
+                )}
+                {account.notes && (
+                  <>
+                    {account.phone && <span className="flex-shrink-0">·</span>}
+                    <span className="text-slate-500 truncate">{account.notes}</span>
+                  </>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 self-start sm:self-auto pl-[52px] sm:pl-0">
+        <div className="flex items-center gap-1.5 flex-shrink-0">
           <button
             onClick={() => setShowPrintModal(true)}
-            className="btn-secondary py-2 px-3 text-xs font-semibold flex items-center gap-1.5 hover:text-indigo-300"
-            title="Imprimir extrato em PDF"
+            className="p-2 sm:py-2 sm:px-3 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 hover:text-indigo-300 hover:bg-slate-700 sm:text-xs sm:font-semibold flex items-center gap-1.5 transition-colors"
+            title="Compartilhar extrato em PDF"
+            aria-label="Compartilhar extrato em PDF"
           >
-            <Printer className="w-3.5 h-3.5" />
-            <span>PDF / Imprimir</span>
+            <Share2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+            <span className="hidden sm:inline">Compartilhar</span>
           </button>
           <button
             onClick={() => setShowAccountModal(true)}
-            className="p-2 rounded-xl text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors"
+            className="p-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-300 hover:text-slate-100 hover:bg-slate-700 transition-colors"
             title="Editar contato"
+            aria-label="Editar contato"
           >
             <Pencil className="w-4 h-4" />
           </button>
           <button
             onClick={() => handleDeleteAccount(account)}
-            className="p-2 rounded-xl text-slate-400 hover:text-rose-400 hover:bg-rose-950/30 transition-colors"
+            className="p-2 rounded-xl bg-rose-950 border border-rose-800 text-rose-400 hover:text-rose-300 hover:bg-rose-900 transition-colors"
             title="Excluir contato"
+            aria-label="Excluir contato"
           >
             <Trash2 className="w-4 h-4" />
           </button>

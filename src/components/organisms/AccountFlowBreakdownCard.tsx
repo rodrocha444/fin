@@ -10,6 +10,7 @@ import {
   getDebtItemSignedBalanceAtDate,
   getEffectiveTransactionDate,
 } from '@/hooks/useNetWorthHistory'
+import MonthNavigator from '@/components/atoms/MonthNavigator'
 
 type ScopeFilter = 'all' | 'on_budget' | 'off_budget'
 
@@ -33,6 +34,9 @@ export interface AccountFlowRow {
 
 interface AccountFlowBreakdownCardProps {
   month: string // 'YYYY-MM'
+  onChangeMonth?: (month: string) => void
+  minMonth?: string | null
+  maxMonth?: string | null
   accounts: Account[]
   transactions: Transaction[]
   installmentGroups?: InstallmentGroup[]
@@ -74,6 +78,9 @@ function getAccountTypeBadge(type: Account['type'] | 'debt'): { label: string; c
 
 export default function AccountFlowBreakdownCard({
   month,
+  onChangeMonth,
+  minMonth,
+  maxMonth,
   accounts,
   transactions,
   installmentGroups = [],
@@ -267,20 +274,33 @@ export default function AccountFlowBreakdownCard({
   }, [accounts, transactions, installmentGroups, debtAccounts, debtItems, periodStart, periodEnd, scopeFilter])
 
   return (
-    <div className="card report-card !p-3 sm:!p-6 border border-slate-800 space-y-4">
-      {/* ── Cabeçalho do Card e Controles: Escopo (Todas / No Orçamento / Fora Orçamento) ── */}
-      <div className="flex items-center justify-between gap-3 flex-wrap pb-3 border-b border-slate-800/80">
-        <div className="flex items-center gap-2.5 min-w-0">
+    <div className="card report-card !p-3 sm:!p-6 border border-slate-800 space-y-3">
+      {/* ── Cabeçalho do Card ────────────────────────────────────────────────── */}
+      <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800/80">
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <div className="p-2 rounded-xl border flex-shrink-0 bg-cyan-500/10 text-cyan-400 border-cyan-500/20">
             <ArrowLeftRight className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <h3 className="text-sm font-semibold text-slate-100 truncate">Fluxo Detalhado por Conta</h3>
-            {periodLabel && <p className="text-[11px] text-slate-500 truncate">{periodLabel}</p>}
+            <h3 className="text-sm font-semibold text-slate-100 leading-tight">Fluxo Detalhado por Conta</h3>
+            {periodLabel && !onChangeMonth && <p className="text-[11px] text-slate-500 truncate">{periodLabel}</p>}
           </div>
         </div>
 
-        <div className="flex items-center gap-1 bg-slate-950 p-0.5 rounded-xl border border-slate-800 flex-shrink-0">
+        {onChangeMonth && (
+          <MonthNavigator
+            month={month}
+            onChangeMonth={onChangeMonth}
+            minMonth={minMonth}
+            maxMonth={maxMonth}
+            nextDisabledTitle="Não é possível visualizar meses futuros nos relatórios"
+          />
+        )}
+      </div>
+
+      {/* ── Controles de Escopo e Resumo de Entradas, Saídas e Variação Líquida ─ */}
+      <div className="flex flex-col gap-2">
+        <div className="grid grid-cols-3 gap-1 w-full bg-slate-950 p-1 rounded-xl border border-slate-800">
           {([
             { id: 'all', label: 'Todas as Contas' },
             { id: 'on_budget', label: 'No Orçamento' },
@@ -290,7 +310,7 @@ export default function AccountFlowBreakdownCard({
               key={opt.id}
               type="button"
               onClick={() => setScopeFilter(opt.id)}
-              className={`px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold transition-all whitespace-nowrap ${
+              className={`w-full px-1.5 sm:px-2.5 py-2 rounded-lg text-[11px] sm:text-xs font-semibold text-center transition-all whitespace-nowrap truncate ${
                 scopeFilter === opt.id
                   ? opt.id === 'off_budget'
                     ? 'bg-cyan-600 text-white shadow-sm'
@@ -302,32 +322,31 @@ export default function AccountFlowBreakdownCard({
             </button>
           ))}
         </div>
-      </div>
 
-      {/* ── Resumo de Entradas, Saídas e Variação Líquida ─────────────────────── */}
-      <div className="grid grid-cols-3 gap-2 bg-slate-950 p-2.5 rounded-xl border border-slate-800">
-        <div className="px-1">
-          <p className="text-[10px] uppercase font-semibold text-slate-500">Entradas</p>
-          <p className="text-xs sm:text-sm font-bold text-emerald-400 tabular-nums truncate">
-            +{formatCurrency(summary.inflow)}
-          </p>
-        </div>
-        <div className="px-1">
-          <p className="text-[10px] uppercase font-semibold text-slate-500">Saídas</p>
-          <p className="text-xs sm:text-sm font-bold text-rose-400 tabular-nums truncate">
-            -{formatCurrency(summary.outflow)}
-          </p>
-        </div>
-        <div className="px-1">
-          <p className="text-[10px] uppercase font-semibold text-slate-500">Variação Líq.</p>
-          <p
-            className={`text-xs sm:text-sm font-extrabold tabular-nums truncate ${
-              summary.net >= 0 ? 'text-emerald-300' : 'text-rose-300'
-            }`}
-          >
-            {summary.net >= 0 ? '+' : ''}
-            {formatCurrency(summary.net)}
-          </p>
+        <div className="grid grid-cols-3 gap-2 bg-slate-950 p-2.5 rounded-xl border border-slate-800">
+          <div className="px-1">
+            <p className="text-[10px] uppercase font-semibold text-slate-500">Entradas</p>
+            <p className="text-xs sm:text-sm font-bold text-emerald-400 tabular-nums truncate">
+              +{formatCurrency(summary.inflow)}
+            </p>
+          </div>
+          <div className="px-1">
+            <p className="text-[10px] uppercase font-semibold text-slate-500">Saídas</p>
+            <p className="text-xs sm:text-sm font-bold text-rose-400 tabular-nums truncate">
+              -{formatCurrency(summary.outflow)}
+            </p>
+          </div>
+          <div className="px-1">
+            <p className="text-[10px] uppercase font-semibold text-slate-500">Variação Líq.</p>
+            <p
+              className={`text-xs sm:text-sm font-extrabold tabular-nums truncate ${
+                summary.net >= 0 ? 'text-emerald-300' : 'text-rose-300'
+              }`}
+            >
+              {summary.net >= 0 ? '+' : ''}
+              {formatCurrency(summary.net)}
+            </p>
+          </div>
         </div>
       </div>
 

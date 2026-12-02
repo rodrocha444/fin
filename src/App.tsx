@@ -10,6 +10,7 @@ import { useNativeAppLifecycle } from '@/hooks/useNativeAppLifecycle'
 // Code-splitting das páginas para redução do bundle inicial
 const LoginPage = lazy(() => import('@/components/pages/LoginPage'))
 const BudgetPage = lazy(() => import('@/components/pages/BudgetPage'))
+const CategoriesPage = lazy(() => import('@/components/pages/CategoriesPage'))
 const AccountsPage = lazy(() => import('@/components/pages/AccountsPage'))
 const AccountDetailPage = lazy(() => import('@/components/pages/AccountDetailPage'))
 const DebtAccountPage = lazy(() => import('@/components/pages/DebtAccountPage'))
@@ -50,6 +51,7 @@ function AppRouter() {
           <Route path="/" element={<Layout />}>
             <Route index element={<Navigate to="/budget" replace />} />
             <Route path="budget" element={<BudgetPage />} />
+            <Route path="budget/categories" element={<CategoriesPage />} />
             <Route path="accounts" element={<AccountsPage />} />
             <Route path="accounts/:id" element={<AccountDetailPage />} />
             <Route path="accounts/debt/:id" element={<DebtAccountPage />} />

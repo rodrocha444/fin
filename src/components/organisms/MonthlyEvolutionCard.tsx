@@ -15,26 +15,23 @@ import {
   subMonths,
   startOfYear,
   parseISO,
-  isAfter,
   addMonths,
 } from 'date-fns'
 import { useFinancialData } from '@/context/FinancialDataContext'
 import { formatCurrency } from '@/utils/format'
 import { useAccountingStartDate } from '@/utils/accountingPeriod'
 import {
-  type AccountingRegime,
   calculateMonthlyEvolution,
   type MonthlyEvolutionItem,
 } from '@/utils/accountingRegime'
 import BarChart, { type BarChartItem, type BarChartSegment } from '@/components/atoms/BarChart'
 import Select, { type SelectGroup } from '@/components/atoms/Select'
 
-type TimeRangePreset = '6m' | '12m' | 'ytd' | 'future' | 'all'
+type TimeRangePreset = '6m' | '12m' | 'ytd' | 'all'
 type EvolutionViewMode = 'expense' | 'income' | 'comparative'
 
 interface MonthlyEvolutionCardProps {
-  currentActiveMonth: string
-  regime: AccountingRegime
+  currentActiveMonth?: string
   hiddenCategoryIds?: Set<string>
   onSelectMonthBar: (month: string, type: 'expense' | 'income', categoryId?: string) => void
   onMonthChange?: (month: string) => void
@@ -42,7 +39,6 @@ interface MonthlyEvolutionCardProps {
 
 export default function MonthlyEvolutionCard({
   currentActiveMonth,
-  regime,
   hiddenCategoryIds,
   onSelectMonthBar,
   onMonthChange,
@@ -212,43 +208,22 @@ export default function MonthlyEvolutionCard({
 
   const accStart = useAccountingStartDate()
 
-  // Gera a lista de meses com base no preset selecionado
+  // Gera a lista de meses com base no preset selecionado (sempre até o mês atual, sem meses futuros)
   const monthsList = useMemo(() => {
-    const baseDate = parseISO(`${currentActiveMonth}-01`)
     const today = new Date()
-    const referenceDate = isAfter(baseDate, today) ? baseDate : today
-
-    // Encontrar a data da última transação cadastrada
-    let latestFutureDate = today
-
-    for (const tx of transactions) {
-      if (!tx.date) continue
-      const effDate = parseISO(`${format(new Date(tx.date), 'yyyy-MM')}-01`)
-      if (!isNaN(effDate.getTime()) && effDate > latestFutureDate) {
-        latestFutureDate = effDate
-      }
-    }
+    const referenceDate = parseISO(`${format(today, 'yyyy-MM')}-01`)
 
     let start: Date
-    let end: Date = referenceDate
+    const end: Date = referenceDate
 
     if (rangePreset === '6m') {
       start = subMonths(referenceDate, 5)
-      end = referenceDate
     } else if (rangePreset === '12m') {
       start = subMonths(referenceDate, 11)
-      end = referenceDate
     } else if (rangePreset === 'ytd') {
       start = startOfYear(referenceDate)
-      end = referenceDate
-    } else if (rangePreset === 'future') {
-      start = today
-      end = addMonths(today, 5)
-      if (latestFutureDate > end) {
-        end = latestFutureDate
-      }
     } else {
-      // 'all' (Tudo) - Desde o início contábil até a última parcela futura!
+      // 'all' (Tudo) - Desde o início contábil até o mês atual
       let earliestDate: Date | null = accStart ? parseISO(`${accStart}-01`) : null
 
       if (!earliestDate) {
@@ -273,8 +248,9 @@ export default function MonthlyEvolutionCard({
       if (start < maxPast) {
         start = maxPast
       }
-
-      end = latestFutureDate > referenceDate ? latestFutureDate : referenceDate
+      if (start > referenceDate) {
+        start = referenceDate
+      }
     }
 
     const list: string[] = []
@@ -289,7 +265,7 @@ export default function MonthlyEvolutionCard({
     }
 
     return list
-  }, [currentActiveMonth, rangePreset, transactions, accounts, accStart])
+  }, [rangePreset, transactions, accStart])
 
   // Dados calculados para a série temporal (com suporte a filtro de categoria)
   const selectedCategoryIds = useMemo(() => {
@@ -301,7 +277,7 @@ export default function MonthlyEvolutionCard({
       transactions,
       installmentGroups,
       monthsList,
-      regime,
+      'accrual',
       hiddenCategoryIds,
       selectedCategoryIds,
       categories,
@@ -312,7 +288,6 @@ export default function MonthlyEvolutionCard({
     transactions,
     installmentGroups,
     monthsList,
-    regime,
     hiddenCategoryIds,
     selectedCategoryIds,
     categories,
@@ -347,7 +322,7 @@ export default function MonthlyEvolutionCard({
   // Converte os dados da evolução para os itens do BarChart
   const barChartItems: BarChartItem[] = useMemo(() => {
     return evolutionData.map(item => {
-      const isSelected = item.month === currentActiveMonth
+      const isSelected = Boolean(currentActiveMonth && item.month === currentActiveMonth)
 
       if (viewMode === 'expense') {
         let badge: string | undefined = undefined
@@ -483,94 +458,37 @@ export default function MonthlyEvolutionCard({
   }, [evolutionData, viewMode, currentActiveMonth, selectedCategoryObj, isStackedView, selectedCategoryId])
 
   return (
-    <div className="card report-card p-4 sm:p-5 border border-slate-800 space-y-4">
-      {/* ── Cabeçalho do Card com Filtros, Seletor de Categoria e Abas ───────── */}
-      <div className="flex items-center justify-between gap-3 flex-wrap pb-3 border-b border-slate-800/80">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 flex-shrink-0">
-            <BarChart3 className="w-4 h-4" />
-          </div>
-          <div>
-            <h2 className="text-sm sm:text-base font-bold text-slate-100 flex items-center gap-2">
-              <span>
-                {selectedCategoryObj
-                  ? `Evolução: ${selectedCategoryObj.name}`
-                  : 'Evolução Temporal com Divisão por Categorias'}
-              </span>
-            </h2>
-            <p className="text-[11px] text-slate-500">
-              {selectedCategoryObj
-                ? `Análise histórica de lançamentos em ${selectedCategoryObj.name}`
-                : 'Acompanhe gastos e receitas divididos em categorias mês a mês'}
-            </p>
-          </div>
+    <div className="card report-card p-4 sm:p-5 border border-slate-800 space-y-3">
+      {/* ── Cabeçalho do Card ────────────────────────────────────────────────── */}
+      <div className="flex items-center gap-2.5 min-w-0 pb-3 border-b border-slate-800/80">
+        <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 flex-shrink-0">
+          <BarChart3 className="w-4 h-4" />
         </div>
+        <h2 className="text-sm sm:text-base font-bold text-slate-100 leading-tight min-w-0">
+          {selectedCategoryObj
+            ? `Evolução: ${selectedCategoryObj.name}`
+            : 'Evolução Temporal com Divisão por Categorias'}
+        </h2>
+      </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          {/* Seletor de Categoria */}
-          {viewMode !== 'comparative' && availableCategoryOptions.length > 0 && (
-            <div className="flex-1 min-w-[180px] flex items-center gap-1 bg-slate-950/90 pl-2.5 pr-1.5 py-0.5 rounded-xl border border-slate-800 text-xs shadow-inner">
-              <Filter className="w-3.5 h-3.5 text-indigo-400 flex-shrink-0" />
-              <Select
-                value={selectedCategoryId}
-                onChange={setSelectedCategoryId}
-                size="xs"
-                variant="ghost"
-                align="right"
-                dropdownMinWidth={240}
-                className="flex-1 min-w-0"
-                triggerClassName="px-1 py-1 font-semibold text-slate-200"
-                emptyOptionLabel={viewMode === 'income' ? 'Todas as Receitas' : 'Todas as Despesas'}
-                groups={categorySelectGroups}
-              />
-              {selectedCategoryId && (
-                <button
-                  type="button"
-                  onClick={() => setSelectedCategoryId('')}
-                  className="text-slate-400 hover:text-rose-400 p-0.5 transition-colors"
-                  title="Limpar seleção de categoria"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-          )}
-
-          {/* Toggle Empilhado por Categorias vs Consolidado */}
-          {!selectedCategoryId && (
-            <button
-              type="button"
-              onClick={() => setIsStackedView(prev => !prev)}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-all ${
-                isStackedView
-                  ? 'bg-indigo-950/80 text-indigo-300 border-indigo-800/60 shadow-sm'
-                  : 'bg-slate-950/80 text-slate-400 border-slate-800 hover:text-slate-200'
-              }`}
-              title={isStackedView ? 'Visualização dividida por categorias' : 'Visualização consolidada'}
-            >
-              <Layers className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">
-                {isStackedView ? 'Dividido por Categorias' : 'Barra Única'}
-              </span>
-            </button>
-          )}
-
+      {/* ── Filtros, Seletor de Categoria e KPIs do Período ──────────────────── */}
+      <div className="flex flex-col gap-2 w-full">
           {/* Seletor de Modo (Despesas, Receitas, Comparativo) */}
-          <div className="flex items-center bg-slate-950/80 p-0.5 rounded-xl border border-slate-800 text-xs">
+          <div className="grid grid-cols-3 gap-1 w-full bg-slate-950/80 p-1 rounded-xl border border-slate-800 text-[11px] sm:text-xs">
             <button
               type="button"
               onClick={() => {
                 setViewMode('expense')
                 setSelectedCategoryId('')
               }}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-semibold transition-all ${
+              className={`w-full flex items-center justify-center gap-1.5 px-1.5 sm:px-2.5 py-2 rounded-lg font-semibold transition-all ${
                 viewMode === 'expense'
                   ? 'bg-rose-600 text-white shadow-sm shadow-rose-600/30'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              <ArrowDownRight className="w-3.5 h-3.5" />
-              <span>Despesas</span>
+              <ArrowDownRight className="w-3.5 h-3.5 flex-shrink-0" />
+              <span className="truncate">Despesas</span>
             </button>
 
             <button
@@ -579,14 +497,14 @@ export default function MonthlyEvolutionCard({
                 setViewMode('income')
                 setSelectedCategoryId('')
               }}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-semibold transition-all ${
+              className={`w-full flex items-center justify-center gap-1.5 px-1.5 sm:px-2.5 py-2 rounded-lg font-semibold transition-all ${
                 viewMode === 'income'
                   ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/30'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              <ArrowUpRight className="w-3.5 h-3.5" />
-              <span>Receitas</span>
+              <ArrowUpRight className="w-3.5 h-3.5 flex-shrink-0" />
+              <span className="truncate">Receitas</span>
             </button>
 
             <button
@@ -595,23 +513,23 @@ export default function MonthlyEvolutionCard({
                 setViewMode('comparative')
                 setSelectedCategoryId('')
               }}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-semibold transition-all ${
+              className={`w-full flex items-center justify-center gap-1.5 px-1.5 sm:px-2.5 py-2 rounded-lg font-semibold transition-all ${
                 viewMode === 'comparative'
                   ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/30'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              <Layers className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Comparativo</span>
+              <Layers className="w-3.5 h-3.5 flex-shrink-0" />
+              <span className="truncate">Comparativo</span>
             </button>
           </div>
 
-          {/* Seletor de Período (6M, 12M, YTD, +6M, Tudo) */}
-          <div className="flex items-center bg-slate-950/80 p-0.5 rounded-xl border border-slate-800 text-xs font-semibold">
+          {/* Seletor de Período (6M, 12M, YTD, Tudo) */}
+          <div className="grid grid-cols-4 gap-1 w-full bg-slate-950/80 p-1 rounded-xl border border-slate-800 text-xs font-semibold">
             <button
               type="button"
               onClick={() => setRangePreset('6m')}
-              className={`px-2 py-1 rounded-lg transition-colors ${
+              className={`w-full px-2 py-2 rounded-lg text-center transition-colors ${
                 rangePreset === '6m'
                   ? 'bg-slate-800 text-slate-100 shadow-sm'
                   : 'text-slate-500 hover:text-slate-300'
@@ -622,7 +540,7 @@ export default function MonthlyEvolutionCard({
             <button
               type="button"
               onClick={() => setRangePreset('12m')}
-              className={`px-2 py-1 rounded-lg transition-colors ${
+              className={`w-full px-2 py-2 rounded-lg text-center transition-colors ${
                 rangePreset === '12m'
                   ? 'bg-slate-800 text-slate-100 shadow-sm'
                   : 'text-slate-500 hover:text-slate-300'
@@ -633,7 +551,7 @@ export default function MonthlyEvolutionCard({
             <button
               type="button"
               onClick={() => setRangePreset('ytd')}
-              className={`px-2 py-1 rounded-lg transition-colors ${
+              className={`w-full px-2 py-2 rounded-lg text-center transition-colors ${
                 rangePreset === 'ytd'
                   ? 'bg-slate-800 text-slate-100 shadow-sm'
                   : 'text-slate-500 hover:text-slate-300'
@@ -643,21 +561,9 @@ export default function MonthlyEvolutionCard({
             </button>
             <button
               type="button"
-              onClick={() => setRangePreset('future')}
-              title="Ver projeção dos próximos 6 meses com parcelas futuras"
-              className={`px-2 py-1 rounded-lg transition-colors ${
-                rangePreset === 'future'
-                  ? 'bg-slate-800 text-slate-100 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-300'
-              }`}
-            >
-              +6M
-            </button>
-            <button
-              type="button"
               onClick={() => setRangePreset('all')}
-              title="Ver todo o histórico e parcelas futuras"
-              className={`px-2 py-1 rounded-lg transition-colors ${
+              title="Ver todo o histórico até o mês atual"
+              className={`w-full px-2 py-2 rounded-lg text-center transition-colors ${
                 rangePreset === 'all'
                   ? 'bg-slate-800 text-slate-100 shadow-sm'
                   : 'text-slate-500 hover:text-slate-300'
@@ -666,58 +572,118 @@ export default function MonthlyEvolutionCard({
               Tudo
             </button>
           </div>
-        </div>
-      </div>
 
-      {/* ── Badge de Categoria Selecionada Ativa ─────────────────────────────── */}
-      {selectedCategoryObj && (
-        <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-indigo-950/30 border border-indigo-800/40 text-xs text-indigo-200 animate-in fade-in duration-150">
-          <div className="flex items-center gap-2 min-w-0">
-            <Sparkles className="w-3.5 h-3.5 text-indigo-400 flex-shrink-0" />
-            <span className="truncate">
-              Exibindo histórico de <strong>{selectedCategoryObj.name}</strong> ao longo do tempo.
-            </span>
+          {/* Seletor de Categoria + Toggle Empilhado/Consolidado */}
+          {((viewMode !== 'comparative' && availableCategoryOptions.length > 0) || !selectedCategoryId) && (
+            <div className="flex items-stretch gap-2 w-full">
+              {viewMode !== 'comparative' && availableCategoryOptions.length > 0 && (
+                <div className="flex-1 min-w-0 flex items-center gap-1 bg-slate-950/90 pl-2.5 pr-1.5 py-0.5 rounded-xl border border-slate-800 text-xs shadow-inner">
+                  <Filter className="w-3.5 h-3.5 text-indigo-400 flex-shrink-0" />
+                  <Select
+                    value={selectedCategoryId}
+                    onChange={setSelectedCategoryId}
+                    size="sm"
+                    variant="ghost"
+                    align="right"
+                    dropdownMinWidth={240}
+                    className="flex-1 min-w-0"
+                    triggerClassName="px-1 py-1.5 font-semibold text-xs text-slate-200"
+                    emptyOptionLabel={viewMode === 'income' ? 'Todas as Receitas' : 'Todas as Despesas'}
+                    groups={categorySelectGroups}
+                  />
+                  {selectedCategoryId && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCategoryId('')}
+                      className="text-slate-400 hover:text-rose-400 p-1 transition-colors"
+                      title="Limpar seleção de categoria"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {!selectedCategoryId && (
+                <button
+                  type="button"
+                  onClick={() => setIsStackedView(prev => !prev)}
+                  className={`flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border text-xs font-semibold transition-all ${
+                    viewMode === 'comparative' || availableCategoryOptions.length === 0
+                      ? 'w-full'
+                      : 'flex-shrink-0'
+                  } ${
+                    isStackedView
+                      ? 'bg-indigo-950/80 text-indigo-300 border-indigo-800/60 shadow-sm'
+                      : 'bg-slate-950/80 text-slate-400 border-slate-800 hover:text-slate-200'
+                  }`}
+                  title={isStackedView ? 'Visualização dividida por categorias' : 'Visualização consolidada'}
+                >
+                  <Layers className="w-3.5 h-3.5 flex-shrink-0" />
+                  <span
+                    className={
+                      viewMode === 'comparative' || availableCategoryOptions.length === 0
+                        ? 'inline'
+                        : 'hidden sm:inline'
+                    }
+                  >
+                    {isStackedView ? 'Dividido por Categorias' : 'Barra Única'}
+                  </span>
+                </button>
+              )}
+            </div>
+          )}
+
+        {/* ── Badge de Categoria Selecionada Ativa ─────────────────────────────── */}
+        {selectedCategoryObj && (
+          <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-indigo-950/30 border border-indigo-800/40 text-xs text-indigo-200 animate-in fade-in duration-150">
+            <div className="flex items-center gap-2 min-w-0">
+              <Sparkles className="w-3.5 h-3.5 text-indigo-400 flex-shrink-0" />
+              <span className="truncate">
+                Exibindo histórico de <strong>{selectedCategoryObj.name}</strong> ao longo do tempo.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedCategoryId('')}
+              className="btn-secondary text-[11px] py-1 px-2 text-indigo-300 hover:text-slate-100 flex-shrink-0"
+            >
+              Ver todas as categorias
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => setSelectedCategoryId('')}
-            className="btn-secondary text-[11px] py-1 px-2 text-indigo-300 hover:text-slate-100 flex-shrink-0"
-          >
-            Ver todas as categorias
-          </button>
-        </div>
-      )}
+        )}
 
-      {/* ── KPIs Rápidos do Período ───────────────────────────────────────── */}
-      <div className="grid grid-cols-2 gap-2.5 text-xs">
-        <div className="p-2.5 rounded-xl bg-slate-950/50 border border-slate-800/80 space-y-1">
-          <span className="text-[10px] text-slate-500 font-medium block truncate">
-            {selectedCategoryObj
-              ? `Média em ${selectedCategoryObj.name}`
-              : viewMode === 'income'
-              ? 'Média Mensal de Receitas'
-              : 'Média Mensal de Gastos'}
-          </span>
-          <p className="text-sm font-bold text-slate-200 tabular-nums">
-            {formatCurrency(viewMode === 'income' ? stats.avgIncome : stats.avgExpense)}
-          </p>
-        </div>
+        {/* ── KPIs Rápidos do Período ───────────────────────────────────────── */}
+        <div className="grid grid-cols-2 gap-2 text-xs">
+          <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800/80 space-y-1">
+            <span className="text-[10px] text-slate-500 font-medium block truncate">
+              {selectedCategoryObj
+                ? `Média em ${selectedCategoryObj.name}`
+                : viewMode === 'income'
+                ? 'Média Mensal de Receitas'
+                : 'Média Mensal de Gastos'}
+            </span>
+            <p className="text-sm font-bold text-slate-200 tabular-nums">
+              {formatCurrency(viewMode === 'income' ? stats.avgIncome : stats.avgExpense)}
+            </p>
+          </div>
 
-        <div className="p-2.5 rounded-xl bg-slate-950/50 border border-slate-800/80 space-y-1">
-          <span className="text-[10px] text-slate-500 font-medium block truncate">
-            {selectedCategoryObj
-              ? `Total em ${selectedCategoryObj.name}`
-              : viewMode === 'income'
-              ? 'Total Recebido no Período'
-              : 'Total de Despesas no Período'}
-          </span>
-          <p
-            className={`text-sm font-bold tabular-nums ${
-              viewMode === 'income' ? 'text-emerald-400' : 'text-rose-400'
-            }`}
-          >
-            {formatCurrency(viewMode === 'income' ? stats.totalIncome : stats.totalExpense)}
-          </p>
+          <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800/80 space-y-1">
+            <span className="text-[10px] text-slate-500 font-medium block truncate">
+              {selectedCategoryObj
+                ? `Total em ${selectedCategoryObj.name}`
+                : viewMode === 'income'
+                ? 'Total Recebido no Período'
+                : 'Total de Despesas no Período'}
+            </span>
+            <p
+              className={`text-sm font-bold tabular-nums ${
+                viewMode === 'income' ? 'text-emerald-400' : 'text-rose-400'
+              }`}
+            >
+              {formatCurrency(viewMode === 'income' ? stats.totalIncome : stats.totalExpense)}
+            </p>
+          </div>
         </div>
       </div>
 
@@ -766,15 +732,15 @@ export default function MonthlyEvolutionCard({
         <div className="flex items-center gap-1.5">
           <Info className="w-3.5 h-3.5 text-indigo-400" />
           <span>
-            {regime === 'accrual'
-              ? 'Regime de Competência: compras parceladas contabilizadas no mês da compra.'
-              : 'Regime de Caixa: compras parceladas contabilizadas no mês da fatura.'}
+            Regime de Competência: compras parceladas contabilizadas no mês da compra.
           </span>
         </div>
 
-        <span className="hidden sm:inline text-slate-600">
-          Mês em destaque: <strong className="text-indigo-400">{currentActiveMonth}</strong>
-        </span>
+        {currentActiveMonth && (
+          <span className="hidden sm:inline text-slate-600">
+            Mês em destaque: <strong className="text-indigo-400">{currentActiveMonth}</strong>
+          </span>
+        )}
       </div>
     </div>
   )

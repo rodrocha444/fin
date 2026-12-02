@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react'
-import { Printer, Share2, Loader2 } from 'lucide-react'
+import { Share2, Loader2 } from 'lucide-react'
 import { formatCurrency, formatDate } from '@/utils/format'
 import { exportDebtStatementPdf, preloadDebtPdfLibs, type DebtPdfRow } from '@/utils/debtPdf'
 import { useAlert } from '@/context/ConfirmContext'
@@ -97,21 +97,10 @@ export default function DebtPrintModal({
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false)
   const showAlert = useAlert()
 
-  const isMobileOrStandalone = useMemo(() => {
-    if (typeof window === 'undefined') return false
-    const isStandalone =
-      window.matchMedia('(display-mode: standalone)').matches ||
-      (window.navigator as Navigator & { standalone?: boolean }).standalone === true
-    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
-    return isStandalone || isMobile
-  }, [])
-
-  // Pré-carrega libs de PDF ao abrir o modal no mobile/PWA para manter o gesto do usuário no navigator.share
+  // Pré-carrega libs de PDF ao abrir o modal para manter o gesto do usuário no share/download
   useEffect(() => {
-    if (isMobileOrStandalone) {
-      preloadDebtPdfLibs().catch(() => {})
-    }
-  }, [isMobileOrStandalone])
+    preloadDebtPdfLibs().catch(() => {})
+  }, [])
 
   const hasInstallments = useMemo(() => {
     return items.some(i => !!i.installmentGroupId || ((i.installmentTotal ?? 0) > 1))
@@ -173,12 +162,7 @@ export default function DebtPrintModal({
 
   const settledTotal = detailedSettledItems.reduce((acc, item) => acc + item.amount, 0)
 
-  const handlePrint = async () => {
-    if (!isMobileOrStandalone) {
-      window.print()
-      return
-    }
-
+  const handleSharePdf = async () => {
     if (isGeneratingPdf) return
     setIsGeneratingPdf(true)
     try {
@@ -307,7 +291,7 @@ export default function DebtPrintModal({
       onClose={onClose}
       size="full"
       title="Extrato de Contas"
-      description="Visualização e impressão de contas a receber e pagar"
+      description="Visualização e compartilhamento em PDF"
       headerRight={
         <div className="flex items-center gap-3">
           {hasInstallments && (
@@ -334,26 +318,20 @@ export default function DebtPrintModal({
           )}
           <button
             type="button"
-            onClick={handlePrint}
+            onClick={handleSharePdf}
             disabled={isGeneratingPdf}
             className="btn-primary py-2 px-3 sm:px-3.5 text-xs font-semibold flex items-center gap-1.5 sm:gap-2 shadow-lg shadow-indigo-600/30 mr-1 disabled:opacity-60"
           >
             {isGeneratingPdf ? (
               <Loader2 className="w-4 h-4 animate-spin" />
-            ) : isMobileOrStandalone ? (
-              <Share2 className="w-4 h-4" />
             ) : (
-              <Printer className="w-4 h-4" />
+              <Share2 className="w-4 h-4" />
             )}
             <span className="hidden sm:inline">
-              {isGeneratingPdf
-                ? 'Gerando PDF…'
-                : isMobileOrStandalone
-                ? 'PDF / Compartilhar'
-                : 'Imprimir / Salvar PDF'}
+              {isGeneratingPdf ? 'Gerando PDF…' : 'Compartilhar PDF'}
             </span>
             <span className="sm:hidden">
-              {isGeneratingPdf ? 'Gerando…' : 'PDF'}
+              {isGeneratingPdf ? 'Gerando…' : 'Compartilhar'}
             </span>
           </button>
         </div>

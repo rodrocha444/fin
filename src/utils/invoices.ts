@@ -1,5 +1,4 @@
 // src/utils/invoices.ts — Cálculo de saldo devedor de cartões de crédito por mês
-import { format } from 'date-fns'
 import { isDateBeforeAccountingStart } from '@/utils/accountingPeriod'
 import type { Account, Transaction, CardInvoiceSummary } from '@/types'
 
@@ -8,8 +7,11 @@ const roundCurrency = (v: number): number => {
   return Math.abs(r) < 0.005 ? 0 : r
 }
 
-function toMonthKeyLocal(date: Date): string {
-  return format(date, 'yyyy-MM')
+function toMonthKeyLocal(date: Date | string): string {
+  const d = date instanceof Date ? date : new Date(date)
+  const y = d.getFullYear()
+  const m = d.getMonth() + 1
+  return `${y}-${m < 10 ? '0' : ''}${m}`
 }
 
 /**
@@ -17,8 +19,7 @@ function toMonthKeyLocal(date: Date): string {
  * unificado com o cálculo de Relatórios e Orçamento no regime de caixa.
  */
 export function getInvoiceDueMonth(txDate: Date | string): string {
-  const d = txDate instanceof Date ? txDate : new Date(txDate)
-  return toMonthKeyLocal(d)
+  return toMonthKeyLocal(txDate)
 }
 
 /**
@@ -56,7 +57,7 @@ export function computeCardInvoiceForMonth(
       else if (dueMonth === month) chargesInM -= tx.amount
     } else if (isTransferTarget) {
       // Pagamento de fatura conta no mês em que foi efetivamente pago
-      const payMonth = toMonthKeyLocal(new Date(tx.date))
+      const payMonth = toMonthKeyLocal(tx.date)
       if (payMonth < month) paymentsBeforeM += tx.amount
       else if (payMonth === month) paymentsInM += tx.amount
     } else if (isSource && tx.type === 'transfer') {
@@ -85,7 +86,7 @@ export function computeCardInvoiceForMonth(
 }
 
 /**
- * Calcula o resumo de faturas de todos os cartões ativos para o mês `month`.
+ * Calcula o resumo de faturas de todos os cartões ativos para o mês `month` em passada única O(N).
  */
 export function computeAllCardsInvoicesForMonth(
   accounts: Account[],
@@ -95,7 +96,69 @@ export function computeAllCardsInvoicesForMonth(
   const ccAccounts = accounts.filter(
     a => a.type === 'credit_card' && a.isActive !== false && a.id
   )
-  return ccAccounts.map(acc => computeCardInvoiceForMonth(acc, transactions, month))
+  if (ccAccounts.length === 0) return []
+
+  const statsMap = new Map<
+    string,
+    { chargesBeforeM: number; chargesInM: number; paymentsBeforeM: number; paymentsInM: number }
+  >()
+  for (const acc of ccAccounts) {
+    statsMap.set(acc.id!, { chargesBeforeM: 0, chargesInM: 0, paymentsBeforeM: 0, paymentsInM: 0 })
+  }
+
+  for (const tx of transactions) {
+    const srcStats = tx.accountId ? statsMap.get(tx.accountId) : undefined
+    const dstStats =
+      tx.type === 'transfer' && tx.transferAccountId ? statsMap.get(tx.transferAccountId) : undefined
+    if (!srcStats && !dstStats) continue
+    if (isDateBeforeAccountingStart(tx.date)) continue
+
+    const txMonth = toMonthKeyLocal(tx.date)
+    if (txMonth > month) continue
+
+    if (tx.type === 'expense') {
+      if (srcStats) {
+        if (txMonth < month) srcStats.chargesBeforeM += tx.amount
+        else srcStats.chargesInM += tx.amount
+      }
+    } else if (tx.type === 'income') {
+      if (srcStats) {
+        if (txMonth < month) srcStats.chargesBeforeM -= tx.amount
+        else srcStats.chargesInM -= tx.amount
+      }
+    } else if (tx.type === 'transfer') {
+      if (dstStats) {
+        if (txMonth < month) dstStats.paymentsBeforeM += tx.amount
+        else dstStats.paymentsInM += tx.amount
+      }
+      if (srcStats && tx.accountId !== tx.transferAccountId) {
+        if (txMonth < month) srcStats.chargesBeforeM += tx.amount
+        else srcStats.chargesInM += tx.amount
+      }
+    }
+  }
+
+  return ccAccounts.map(acc => {
+    const initialRaw = Number(acc.initialBalance ?? 0)
+    const initialDebt = initialRaw > 0 ? initialRaw : Math.abs(initialRaw)
+    const s = statsMap.get(acc.id!)!
+
+    const previousBalance = Math.max(0, roundCurrency(initialDebt + s.chargesBeforeM - s.paymentsBeforeM))
+    const totalDebtUpToM = initialDebt + s.chargesBeforeM + s.chargesInM - s.paymentsBeforeM - s.paymentsInM
+    const remainingDue = Math.max(0, roundCurrency(totalDebtUpToM))
+
+    return {
+      accountId: acc.id!,
+      accountName: acc.name,
+      accountColor: acc.color,
+      statementClosingDay: acc.statementClosingDay,
+      paymentDueDay: acc.paymentDueDay,
+      monthCharges: Math.max(0, roundCurrency(s.chargesInM)),
+      monthPayments: roundCurrency(s.paymentsInM),
+      remainingDue,
+      previousBalance,
+    }
+  })
 }
 
 /**

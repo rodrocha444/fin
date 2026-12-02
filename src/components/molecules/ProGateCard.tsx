@@ -86,7 +86,7 @@ export default function ProGateCard({ title, description, compact = false }: Pro
           <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800/80 space-y-1">
             <BarChart3 className="w-4 h-4 text-emerald-400" />
             <p className="text-xs font-semibold text-slate-200">Relatórios Completos</p>
-            <p className="text-[11px] text-slate-500">Evolução patrimonial, categorias e regime contábil.</p>
+            <p className="text-[11px] text-slate-500">Evolução patrimonial, fluxo por conta e categorias.</p>
           </div>
           <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800/80 space-y-1">
             <ShieldCheck className="w-4 h-4 text-amber-400" />

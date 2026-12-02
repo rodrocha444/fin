@@ -166,6 +166,16 @@
     );
   }
 
+  .auth-card {
+    background-color: var(--account-card-bg);
+    background-image: linear-gradient(
+      135deg,
+      color-mix(in srgb, #6366f1 8%, #1c1c21) 0%,
+      #141417 55%,
+      #0e0e11 100%
+    );
+  }
+
   .budget-hero-card {
     background-color: var(--account-card-bg);
     background-image: linear-gradient(

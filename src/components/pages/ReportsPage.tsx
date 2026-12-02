@@ -4,16 +4,13 @@ import { useNavigate } from 'react-router-dom'
 import {
   TrendingUp,
   TrendingDown,
-  Settings,
+  Filter,
 } from 'lucide-react'
 import { useMonthlyNetWorthVariation } from '@/hooks/useNetWorthHistory'
 import { useFinancialData } from '@/context/FinancialDataContext'
-import { formatCurrency, formatMonthLabel, currentMonth, shiftMonth } from '@/utils/format'
+import { formatCurrency, formatMonthLabel, currentMonth } from '@/utils/format'
 import { useAccountingPeriod } from '@/utils/accountingPeriod'
 import {
-  type AccountingRegime,
-  getSavedAccountingRegime,
-  saveAccountingRegime,
   getSavedReportHiddenCategories,
   saveReportHiddenCategories,
   syncReportHiddenCategoriesWithRemote,
@@ -29,7 +26,7 @@ import MonthNavigator from '@/components/atoms/MonthNavigator'
 import CategoryPieCard, { type CategoryPieItem } from '@/components/molecules/CategoryPieCard'
 import MonthlyEvolutionCard from '@/components/organisms/MonthlyEvolutionCard'
 import CategoryTransactionsModal from '@/components/organisms/CategoryTransactionsModal'
-import ReportSettingsModal, { type ReportSettingsTab } from '@/components/organisms/ReportSettingsModal'
+import ReportSettingsModal from '@/components/organisms/ReportSettingsModal'
 import AdvancedFinancialChart from '@/components/organisms/AdvancedFinancialChart'
 import AccountFlowBreakdownCard, { type AccountFlowRow } from '@/components/organisms/AccountFlowBreakdownCard'
 import ProGateCard from '@/components/molecules/ProGateCard'
@@ -49,13 +46,10 @@ interface TransactionsModalState {
 export default function ReportsPage() {
   const navigate = useNavigate()
   const { canAccessReports } = usePlan()
+  const todayMonth = currentMonth()
   const [month, setMonth] = useState(() => currentMonth())
-  const [regime, setRegime] = useState<AccountingRegime>(() => getSavedAccountingRegime())
   const [modalState, setModalState] = useState<TransactionsModalState | null>(null)
-  const [settingsModal, setSettingsModal] = useState<{ isOpen: boolean; tab: ReportSettingsTab }>({
-    isOpen: false,
-    tab: 'regime',
-  })
+  const [isCategoryFilterOpen, setIsCategoryFilterOpen] = useState(false)
 
   // Categorias ocultadas especificamente dos relatórios
   const [hiddenCategoryIds, setHiddenCategoryIds] = useState<Set<string>>(
@@ -99,9 +93,9 @@ export default function ReportsPage() {
 
   const monthlyVariation = useMonthlyNetWorthVariation(month)
 
-  const handleRegimeChange = (newRegime: AccountingRegime) => {
-    setRegime(newRegime)
-    saveAccountingRegime(newRegime)
+  const handleMonthChange = (nextMonth: string) => {
+    const maxAllowed = currentMonth()
+    setMonth(nextMonth > maxAllowed ? maxAllowed : nextMonth)
   }
 
   // Ações de ocultar / exibir categorias dos relatórios
@@ -136,11 +130,6 @@ export default function ReportsPage() {
     })
   }
 
-  const handleResetAllHidden = () => {
-    setHiddenCategoryIds(new Set())
-    saveReportHiddenCategories([])
-  }
-
   // ── 5. Abertura do Modal de Transações por Conta (Fluxo Detalhado) ──────────
   const handleAccountFlowSelect = (row: AccountFlowRow, periodLabel: string) => {
     setModalState({
@@ -166,12 +155,12 @@ export default function ReportsPage() {
       transactions,
       installmentGroups,
       month,
-      regime,
+      'accrual',
       hiddenCategoryIds,
       accounts
     )
     return buildExpensePieItems(expenseMap, categoryGroups, categories)
-  }, [transactions, installmentGroups, month, regime, hiddenCategoryIds, categoryGroups, categories, accounts])
+  }, [transactions, installmentGroups, month, hiddenCategoryIds, categoryGroups, categories, accounts])
 
   // ── 2. Itens de Receita do Mês para o Gráfico de Pizza/Barras ────────────────
   const incomePieItems: CategoryPieItem[] = useMemo(() => {
@@ -179,12 +168,12 @@ export default function ReportsPage() {
       transactions,
       installmentGroups,
       month,
-      regime,
+      'accrual',
       hiddenCategoryIds,
       accounts
     )
     return buildIncomePieItems(incomeMap, categoryGroups, categories)
-  }, [transactions, installmentGroups, month, regime, hiddenCategoryIds, categoryGroups, categories, accounts])
+  }, [transactions, installmentGroups, month, hiddenCategoryIds, categoryGroups, categories, accounts])
 
   // ── 3. Abertura do Modal de Transações por Categoria ─────────────────────────
   const handleCategorySelect = (item: CategoryPieItem, type: 'expense' | 'income') => {
@@ -192,7 +181,7 @@ export default function ReportsPage() {
       transactions,
       installmentGroups,
       month,
-      regime,
+      'accrual',
       {
         type,
         categoryId: item.id,
@@ -201,12 +190,11 @@ export default function ReportsPage() {
     )
 
     const monthLabel = formatMonthLabel(month)
-    const regimeLabel = regime === 'accrual' ? 'Data da Compra' : 'Por Fatura'
 
     setModalState({
       isOpen: true,
       title: item.name,
-      description: `Lançamentos de ${item.name} em ${monthLabel} (${regimeLabel})`,
+      description: `Lançamentos de ${item.name} em ${monthLabel}`,
       month,
       transactions: catTxs,
       isIncome: type === 'income',
@@ -224,7 +212,7 @@ export default function ReportsPage() {
       transactions,
       installmentGroups,
       barMonth,
-      regime,
+      'accrual',
       {
         type,
         categoryId,
@@ -234,7 +222,6 @@ export default function ReportsPage() {
     )
 
     const monthLabel = formatMonthLabel(barMonth)
-    const regimeLabel = regime === 'accrual' ? 'Data da Compra' : 'Por Fatura'
 
     let title: string
     let description: string
@@ -249,12 +236,12 @@ export default function ReportsPage() {
           ? 'Sem Categoria'
           : categoryId)
       title = catName
-      description = `Lançamentos de ${catName} em ${monthLabel} (${regimeLabel})`
+      description = `Lançamentos de ${catName} em ${monthLabel}`
     } else {
       title = type === 'expense' ? `Despesas de ${monthLabel}` : `Receitas de ${monthLabel}`
       description = `Todas as ${
         type === 'expense' ? 'despesas' : 'receitas'
-      } de ${monthLabel} (${regimeLabel})`
+      } de ${monthLabel}`
     }
 
     setModalState({
@@ -272,46 +259,38 @@ export default function ReportsPage() {
     return (
       <ProGateCard
         title="Relatórios Financeiros Avançados"
-        description="Acompanhe a evolução do seu patrimônio, distribuição de receitas e despesas por categoria e alternância entre regime de caixa e competência."
+        description="Acompanhe a evolução do seu patrimônio, distribuição de receitas e despesas por categoria e análise detalhada por conta."
       />
     )
   }
 
   return (
     <div className="fade-in bg-slate-950 min-h-full">
-      {/* ── Header com Seletor de Mês e Configurações ──────────────────────── */}
+      {/* ── Header com Filtro de Categorias ────────────────────────────────── */}
       <div className="px-3 sm:px-6 py-2.5 border-b border-slate-800 bg-slate-900 sticky top-0 z-20">
-        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-          <div aria-hidden="true" />
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="text-sm sm:text-base font-bold text-slate-100">Relatórios</h1>
 
-          {/* Seletor de Mês */}
-          <MonthNavigator
-            month={month}
-            onChangeMonth={setMonth}
-            minMonth={startMonth}
-            maxMonth={shiftMonth(currentMonth(), 12)}
-            nextDisabledTitle="Limite de 12 meses no futuro atingido"
-            size="lg"
-            showStatusBadge
-          />
-
-          {/* Botão de Configurações dos Relatórios (Regime e Filtro de Categorias) */}
+          {/* Botão de Filtro de Categorias dos Relatórios */}
           <button
             type="button"
-            onClick={() => setSettingsModal({ isOpen: true, tab: 'regime' })}
-            className={`relative justify-self-end h-8 w-8 flex items-center justify-center rounded-lg border transition-all flex-shrink-0 cursor-pointer ${
+            onClick={() => setIsCategoryFilterOpen(true)}
+            className={`relative h-8 px-2.5 flex items-center justify-center gap-1.5 rounded-lg border text-xs font-semibold transition-all flex-shrink-0 cursor-pointer ${
               hiddenCategoryIds.size > 0
-                ? 'bg-rose-950/50 text-rose-300 border-rose-800/60 hover:bg-rose-900/40 shadow-sm'
-                : 'bg-slate-950/80 text-slate-400 border-slate-800 hover:text-slate-200 hover:bg-slate-800/50'
+                ? 'bg-rose-950 text-rose-300 border-rose-800 hover:bg-rose-900 shadow-sm'
+                : 'bg-slate-950 text-slate-300 border-slate-800 hover:text-slate-100 hover:bg-slate-800'
             }`}
-            title={`Configurações dos relatórios (${regime === 'accrual' ? 'Competência' : 'Caixa'}${
-              hiddenCategoryIds.size > 0 ? ` · ${hiddenCategoryIds.size} oculta(s)` : ''
-            })`}
-            aria-label="Configurações dos relatórios"
+            title={
+              hiddenCategoryIds.size > 0
+                ? `Filtrar categorias (${hiddenCategoryIds.size} ${hiddenCategoryIds.size === 1 ? 'oculta' : 'ocultas'})`
+                : 'Filtrar categorias dos relatórios'
+            }
+            aria-label="Filtrar categorias dos relatórios"
           >
-            <Settings className="w-4 h-4" />
+            <Filter className="w-3.5 h-3.5" />
+            <span>Categorias</span>
             {hiddenCategoryIds.size > 0 && (
-              <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 flex items-center justify-center text-[9px] font-extrabold rounded-full bg-rose-500 text-white leading-none shadow-sm">
+              <span className="min-w-[16px] h-4 px-1 flex items-center justify-center text-[10px] font-extrabold rounded-full bg-rose-500 text-white leading-none">
                 {hiddenCategoryIds.size}
               </span>
             )}
@@ -323,21 +302,33 @@ export default function ReportsPage() {
         {/* ── Resumo: Variação de Patrimônio no Mês ─────────────────────────── */}
         <div className="card report-card !p-3.5 sm:!p-4 border border-slate-800 space-y-3">
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-slate-400">Variação de Patrimônio</span>
-              <div
-                className={`p-1.5 rounded-lg border ${
-                  isPositiveVariation
-                    ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                    : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
-                }`}
-              >
-                {isPositiveVariation ? (
-                  <TrendingUp className="w-3.5 h-3.5" />
-                ) : (
-                  <TrendingDown className="w-3.5 h-3.5" />
-                )}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0 flex-1">
+                <div
+                  className={`p-1.5 rounded-lg border flex-shrink-0 ${
+                    isPositiveVariation
+                      ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                      : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                  }`}
+                >
+                  {isPositiveVariation ? (
+                    <TrendingUp className="w-3.5 h-3.5" />
+                  ) : (
+                    <TrendingDown className="w-3.5 h-3.5" />
+                  )}
+                </div>
+                <span className="text-xs sm:text-sm font-semibold text-slate-200 leading-tight">
+                  Variação de Patrimônio
+                </span>
               </div>
+
+              <MonthNavigator
+                month={month}
+                onChangeMonth={handleMonthChange}
+                minMonth={startMonth}
+                maxMonth={todayMonth}
+                nextDisabledTitle="Não é possível visualizar meses futuros nos relatórios"
+              />
             </div>
             <div className="flex items-baseline gap-2 flex-wrap">
               <p
@@ -451,29 +442,27 @@ export default function ReportsPage() {
           </div>
         </div>
 
-        {/* ── Gráficos de Barras de Evolução Temporal de Despesas e Receitas ────── */}
-        <MonthlyEvolutionCard
-          currentActiveMonth={month}
-          regime={regime}
-          hiddenCategoryIds={hiddenCategoryIds}
-          onSelectMonthBar={handleMonthBarSelect}
-          onMonthChange={setMonth}
-        />
-
         {/* ── Gráfico Unificado de Distribuição por Categoria (Despesas / Receitas) ─ */}
         <CategoryPieCard
           expenseItems={expensePieItems}
           incomeItems={incomePieItems}
+          month={month}
+          onChangeMonth={handleMonthChange}
+          minMonth={startMonth}
+          maxMonth={todayMonth}
           monthLabel={formatMonthLabel(month)}
           onSelectCategory={handleCategorySelect}
           onToggleHideCategory={handleToggleHideCategory}
-          onOpenHiddenManager={() => setSettingsModal({ isOpen: true, tab: 'categories' })}
+          onOpenHiddenManager={() => setIsCategoryFilterOpen(true)}
           hiddenCount={hiddenCategoryIds.size}
         />
 
         {/* ── Fluxo Detalhado por Conta (No Orçamento e Fora do Orçamento) ─────── */}
         <AccountFlowBreakdownCard
           month={month}
+          onChangeMonth={handleMonthChange}
+          minMonth={startMonth}
+          maxMonth={todayMonth}
           accounts={accounts}
           transactions={transactions}
           installmentGroups={installmentGroups}
@@ -483,6 +472,12 @@ export default function ReportsPage() {
           onSelectDebtAccount={d => {
             if (d.id) navigate(`/debts/${d.id}`)
           }}
+        />
+
+        {/* ── Gráficos de Barras de Evolução Temporal de Despesas e Receitas ────── */}
+        <MonthlyEvolutionCard
+          hiddenCategoryIds={hiddenCategoryIds}
+          onSelectMonthBar={handleMonthBarSelect}
         />
 
         {/* ── Terminal de Evolução e Análise Financeira ────────────────────────── */}
@@ -498,23 +493,19 @@ export default function ReportsPage() {
           customTransactions={modalState.transactions}
           customTitle={modalState.title}
           customDescription={modalState.description}
-          regime={regime}
+          regime="accrual"
           onClose={() => setModalState(null)}
         />
       )}
 
-      {/* ── Modal de Configurações dos Relatórios (Regime + Categorias) ───────── */}
+      {/* ── Modal de Filtro de Categorias dos Relatórios ──────────────────────── */}
       <ReportSettingsModal
-        isOpen={settingsModal.isOpen}
-        initialTab={settingsModal.tab}
-        regime={regime}
-        onRegimeChange={handleRegimeChange}
+        isOpen={isCategoryFilterOpen}
         hiddenCategoryIds={hiddenCategoryIds}
         onToggleCategory={handleToggleHideCategory}
         onHideMultiple={handleHideMultiple}
         onShowMultiple={handleShowMultiple}
-        onResetAll={handleResetAllHidden}
-        onClose={() => setSettingsModal(prev => ({ ...prev, isOpen: false }))}
+        onClose={() => setIsCategoryFilterOpen(false)}
       />
     </div>
   )

@@ -1,6 +1,9 @@
+import { Directory, Filesystem } from '@capacitor/filesystem'
+import { Share } from '@capacitor/share'
 import type { jsPDF as JsPDFInstance } from 'jspdf'
 import type { RowInput } from 'jspdf-autotable'
 import { formatCurrency, formatDate } from '@/utils/format'
+import { isNativeApp } from '@/utils/platform'
 import type { DebtAccount } from '@/types'
 
 export interface DebtPdfRow {
@@ -350,10 +353,47 @@ export async function generateDebtStatementPdf(params: DebtPdfParams): Promise<{
   return { blob, fileName }
 }
 
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onloadend = () => {
+      const result = typeof reader.result === 'string' ? reader.result : ''
+      const base64 = result.includes(',') ? result.split(',')[1] : result
+      resolve(base64)
+    }
+    reader.onerror = () => reject(reader.error ?? new Error('Falha ao ler PDF'))
+    reader.readAsDataURL(blob)
+  })
+}
+
 export async function exportDebtStatementPdf(
   params: DebtPdfParams
 ): Promise<'shared' | 'downloaded' | 'cancelled'> {
   const { blob, fileName } = await generateDebtStatementPdf(params)
+
+  if (isNativeApp()) {
+    try {
+      const base64 = await blobToBase64(blob)
+      const written = await Filesystem.writeFile({
+        path: fileName,
+        data: base64,
+        directory: Directory.Cache,
+      })
+      await Share.share({
+        title: `Extrato - ${params.account.name}`,
+        url: written.uri,
+        dialogTitle: 'Compartilhar extrato em PDF',
+      })
+      return 'shared'
+    } catch (err) {
+      const msg = err instanceof Error ? err.message.toLowerCase() : ''
+      if (msg.includes('cancel')) {
+        return 'cancelled'
+      }
+      throw err
+    }
+  }
+
   const file = new File([blob], fileName, { type: 'application/pdf' })
 
   if (

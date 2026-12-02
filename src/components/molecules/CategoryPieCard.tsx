@@ -10,7 +10,12 @@ import {
   ArrowUpRight,
   Receipt,
   EyeOff,
+  Filter,
+  Lightbulb,
 } from 'lucide-react'
+import { useAlert } from '@/context/ConfirmContext'
+import Modal from '@/components/atoms/Modal'
+import MonthNavigator from '@/components/atoms/MonthNavigator'
 import PieChart, { type PieSlice } from '@/components/atoms/PieChart'
 import BarChart, { type BarChartItem } from '@/components/atoms/BarChart'
 import { formatCurrency } from '@/utils/format'
@@ -27,6 +32,10 @@ interface CategoryPieCardProps {
   expenseItems: CategoryPieItem[]
   incomeItems: CategoryPieItem[]
   defaultType?: 'expense' | 'income'
+  month?: string
+  onChangeMonth?: (month: string) => void
+  minMonth?: string | null
+  maxMonth?: string | null
   monthLabel?: string
   onSelectCategory?: (item: CategoryPieItem, type: 'expense' | 'income') => void
   onToggleHideCategory?: (categoryId: string) => void
@@ -67,12 +76,17 @@ export default function CategoryPieCard({
   expenseItems,
   incomeItems,
   defaultType = 'expense',
+  month,
+  onChangeMonth,
+  minMonth,
+  maxMonth,
   monthLabel,
   onSelectCategory,
   onToggleHideCategory,
   onOpenHiddenManager,
   hiddenCount = 0,
 }: CategoryPieCardProps) {
+  const showAlert = useAlert()
   const [type, setType] = useState<'expense' | 'income'>(defaultType)
   const isExpense = type === 'expense'
   const items = isExpense ? expenseItems : incomeItems
@@ -102,12 +116,18 @@ export default function CategoryPieCard({
   })
 
   const [search, setSearch] = useState('')
+  const [isFilterModalOpen, setIsFilterModalOpen] = useState(false)
 
   // Atualiza a seleção caso a lista de itens mude (ex: troca de mês)
   useEffect(() => {
     setSelectedIds(new Set(sortedItems.map(i => i.id)))
     setSearch('')
   }, [sortedItems])
+
+  const handleCloseFilterModal = () => {
+    setIsFilterModalOpen(false)
+    setSearch('')
+  }
 
   const toggleCategory = (id: string, e?: React.MouseEvent) => {
     e?.stopPropagation()
@@ -177,63 +197,76 @@ export default function CategoryPieCard({
 
   const allSelected = coloredItems.length > 0 && selectedIds.size === coloredItems.length
   const noneSelected = selectedIds.size === 0
+  const hasActiveFilter = coloredItems.length > 0 && selectedIds.size < coloredItems.length
 
   return (
     <div className="card report-card p-4 sm:p-5 border border-slate-800 space-y-4 flex flex-col justify-start h-full">
       {/* Cabeçalho do Card */}
-      <div className="flex items-center justify-between gap-3 flex-wrap pb-3 border-b border-slate-800/80 flex-shrink-0">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div
-            className={`p-2 rounded-xl border flex-shrink-0 ${
-              isExpense
-                ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
-                : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-            }`}
-          >
-            {isExpense ? <ArrowDownRight className="w-4 h-4" /> : <ArrowUpRight className="w-4 h-4" />}
+      <div className="flex flex-col gap-3 pb-3 border-b border-slate-800/80 flex-shrink-0">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            <div
+              className={`p-2 rounded-xl border flex-shrink-0 ${
+                isExpense
+                  ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                  : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+              }`}
+            >
+              {isExpense ? <ArrowDownRight className="w-4 h-4" /> : <ArrowUpRight className="w-4 h-4" />}
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-sm font-semibold text-slate-100 leading-tight">{title}</h3>
+              {monthLabel && !onChangeMonth && <p className="text-[11px] text-slate-500 truncate">{monthLabel}</p>}
+            </div>
           </div>
-          <div className="min-w-0">
-            <h3 className="text-sm font-semibold text-slate-100 truncate">{title}</h3>
-            {monthLabel && <p className="text-[11px] text-slate-500 truncate">{monthLabel}</p>}
-          </div>
+
+          {month && onChangeMonth && (
+            <MonthNavigator
+              month={month}
+              onChangeMonth={onChangeMonth}
+              minMonth={minMonth}
+              maxMonth={maxMonth}
+              nextDisabledTitle="Não é possível visualizar meses futuros nos relatórios"
+            />
+          )}
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-3 flex-wrap flex-shrink-0">
+        <div className="flex items-stretch gap-2 w-full">
           {/* Seletor Despesas / Receitas */}
-          <div className="flex items-center bg-slate-950 p-0.5 rounded-xl border border-slate-800 text-xs">
+          <div className="flex-[2] min-w-0 flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs">
             <button
               type="button"
               onClick={() => setType('expense')}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-semibold transition-all ${
+              className={`flex-1 flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg font-semibold transition-all ${
                 isExpense
                   ? 'bg-rose-600 text-white shadow-sm shadow-rose-600/30'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              <ArrowDownRight className="w-3.5 h-3.5" />
-              <span>Despesas</span>
+              <ArrowDownRight className="w-3.5 h-3.5 flex-shrink-0" />
+              <span className="truncate">Despesas</span>
             </button>
 
             <button
               type="button"
               onClick={() => setType('income')}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-semibold transition-all ${
+              className={`flex-1 flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg font-semibold transition-all ${
                 !isExpense
                   ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/30'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              <ArrowUpRight className="w-3.5 h-3.5" />
-              <span>Receitas</span>
+              <ArrowUpRight className="w-3.5 h-3.5 flex-shrink-0" />
+              <span className="truncate">Receitas</span>
             </button>
           </div>
 
           {/* Seletor Pizza / Barras */}
-          <div className="flex items-center bg-slate-950 p-0.5 rounded-lg border border-slate-800">
+          <div className="flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800 flex-shrink-0 sm:flex-1">
             <button
               type="button"
               onClick={() => setChartMode('pie')}
-              className={`p-1.5 rounded-md transition-colors ${
+              className={`flex-1 flex items-center justify-center px-2.5 py-2 rounded-lg transition-colors ${
                 chartMode === 'pie'
                   ? 'bg-slate-800 text-indigo-400 shadow-sm'
                   : 'text-slate-500 hover:text-slate-300'
@@ -245,7 +278,7 @@ export default function CategoryPieCard({
             <button
               type="button"
               onClick={() => setChartMode('bar')}
-              className={`p-1.5 rounded-md transition-colors ${
+              className={`flex-1 flex items-center justify-center px-2.5 py-2 rounded-lg transition-colors ${
                 chartMode === 'bar'
                   ? 'bg-slate-800 text-indigo-400 shadow-sm'
                   : 'text-slate-500 hover:text-slate-300'
@@ -255,6 +288,27 @@ export default function CategoryPieCard({
               <BarChart2 className="w-3.5 h-3.5" />
             </button>
           </div>
+
+          {/* Botão de Filtro de Categorias */}
+          <button
+            type="button"
+            onClick={() => setIsFilterModalOpen(true)}
+            disabled={coloredItems.length === 0}
+            className={`flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl border text-xs font-semibold transition-colors flex-shrink-0 sm:flex-1 disabled:opacity-40 disabled:cursor-not-allowed ${
+              hasActiveFilter
+                ? 'bg-indigo-950 border-indigo-500 text-indigo-200 hover:bg-indigo-900'
+                : 'bg-slate-950 border-slate-800 text-slate-300 hover:text-slate-100 hover:border-slate-700'
+            }`}
+            title="Filtrar categorias exibidas no gráfico"
+          >
+            <Filter className="w-3.5 h-3.5 flex-shrink-0" />
+            <span className="hidden sm:inline">Filtrar</span>
+            {hasActiveFilter && (
+              <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-indigo-500 text-white tabular-nums leading-none">
+                {activeItems.length}/{coloredItems.length}
+              </span>
+            )}
+          </button>
         </div>
       </div>
 
@@ -279,208 +333,245 @@ export default function CategoryPieCard({
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
-          {/* Gráfico Donut ou Gráfico de Barras */}
-          <div className={chartMode === 'pie' ? 'lg:col-span-5' : 'lg:col-span-6'}>
-            {chartMode === 'pie' ? (
-              <div className="flex flex-col items-center justify-center py-2">
-                <PieChart
-                  data={pieData}
-                  size={220}
-                  innerRadiusRatio={0.64}
-                  centerLabel={isExpense ? 'Despesas' : 'Receitas'}
-                  centerValue={activeTotal}
-                  centerSublabel={`${activeItems.length} de ${coloredItems.length} ativas`}
-                  emptyMessage="Marque ao menos uma categoria abaixo"
-                  onSliceClick={slice => {
-                    const target = coloredItems.find(i => i.id === slice.id)
-                    if (target && onSelectCategory) {
-                      onSelectCategory(target, type)
-                    }
+        <div className="w-full">
+          {chartMode === 'pie' ? (
+            <div className="relative flex flex-col items-center justify-center py-2">
+              <PieChart
+                data={pieData}
+                size={240}
+                innerRadiusRatio={0.64}
+                centerLabel={isExpense ? 'Despesas' : 'Receitas'}
+                centerValue={activeTotal}
+                centerSublabel={`${activeItems.length} de ${coloredItems.length} ativas`}
+                emptyMessage="Selecione ao menos uma categoria no filtro"
+                onSliceClick={slice => {
+                  const target = coloredItems.find(i => i.id === slice.id)
+                  if (target && onSelectCategory) {
+                    onSelectCategory(target, type)
+                  }
+                }}
+              />
+              {onSelectCategory && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void showAlert({
+                      title: 'Dica',
+                      message: '1º clique destaca a fatia do gráfico. 2º clique abre as transações da categoria.',
+                      buttonText: 'Entendi',
+                      variant: 'info',
+                    })
                   }}
-                />
-                {onSelectCategory && (
-                  <p className="text-[10px] text-slate-500 mt-1">
-                    💡 Dica: 1º clique destaca a fatia · 2º clique abre as transações
-                  </p>
-                )}
-              </div>
-            ) : (
-              <div className="py-2">
-                <BarChart
-                  items={barData}
-                  orientation="horizontal"
-                  type={type}
-                  emptyMessage="Marque ao menos uma categoria abaixo"
-                  onBarClick={bar => {
-                    const target = coloredItems.find(i => i.id === bar.id)
-                    if (target && onSelectCategory) {
-                      onSelectCategory(target, type)
-                    }
-                  }}
-                />
-              </div>
-            )}
-          </div>
-
-          {/* Barra de Ações Rápidas, Busca e Lista de Categorias */}
-          <div
-            className={`${
-              chartMode === 'pie' ? 'lg:col-span-7' : 'lg:col-span-6'
-            } space-y-3 pt-3 border-t border-slate-800/80 lg:pt-0 lg:border-t-0 lg:border-l lg:pl-6`}
-          >
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleSelectAll}
-                    disabled={allSelected}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 hover:text-indigo-300 disabled:opacity-40 disabled:hover:text-slate-400 transition-colors"
-                    title="Marcar todas as categorias"
-                  >
-                    <CheckSquare className="w-3.5 h-3.5 text-indigo-400" />
-                    <span>Marcar todas</span>
-                  </button>
-
-                  <span className="text-slate-700">·</span>
-
-                  <button
-                    type="button"
-                    onClick={handleDeselectAll}
-                    disabled={noneSelected}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 hover:text-rose-300 disabled:opacity-40 disabled:hover:text-slate-400 transition-colors"
-                    title="Desmarcar todas as categorias"
-                  >
-                    <Square className="w-3.5 h-3.5 text-slate-500" />
-                    <span>Desmarcar todas</span>
-                  </button>
-                </div>
-
-                <span className="text-[11px] text-slate-500 tabular-nums">
-                  {activeItems.length}/{coloredItems.length} ativas
-                </span>
-              </div>
-
-              {/* Input de filtro/busca se houver mais de 4 categorias */}
-              {coloredItems.length > 4 && (
-                <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    placeholder="Filtrar categorias..."
-                    value={search}
-                    onChange={e => setSearch(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
+                  className="absolute bottom-0 right-0 h-7 w-7 flex items-center justify-center rounded-lg bg-slate-950 border border-slate-800 text-amber-400 hover:text-amber-300 hover:bg-slate-800 hover:border-slate-700 transition-colors cursor-pointer"
+                  title="Dica de uso do gráfico"
+                  aria-label="Dica de uso do gráfico"
+                >
+                  <Lightbulb className="w-3.5 h-3.5" />
+                </button>
               )}
             </div>
+          ) : (
+            <div className="py-2">
+              <BarChart
+                items={barData}
+                orientation="horizontal"
+                type={type}
+                emptyMessage="Selecione ao menos uma categoria no filtro"
+                onBarClick={bar => {
+                  const target = coloredItems.find(i => i.id === bar.id)
+                  if (target && onSelectCategory) {
+                    onSelectCategory(target, type)
+                  }
+                }}
+              />
+            </div>
+          )}
+        </div>
+      )}
 
-            {/* Lista com Checkboxes e Botões de Acesso a Transações e Ocultação */}
-            <div className="space-y-1.5 max-h-56 sm:max-h-64 lg:max-h-80 overflow-y-auto pr-1 select-none">
-              {displayItems.map(item => {
-                const isChecked = selectedIds.has(item.id)
-                const pct =
-                  activeTotal > 0 && isChecked
-                    ? ((item.amount / activeTotal) * 100).toFixed(1)
-                    : rawTotal > 0
-                    ? ((item.amount / rawTotal) * 100).toFixed(1)
-                    : '0.0'
+      {/* Modal de Filtro de Categorias do Gráfico */}
+      <Modal
+        isOpen={isFilterModalOpen}
+        onClose={handleCloseFilterModal}
+        size="md"
+        title={isExpense ? 'Filtrar Despesas por Categoria' : 'Filtrar Receitas por Categoria'}
+        description={`${activeItems.length} de ${coloredItems.length} categorias ativas no gráfico${
+          monthLabel ? ` · ${monthLabel}` : ''
+        }`}
+        icon={
+          <div className="p-2 rounded-xl bg-indigo-950 border border-indigo-800 text-indigo-400">
+            <Filter className="w-4 h-4" />
+          </div>
+        }
+        contentClassName="p-4 sm:p-5 space-y-3"
+        footer={
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <span className="text-[10px] text-slate-400 block">Total no gráfico</span>
+              <span className="text-sm font-bold text-slate-100 tabular-nums">
+                {formatCurrency(activeTotal)}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleCloseFilterModal}
+              className="btn-primary text-xs px-4 py-2"
+            >
+              Concluir
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleSelectAll}
+                disabled={allSelected}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 hover:text-indigo-300 disabled:opacity-40 disabled:hover:text-slate-400 transition-colors"
+                title="Marcar todas as categorias"
+              >
+                <CheckSquare className="w-3.5 h-3.5 text-indigo-400" />
+                <span>Marcar todas</span>
+              </button>
 
-                return (
-                  <div
-                    key={item.id}
-                    onClick={() => (onSelectCategory ? onSelectCategory(item, type) : toggleCategory(item.id))}
-                    className={`group flex items-center justify-between p-2 rounded-xl border transition-all cursor-pointer ${
-                      isChecked
-                        ? 'bg-slate-950 hover:bg-slate-800 border-slate-800 text-slate-200'
-                        : 'bg-slate-900 hover:bg-slate-800 border-transparent text-slate-500 opacity-60'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                      {/* Checkbox customizado (apenas altera filtro da pizza/barra sem abrir modal) */}
-                      <button
-                        type="button"
-                        onClick={e => toggleCategory(item.id, e)}
-                        className={`w-4 h-4 rounded-md flex items-center justify-center border transition-all flex-shrink-0 ${
-                          isChecked
-                            ? 'bg-indigo-600 border-indigo-500 text-white'
-                            : 'border-slate-700 bg-slate-900'
-                        }`}
-                        title={isChecked ? 'Desmarcar do gráfico' : 'Marcar no gráfico'}
-                      >
-                        {isChecked && <CheckSquare className="w-3.5 h-3.5" />}
-                      </button>
+              <span className="text-slate-700">·</span>
 
-                      {/* Indicador de cor da fatia */}
-                      <span
-                        className="w-2.5 h-2.5 rounded-full flex-shrink-0 transition-transform group-hover:scale-125"
-                        style={{
-                          backgroundColor: item.color,
-                          boxShadow: isChecked ? `0 0 8px ${item.color}55` : 'none',
-                        }}
-                      />
+              <button
+                type="button"
+                onClick={handleDeselectAll}
+                disabled={noneSelected}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 hover:text-rose-300 disabled:opacity-40 disabled:hover:text-slate-400 transition-colors"
+                title="Desmarcar todas as categorias"
+              >
+                <Square className="w-3.5 h-3.5 text-slate-500" />
+                <span>Desmarcar todas</span>
+              </button>
+            </div>
 
-                      {/* Nome e Grupo */}
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs font-medium truncate leading-tight group-hover:text-indigo-300 transition-colors">
-                          {item.name}
+            <span className="text-[11px] text-slate-500 tabular-nums">
+              {activeItems.length}/{coloredItems.length} ativas
+            </span>
+          </div>
+
+          {coloredItems.length > 4 && (
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Buscar categoria..."
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-8 pr-3 py-2 text-xs text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-indigo-500"
+              />
+            </div>
+          )}
+        </div>
+
+        <div className="space-y-1.5 select-none">
+          {displayItems.length === 0 ? (
+            <div className="py-8 text-center text-xs text-slate-500">
+              Nenhuma categoria encontrada para &quot;{search}&quot;
+            </div>
+          ) : (
+            displayItems.map(item => {
+              const isChecked = selectedIds.has(item.id)
+              const pct =
+                activeTotal > 0 && isChecked
+                  ? ((item.amount / activeTotal) * 100).toFixed(1)
+                  : rawTotal > 0
+                  ? ((item.amount / rawTotal) * 100).toFixed(1)
+                  : '0.0'
+
+              return (
+                <div
+                  key={item.id}
+                  onClick={() => toggleCategory(item.id)}
+                  className={`group flex items-center justify-between p-2.5 rounded-xl border transition-all cursor-pointer ${
+                    isChecked
+                      ? 'bg-slate-950 hover:bg-slate-800 border-slate-800 text-slate-200'
+                      : 'bg-slate-900 hover:bg-slate-800 border-slate-800/50 text-slate-500 opacity-60'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <button
+                      type="button"
+                      onClick={e => toggleCategory(item.id, e)}
+                      className={`w-4 h-4 rounded-md flex items-center justify-center border transition-all flex-shrink-0 ${
+                        isChecked
+                          ? 'bg-indigo-600 border-indigo-500 text-white'
+                          : 'border-slate-700 bg-slate-900'
+                      }`}
+                      title={isChecked ? 'Remover do gráfico' : 'Incluir no gráfico'}
+                    >
+                      {isChecked && <CheckSquare className="w-3.5 h-3.5" />}
+                    </button>
+
+                    <span
+                      className="w-2.5 h-2.5 rounded-full flex-shrink-0"
+                      style={{
+                        backgroundColor: item.color,
+                      }}
+                    />
+
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-medium truncate leading-tight">
+                        {item.name}
+                      </p>
+                      {item.groupName && (
+                        <p className="text-[10px] text-slate-500 truncate leading-tight mt-0.5">
+                          {item.groupName}
                         </p>
-                        {item.groupName && (
-                          <p className="text-[10px] text-slate-500 truncate leading-tight mt-0.5">
-                            {item.groupName}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Valor, Porcentagem e Ações Rápidas */}
-                    <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0 ml-2">
-                      <div className="text-right mr-1">
-                        <span className="text-xs font-semibold tabular-nums block text-slate-200">
-                          {formatCurrency(item.amount)}
-                        </span>
-                        <span className="text-[10px] font-medium text-slate-400 tabular-nums block">
-                          {pct}%
-                        </span>
-                      </div>
-
-                      {onSelectCategory && (
-                        <button
-                          type="button"
-                          onClick={e => {
-                            e.stopPropagation()
-                            onSelectCategory(item, type)
-                          }}
-                          className="p-1 rounded-lg text-slate-500 hover:text-indigo-300 hover:bg-slate-800 transition-colors"
-                          title="Ver transações desta categoria"
-                        >
-                          <Receipt className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-
-                      {onToggleHideCategory && (
-                        <button
-                          type="button"
-                          onClick={e => {
-                            e.stopPropagation()
-                            onToggleHideCategory(item.id)
-                          }}
-                          className="p-1 rounded-lg text-slate-600 hover:text-rose-400 hover:bg-rose-950/40 transition-colors"
-                          title="Ocultar esta categoria dos relatórios permanentemente"
-                        >
-                          <EyeOff className="w-3.5 h-3.5" />
-                        </button>
                       )}
                     </div>
                   </div>
-                )
-              })}
-            </div>
-          </div>
+
+                  <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0 ml-2">
+                    <div className="text-right mr-1">
+                      <span className="text-xs font-semibold tabular-nums block text-slate-200">
+                        {formatCurrency(item.amount)}
+                      </span>
+                      <span className="text-[10px] font-medium text-slate-400 tabular-nums block">
+                        {pct}%
+                      </span>
+                    </div>
+
+                    {onSelectCategory && (
+                      <button
+                        type="button"
+                        onClick={e => {
+                          e.stopPropagation()
+                          handleCloseFilterModal()
+                          onSelectCategory(item, type)
+                        }}
+                        className="p-1 rounded-lg text-slate-500 hover:text-indigo-300 hover:bg-slate-800 transition-colors"
+                        title="Ver transações desta categoria"
+                      >
+                        <Receipt className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+
+                    {onToggleHideCategory && (
+                      <button
+                        type="button"
+                        onClick={e => {
+                          e.stopPropagation()
+                          onToggleHideCategory(item.id)
+                        }}
+                        className="p-1 rounded-lg text-slate-600 hover:text-rose-400 hover:bg-rose-950 transition-colors"
+                        title="Ocultar esta categoria dos relatórios permanentemente"
+                      >
+                        <EyeOff className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )
+            })
+          )}
         </div>
-      )}
+      </Modal>
     </div>
   )
 }

@@ -1,4 +1,4 @@
-import { useState, useCallback, type CSSProperties } from 'react'
+import { useState, useEffect, useCallback, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Copy,
@@ -10,6 +10,7 @@ import {
   ChevronDown,
   ArrowUpRight,
   Layers,
+  Tags,
 } from 'lucide-react'
 import { useBudgetRows, useIncomeBudgetRows, useBudgetSummary } from '@/hooks/useBudget'
 import { useFinancialData } from '@/context/FinancialDataContext'
@@ -449,6 +450,7 @@ function GroupRow({
 
 export default function BudgetPage() {
   const [month, setMonth] = useState(currentMonth)
+  const [loadedMonth, setLoadedMonth] = useState(month)
   const [budgetRegime, setBudgetRegime] = useState<AccountingRegime>(getSavedBudgetRegime)
   const [showMenu, setShowMenu] = useState(false)
   const [selectedCategoryModal, setSelectedCategoryModal] = useState<CategoryModalData | null>(null)
@@ -499,10 +501,25 @@ export default function BudgetPage() {
   const { startMonth } = useAccountingPeriod()
 
   const { isInitialSyncing } = useFinancialData()
-  const rows = useBudgetRows(month, budgetRegime)
-  const incomeRows = useIncomeBudgetRows(month, budgetRegime)
-  const summary = useBudgetSummary(month, budgetRegime)
-  const isBudgetLoading = isInitialSyncing || !summary || !rows || !incomeRows
+  const rows = useBudgetRows(loadedMonth, budgetRegime)
+  const incomeRows = useIncomeBudgetRows(loadedMonth, budgetRegime)
+  const summary = useBudgetSummary(loadedMonth, budgetRegime)
+  const isMonthChanging = month !== loadedMonth
+  const isBudgetLoading = isInitialSyncing || isMonthChanging || !summary || !rows || !incomeRows
+
+  useEffect(() => {
+    if (month === loadedMonth) return
+    let timeoutId: ReturnType<typeof setTimeout> | undefined
+    const rafId = requestAnimationFrame(() => {
+      timeoutId = setTimeout(() => {
+        setLoadedMonth(month)
+      }, 0)
+    })
+    return () => {
+      cancelAnimationFrame(rafId)
+      if (timeoutId !== undefined) clearTimeout(timeoutId)
+    }
+  }, [month, loadedMonth])
 
   const handleBudgetRegimeChange = (newRegime: AccountingRegime) => {
     setBudgetRegime(newRegime)
@@ -510,7 +527,10 @@ export default function BudgetPage() {
   }
 
   const handleMonthChange = (newMonth: string) => {
+    if (newMonth === month) return
     setShowMenu(false)
+    setSelectedCategoryModal(null)
+    setAdjustEnvelopeData(null)
     setMonth(newMonth)
   }
 
@@ -659,11 +679,9 @@ export default function BudgetPage() {
 
       {/* ── Header Principal ─────────────────────────────────── */}
       <div className="bg-slate-900 border-b border-slate-800/80 flex-shrink-0 relative z-20">
-        {/* Linha de topo: navegação de mês centralizada */}
-        <div className={`grid grid-cols-[1fr_auto_1fr] items-center px-3 sm:px-6 pt-3 gap-2 sm:gap-3 ${isPastMonth ? 'pb-3' : 'pb-2'}`}>
-          <div aria-hidden="true" />
-
-          {/* Centro: navegador de mês */}
+        {/* Linha de topo: navegador de mês à esquerda + ações à direita */}
+        <div className={`flex items-stretch justify-between px-3 sm:px-6 pt-3 gap-2 sm:gap-3 ${isPastMonth ? 'pb-3' : 'pb-2'}`}>
+          {/* Esquerda: navegador de mês */}
           <MonthNavigator
             month={month}
             onChangeMonth={handleMonthChange}
@@ -674,14 +692,23 @@ export default function BudgetPage() {
             showStatusBadge
           />
 
-          {/* Direita: menu */}
-          <div className="flex items-center gap-2 flex-shrink-0 justify-self-end">
-            <div className="relative">
+          {/* Direita: categorias + menu (mesma altura do seletor) */}
+          <div className="flex items-stretch gap-1.5 sm:gap-2 flex-shrink-0">
+            <Link
+              to="/budget/categories"
+              className="px-3 sm:px-3.5 rounded-xl transition-all duration-150 border bg-slate-800/60 hover:bg-slate-800 border-slate-700/60 text-slate-300 hover:text-slate-100 inline-flex items-center justify-center gap-1.5 text-xs font-medium"
+              title="Gerenciar grupos e categorias"
+              aria-label="Gerenciar categorias"
+            >
+              <Tags className="w-4 h-4 text-indigo-400 flex-shrink-0" />
+              <span className="hidden sm:inline">Categorias</span>
+            </Link>
+            <div className="relative flex">
               <button
                 type="button"
                 onClick={() => setShowMenu(s => !s)}
                 disabled={isProcessingBudget || isBudgetLoading}
-                className={`p-1.5 rounded-lg transition-all duration-150 border ${
+                className={`h-full px-3 rounded-xl transition-all duration-150 border inline-flex items-center justify-center ${
                   showMenu
                     ? 'bg-indigo-950/60 border-indigo-500/50 text-indigo-300'
                     : 'bg-slate-800/60 hover:bg-slate-800 border-slate-700/60 text-slate-400 hover:text-slate-200'
@@ -728,14 +755,22 @@ export default function BudgetPage() {
                         </button>
                       </>
                     )}
+                    <Link
+                      to="/budget/categories"
+                      onClick={() => setShowMenu(false)}
+                      className={`w-full flex items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-slate-200 hover:bg-slate-800/80 rounded-lg transition-colors ${
+                        !isPastMonth ? 'border-t border-slate-800/80 mt-1 pt-2' : ''
+                      }`}
+                    >
+                      <Tags className="w-4 h-4 text-indigo-400 flex-shrink-0" />
+                      <span>Gerenciar categorias</span>
+                    </Link>
                     <button
                       onClick={() => {
                         setShowMenu(false)
                         setShowHelpModal(true)
                       }}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-indigo-300 hover:bg-slate-800/80 rounded-lg transition-colors ${
-                        !isPastMonth ? 'border-t border-slate-800/80 mt-1 pt-2' : ''
-                      }`}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-indigo-300 hover:bg-slate-800/80 rounded-lg transition-colors border-t border-slate-800/80 mt-1 pt-2"
                     >
                       <HelpCircle className="w-4 h-4 text-indigo-400 flex-shrink-0" />
                       <span>Como funciona o Orçamento</span>
@@ -944,9 +979,9 @@ export default function BudgetPage() {
 
         {isBudgetLoading ? (
           <div className="flex flex-col" aria-busy="true" aria-label="Carregando orçamento">
-            <div className="flex items-center justify-center gap-2 py-3 text-slate-400 text-xs font-medium border-b border-slate-800/60 bg-slate-950/60">
+            <div className="flex items-center justify-center gap-2 py-3 text-slate-400 text-xs font-medium border-b border-slate-800/60 bg-slate-950">
               <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-400" />
-              <span>Carregando orçamento…</span>
+              <span>{isMonthChanging ? `Carregando ${formatMonthLabel(month)}…` : 'Carregando orçamento…'}</span>
             </div>
             <div className="divide-y divide-slate-800/40 animate-pulse">
               {[0, 1].map(groupIdx => (
@@ -979,13 +1014,13 @@ export default function BudgetPage() {
             <div className="space-y-1.5">
               <h3 className="text-base font-bold text-slate-100">Nenhuma categoria cadastrada</h3>
               <p className="text-xs text-slate-400 leading-relaxed">
-                O Fin funciona com <strong>Envelopes Virtuais</strong>. Crie suas categorias nas configurações para começar a distribuir e acompanhar seu orçamento.
+                O Fin funciona com <strong>Envelopes Virtuais</strong>. Crie seus grupos e categorias para começar a distribuir e acompanhar seu orçamento.
               </p>
             </div>
 
             <div className="flex justify-center pt-2">
               <Link
-                to="/settings"
+                to="/budget/categories"
                 className="btn-primary py-2.5 px-5 text-xs font-semibold flex items-center justify-center"
               >
                 Gerenciar Categorias

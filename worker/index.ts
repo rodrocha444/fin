@@ -4,7 +4,7 @@ import { createAuth, isLocalDevRequest, isTailscaleOrLanOrigin } from './auth'
 import { runBootstrap, runQuery, type QuerySpec } from './db'
 import { runSyncPull, runSyncPush, type SyncPushItem } from './sync'
 import { getUserPlan, type UserPlanInfo } from './plan'
-import { BackupCooldownError, backupAllUsers, listBackups, saveBackup } from './backups'
+import { BackupCooldownError, backupAllUsers, listBackups, markUserDataChanged, saveBackup } from './backups'
 import type { Env } from './env'
 
 type Vars = {
@@ -84,6 +84,14 @@ async function requirePro(c: any, next: () => Promise<void>) {
   await next()
 }
 
+function runInBackground(c: { executionCtx?: ExecutionContext }, task: Promise<unknown>): void {
+  try {
+    c.executionCtx?.waitUntil(task)
+  } catch {
+    void task
+  }
+}
+
 function isValidUserBackupKey(key: string, userId: string): boolean {
   if (!key.startsWith(`backups/${userId}/`)) return false
   if (key.includes('..')) return false
@@ -139,6 +147,9 @@ app.post('/api/sync/push', async (c) => {
   }
 
   const result = await runSyncPush(c.env.DB, c.get('userId'), body.items ?? [])
+  if (!result.error && result.applied > 0) {
+    runInBackground(c, markUserDataChanged(c.env.DB, c.get('userId'), result.serverTime))
+  }
   return c.json(result, result.error?.code === 'BATCH_TOO_LARGE' ? 400 : 200)
 })
 
@@ -154,7 +165,11 @@ app.get('/api/bootstrap', async (c) => {
 
 app.post('/api/db', async (c) => {
   const spec = (await c.req.json()) as QuerySpec
-  return c.json(await runQuery(c.env.DB, spec, c.get('userId')))
+  const result = await runQuery(c.env.DB, spec, c.get('userId'))
+  if (!result.error && spec.op !== 'select') {
+    runInBackground(c, markUserDataChanged(c.env.DB, c.get('userId')))
+  }
+  return c.json(result)
 })
 
 app.get('/api/backups', async (c) => c.json(await listBackups(c.env, c.get('userId'))))

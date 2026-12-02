@@ -3,7 +3,6 @@ import { useState, useMemo, useRef, useCallback, useEffect } from 'react'
 import {
   subMonths,
   subDays,
-  addMonths,
   startOfYear,
   format,
 } from 'date-fns'
@@ -14,7 +13,7 @@ import {
   Layers,
   BarChart2,
   LineChart,
-  Filter,
+  X,
 } from 'lucide-react'
 import {
   useNetWorthHistory,
@@ -32,8 +31,6 @@ type RangePreset =
   | '3m'
   | '6m'
   | '1y'
-  | 'proj_3m'
-  | 'proj_6m'
   | 'ytd'
   | 'all'
   | 'custom'
@@ -112,17 +109,14 @@ export default function AdvancedFinancialChart() {
   const activeDebtAccounts = useMemo(() => debtAccounts.filter(d => d.isActive !== false), [debtAccounts])
 
   // Presets de datas
+  const todayStr = useMemo(() => format(today, 'yyyy-MM-dd'), [today])
   const [customStart, setCustomStart] = useState(() => format(subMonths(today, 6), 'yyyy-MM-dd'))
-  const [customEnd, setCustomEnd] = useState(() => format(addMonths(today, 6), 'yyyy-MM-dd'))
+  const [customEnd, setCustomEnd] = useState(() => format(today, 'yyyy-MM-dd'))
   const [showCustomPicker, setShowCustomPicker] = useState(false)
   const accStart = useAccountingStartDate()
 
   const { startDate, endDate } = useMemo(() => {
-    // Projeções puramente futuras
-    if (preset === 'proj_3m') return { startDate: today, endDate: addMonths(today, 3) }
-    if (preset === 'proj_6m') return { startDate: today, endDate: addMonths(today, 6) }
-
-    // Presets históricos
+    // Presets históricos (sem datas futuras)
     if (preset === '1m') return { startDate: subDays(today, 30), endDate: today }
     if (preset === '3m') return { startDate: subMonths(today, 3), endDate: today }
     if (preset === '6m') return { startDate: subMonths(today, 6), endDate: today }
@@ -132,16 +126,79 @@ export default function AdvancedFinancialChart() {
       const start = accStart ? new Date(accStart) : subMonths(today, 36)
       return { startDate: start, endDate: today }
     }
+    const clampedEndStr = customEnd > todayStr ? todayStr : customEnd
+    const clampedStartStr = customStart > clampedEndStr ? clampedEndStr : customStart
     return {
-      startDate: new Date(customStart + 'T00:00:00'),
-      endDate: new Date(customEnd + 'T23:59:59'),
+      startDate: new Date(clampedStartStr + 'T00:00:00'),
+      endDate: new Date(clampedEndStr + 'T23:59:59'),
     }
-  }, [preset, customStart, customEnd, today, accStart])
+  }, [preset, customStart, customEnd, today, todayStr, accStart])
 
   // Dados de histórico patrimonial multi-conta
   const rawPoints = useNetWorthHistory(startDate, endDate, granularity)
   const points = useMemo(() => rawPoints ?? [], [rawPoints])
   const monthlySnapshots = useMonthlyNetWorthSnapshots(startDate, endDate)
+
+  // Opções unificadas do seletor de escopo e contas
+  const scopeGroups = useMemo<SelectGroup[]>(() => {
+    const groups: SelectGroup[] = [
+      {
+        label: 'Visão Geral',
+        options: [
+          { value: 'all', label: '🌐 Geral (Patrimônio Líquido)', triggerLabel: '🌐 Geral' },
+          { value: 'macro_on_budget', label: '🏦 No Orçamento' },
+          { value: 'macro_off_budget', label: '💼 Fora do Orçamento' },
+        ],
+      },
+      {
+        label: 'Por Tipo',
+        options: [
+          { value: 'type_checking', label: '💰 Contas Correntes' },
+          { value: 'type_credit_card', label: '💳 Faturas de Cartão' },
+          { value: 'type_off_budget', label: '📈 Investimentos e Dívidas' },
+          { value: 'type_debt_receivable', label: '📥 Contas a Receber' },
+          { value: 'type_debt_payable', label: '📤 Contas a Pagar' },
+        ],
+      },
+    ]
+
+    if (activeAccounts.length > 0) {
+      groups.push({
+        label: 'Contas Bancárias & Cartões',
+        options: activeAccounts.map(acc => ({
+          value: `account:${acc.id}`,
+          label: `${acc.type === 'credit_card' ? '💳' : acc.type === 'checking' ? '🏦' : '💼'} ${acc.name}`,
+        })),
+      })
+    }
+
+    if (activeDebtAccounts.length > 0) {
+      groups.push({
+        label: 'Cobranças & Dívidas',
+        options: activeDebtAccounts.map(d => ({
+          value: `account:${d.id}`,
+          label: `📄 ${d.name}`,
+        })),
+      })
+    }
+
+    return groups
+  }, [activeAccounts, activeDebtAccounts])
+
+  const unifiedScopeValue =
+    scopeType === 'account' && selectedAccountId
+      ? `account:${selectedAccountId}`
+      : scopeType
+
+  const handleScopeChange = useCallback((val: string) => {
+    if (val.startsWith('account:')) {
+      setScopeType('account')
+      setSelectedAccountId(val.slice('account:'.length))
+    } else {
+      setScopeType((val || 'all') as ChartScopeType)
+      setSelectedAccountId('')
+    }
+  }, [])
 
   // Informações da conta selecionada (caso scopeType === 'account')
   const selectedAccount = useMemo(() => {
@@ -229,12 +286,10 @@ export default function AdvancedFinancialChart() {
     if (points.length === 0) {
       return {
         current: 0,
+        currentDate: null as string | null,
         start: 0,
         diff: 0,
         pct: 0,
-        min: 0,
-        max: 0,
-        avg: 0,
       }
     }
     const start = getPointValue(points[0])
@@ -246,12 +301,8 @@ export default function AdvancedFinancialChart() {
     const current = getPointValue(currentPoint)
     const diff = current - start
     const pct = start !== 0 ? (diff / Math.abs(start)) * 100 : 0
-    const values = points.map(p => getPointValue(p))
-    const min = Math.min(...values)
-    const max = Math.max(...values)
-    const avg = values.reduce((s, v) => s + v, 0) / values.length
 
-    return { current, start, diff, pct, min, max, avg }
+    return { current, currentDate: currentPoint.date, start, diff, pct }
   }, [points, getPointValue])
 
   // Ponto ativo sob inspeção (em projeções puras usa o fim da projeção; nos demais, Hoje ou último histórico)
@@ -491,9 +542,9 @@ export default function AdvancedFinancialChart() {
                 {scopeConfig.badge}
               </span>
             </div>
-            {activePoint && (
+            {stats.currentDate && (
               <p className="text-[11px] text-slate-500 truncate">
-                {formatDate(activePoint.date)}
+                {formatDate(stats.currentDate)}
               </p>
             )}
           </div>
@@ -501,7 +552,7 @@ export default function AdvancedFinancialChart() {
 
         <div className="flex items-baseline gap-2.5 flex-wrap">
           <h2 className="text-xl sm:text-2xl font-extrabold text-slate-100 tabular-nums tracking-tight">
-            {formatCurrency(activePointVal)}
+            {formatCurrency(stats.current)}
           </h2>
 
           <div
@@ -520,203 +571,46 @@ export default function AdvancedFinancialChart() {
         </div>
       </div>
 
-      {/* Métricas Rápidas */}
-      <div className="grid grid-cols-3 gap-1.5 bg-slate-950 p-2 rounded-xl border border-slate-800">
-        <div className="px-1.5 py-0.5">
-          <p className="text-[9px] sm:text-[10px] uppercase font-semibold text-slate-500">Máxima</p>
-          <p className="text-xs font-bold text-emerald-400 tabular-nums truncate">{formatCurrency(stats.max)}</p>
-        </div>
-        <div className="px-1.5 py-0.5">
-          <p className="text-[9px] sm:text-[10px] uppercase font-semibold text-slate-500">Mínima</p>
-          <p className="text-xs font-bold text-rose-400 tabular-nums truncate">{formatCurrency(stats.min)}</p>
-        </div>
-        <div className="px-1.5 py-0.5">
-          <p className="text-[9px] sm:text-[10px] uppercase font-semibold text-slate-500">Média Geral</p>
-          <p className="text-xs font-bold text-slate-300 tabular-nums truncate">{formatCurrency(stats.avg)}</p>
-        </div>
-      </div>
+      {/* ── 2. Seletor Unificado de Escopo e Conta ─────────────────────────── */}
+      <div className="flex items-stretch gap-2">
+        <Select
+          value={unifiedScopeValue}
+          onChange={handleScopeChange}
+          size="sm"
+          variant="default"
+          searchPlaceholder="Buscar escopo ou conta…"
+          dropdownMinWidth={260}
+          className="flex-1 sm:max-w-sm"
+          triggerClassName="font-medium"
+          aria-label="Filtrar escopo ou conta do relatório"
+          groups={scopeGroups}
+        />
 
-      {/* ── 2. Seletor de Escopo / Conta e Segmentos ────────────────────────── */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 p-1.5 sm:p-2 bg-slate-950 rounded-xl border border-slate-800">
-        
-        {/* Pílulas de Escopo com Scroll Suave no Mobile */}
-        <div className="flex items-center gap-1 overflow-x-auto pb-1 sm:pb-0 select-none scrollbar-none">
+        {scopeType !== 'all' && (
           <button
             type="button"
             onClick={() => {
               setScopeType('all')
               setSelectedAccountId('')
             }}
-            className={`px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-all ${
-              scopeType === 'all'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
+            className="flex items-center justify-center gap-1 px-3 min-h-[38px] rounded-xl text-xs font-semibold text-slate-400 hover:text-slate-100 bg-slate-900 border border-slate-800 hover:border-slate-700 transition-colors flex-shrink-0"
+            title="Limpar filtro"
           >
-            🌐 Geral
+            <X className="w-3.5 h-3.5" />
+            <span>Limpar</span>
           </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setScopeType('macro_on_budget')
-              setSelectedAccountId('')
-            }}
-            className={`px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-all ${
-              scopeType === 'macro_on_budget'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            🏦 No Orçamento
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setScopeType('macro_off_budget')
-              setSelectedAccountId('')
-            }}
-            className={`px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-all ${
-              scopeType === 'macro_off_budget'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            💼 Fora Orçamento
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setScopeType('type_checking')
-              setSelectedAccountId('')
-            }}
-            className={`px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-all ${
-              scopeType === 'type_checking'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            💰 Corrente
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setScopeType('type_credit_card')
-              setSelectedAccountId('')
-            }}
-            className={`px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-all ${
-              scopeType === 'type_credit_card'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            💳 Cartões
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setScopeType('type_off_budget')
-              setSelectedAccountId('')
-            }}
-            className={`px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-all ${
-              scopeType === 'type_off_budget'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            📈 Invest./Dívidas
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setScopeType('type_debt_receivable')
-              setSelectedAccountId('')
-            }}
-            className={`px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-all ${
-              scopeType === 'type_debt_receivable'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            📥 A Receber
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setScopeType('type_debt_payable')
-              setSelectedAccountId('')
-            }}
-            className={`px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-all ${
-              scopeType === 'type_debt_payable'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            📤 A Pagar
-          </button>
-        </div>
-
-        {/* Dropdown de Conta Individual */}
-        <div className="flex items-center gap-1.5 flex-shrink-0">
-          <Filter className="w-3.5 h-3.5 text-slate-500 hidden sm:inline" />
-          <Select
-            value={scopeType === 'account' ? selectedAccountId : ''}
-            onChange={val => {
-              if (!val) {
-                setScopeType('all')
-                setSelectedAccountId('')
-              } else {
-                setScopeType('account')
-                setSelectedAccountId(val)
-              }
-            }}
-            size="sm"
-            variant="default"
-            align="right"
-            dropdownMinWidth={240}
-            className="w-full sm:w-52"
-            triggerClassName="font-medium"
-            emptyOptionLabel="🎯 Filtrar por conta..."
-            groups={[
-              {
-                label: 'Contas Bancárias & Cartões',
-                options: activeAccounts.map(acc => ({
-                  value: acc.id,
-                  label: `${acc.type === 'credit_card' ? '💳' : acc.type === 'checking' ? '🏦' : '💼'} ${acc.name}`,
-                })),
-              },
-              ...(activeDebtAccounts.length > 0
-                ? [
-                    {
-                      label: 'Cobranças & Dívidas',
-                      options: activeDebtAccounts.map(d => ({
-                        value: d.id,
-                        label: `📄 ${d.name}`,
-                      })),
-                    },
-                  ]
-                : []),
-            ] as SelectGroup[]}
-          />
-        </div>
-
+        )}
       </div>
 
       {/* ── 3. Toolbar Compacta: Modos, Timeframes e Overlays ───────────────── */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 pt-0.5">
+      <div className="flex flex-col gap-2 pt-0.5">
         
         {/* Modos de Visão */}
-        <div className="flex items-center gap-1 bg-slate-950/60 p-0.5 rounded-xl border border-slate-800">
+        <div className="flex items-center gap-1 w-full bg-slate-950 p-1 rounded-xl border border-slate-800">
           <button
             type="button"
             onClick={() => setViewMode('area')}
-            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
+            className={`flex-1 flex items-center justify-center gap-1 px-3 py-2 rounded-lg text-xs font-semibold transition-all ${
               effectiveViewMode === 'area'
                 ? 'bg-indigo-600 text-white shadow-sm'
                 : 'text-slate-400 hover:text-slate-200'
@@ -731,7 +625,7 @@ export default function AdvancedFinancialChart() {
             <button
               type="button"
               onClick={() => setViewMode('assets_liabilities')}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
+              className={`flex-1 flex items-center justify-center gap-1 px-3 py-2 rounded-lg text-xs font-semibold transition-all ${
                 effectiveViewMode === 'assets_liabilities'
                   ? 'bg-indigo-600 text-white shadow-sm'
                   : 'text-slate-400 hover:text-slate-200'
@@ -746,7 +640,7 @@ export default function AdvancedFinancialChart() {
           <button
             type="button"
             onClick={() => setViewMode('monthly_variation')}
-            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
+            className={`flex-1 flex items-center justify-center gap-1 px-3 py-2 rounded-lg text-xs font-semibold transition-all ${
               effectiveViewMode === 'monthly_variation'
                 ? 'bg-indigo-600 text-white shadow-sm'
                 : 'text-slate-400 hover:text-slate-200'
@@ -758,58 +652,55 @@ export default function AdvancedFinancialChart() {
           </button>
         </div>
 
-        {/* Timeframes e Indicadores */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 select-none scrollbar-none">
-          {/* Presets de Período */}
-          <div className="flex items-center gap-0.5 bg-slate-950/80 p-0.5 rounded-xl border border-slate-800">
-            {([
-              { id: '1m', label: '1M' },
-              { id: '3m', label: '3M' },
-              { id: '6m', label: '6M' },
-              { id: '1y', label: '1A' },
-              { id: 'proj_3m', label: '+3M' },
-              { id: 'proj_6m', label: '+6M' },
-              { id: 'ytd', label: 'YTD' },
-              { id: 'all', label: 'Tudo' },
-              { id: 'custom', label: 'Data' },
-            ] as const).map(p => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => {
-                  setPreset(p.id)
-                  if (p.id === 'custom') setShowCustomPicker(true)
-                  else setShowCustomPicker(false)
-                }}
-                className={`px-2 py-0.5 rounded-lg text-[10px] sm:text-[11px] font-bold uppercase transition-all whitespace-nowrap ${
-                  preset === p.id
-                    ? 'bg-indigo-600 text-white shadow-sm'
-                    : p.id.startsWith('proj_')
-                    ? 'text-indigo-400/80 hover:text-indigo-200'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
+        {/* Período e Granularidade */}
+        <div
+          className={`grid gap-2 ${
+            effectiveViewMode !== 'monthly_variation' ? 'grid-cols-2' : 'grid-cols-1'
+          }`}
+        >
+          {/* Seletor de Período */}
+          <Select
+            value={preset}
+            onChange={val => {
+              const next = val as RangePreset
+              setPreset(next)
+              setShowCustomPicker(next === 'custom')
+            }}
+            size="sm"
+            variant="default"
+            searchable={false}
+            dropdownMinWidth={190}
+            className="w-full"
+            triggerClassName="font-medium"
+            aria-label="Período do gráfico"
+            options={[
+              { value: '1m', label: 'Último mês (1M)', triggerLabel: 'Último mês' },
+              { value: '3m', label: '3 meses' },
+              { value: '6m', label: '6 meses' },
+              { value: '1y', label: '1 ano' },
+              { value: 'ytd', label: 'Este ano (YTD)', triggerLabel: 'Este ano' },
+              { value: 'all', label: 'Todo o período' },
+              { value: 'custom', label: 'Personalizado…', triggerLabel: 'Personalizado' },
+            ]}
+          />
 
           {/* Granularidade */}
           {effectiveViewMode !== 'monthly_variation' && (
             <Select
               value={granularity}
               onChange={val => setGranularity(val as Granularity)}
-              size="xs"
-              variant="subtle"
+              size="sm"
+              variant="default"
               searchable={false}
               align="right"
-              dropdownMinWidth={120}
+              dropdownMinWidth={140}
+              className="w-full"
+              triggerClassName="font-medium"
               aria-label="Granularidade do gráfico"
-              triggerClassName="font-medium text-slate-300"
               options={[
-                { value: 'daily', label: 'Diário', triggerLabel: 'D' },
-                { value: 'weekly', label: 'Semanal', triggerLabel: 'S' },
-                { value: 'monthly', label: 'Mensal', triggerLabel: 'M' },
+                { value: 'daily', label: 'Diário' },
+                { value: 'weekly', label: 'Semanal' },
+                { value: 'monthly', label: 'Mensal' },
               ]}
             />
           )}
@@ -824,7 +715,8 @@ export default function AdvancedFinancialChart() {
             <input
               type="date"
               value={customStart}
-              onChange={e => setCustomStart(e.target.value)}
+              max={todayStr}
+              onChange={e => setCustomStart(e.target.value > todayStr ? todayStr : e.target.value)}
               className="bg-slate-900 border border-slate-700/80 rounded-lg px-2 py-1 text-slate-200 font-mono text-[11px]"
               style={{ colorScheme: 'dark' }}
             />
@@ -834,7 +726,8 @@ export default function AdvancedFinancialChart() {
             <input
               type="date"
               value={customEnd}
-              onChange={e => setCustomEnd(e.target.value)}
+              max={todayStr}
+              onChange={e => setCustomEnd(e.target.value > todayStr ? todayStr : e.target.value)}
               className="bg-slate-900 border border-slate-700/80 rounded-lg px-2 py-1 text-slate-200 font-mono text-[11px]"
               style={{ colorScheme: 'dark' }}
             />

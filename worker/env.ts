@@ -8,4 +8,6 @@ export interface Env {
   TRUSTED_ORIGINS?: string
   RESEND_API_KEY?: string
   RESEND_FROM?: string
+  /** Quantidade máxima de usuários processados por execução do cron (default: 3 no Free; aumente p/ 25–50 no Paid) */
+  BACKUP_BATCH_SIZE?: string
 }

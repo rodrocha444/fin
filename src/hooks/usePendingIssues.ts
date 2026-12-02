@@ -9,7 +9,7 @@ import {
   useInstallmentGroupsQuery,
   useAccountingPeriodQuery,
 } from '@/hooks/queries'
-import { computePendingIssues } from '@/services/api/issues'
+import { computeUncategorizedIssue, computeOverspentIssue } from '@/services/api/issues'
 import { useAccountingStartDate } from '@/utils/accountingPeriod'
 import type { PendingIssue } from '@/types'
 import type { AccountingRegime } from '@/utils/accountingRegime'
@@ -28,10 +28,16 @@ export function usePendingIssues(
   const accountingStartDate = useAccountingStartDate()
   const isPending = p0 || p1 || p2 || p3 || p4 || p5 || p6
 
-  return useMemo(() => {
-    if (isPending) return undefined
+  // Não depende de month nem regime — evita re-filtrar/ordenar todas as transações ao trocar de mês
+  const uncategorizedIssue = useMemo(() => {
+    if (p0 || p1) return null
+    return computeUncategorizedIssue(transactions, accounts)
+  }, [transactions, accounts, p0, p1])
+
+  const overspentIssue = useMemo(() => {
+    if (isPending) return null
     void accountingStartDate
-    return computePendingIssues(
+    return computeOverspentIssue(
       transactions,
       categories,
       categoryGroups,
@@ -53,4 +59,12 @@ export function usePendingIssues(
     accountingStartDate,
     isPending,
   ])
+
+  return useMemo(() => {
+    if (isPending) return undefined
+    const issues: PendingIssue[] = []
+    if (uncategorizedIssue) issues.push(uncategorizedIssue)
+    if (overspentIssue) issues.push(overspentIssue)
+    return issues
+  }, [isPending, uncategorizedIssue, overspentIssue])
 }
