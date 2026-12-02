@@ -346,18 +346,6 @@ export default function ReportsPage() {
                   ? `${variationValue > 0 ? '+' : ''}${formatCurrency(variationValue)}`
                   : '—'}
               </p>
-              {monthlyVariation && monthlyVariation.startNetWorth !== 0 && (
-                <span
-                  className={`text-[11px] font-bold px-1.5 py-0.5 rounded-md border tabular-nums ${
-                    isPositiveVariation
-                      ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                      : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
-                  }`}
-                >
-                  {monthlyVariation.variationPct > 0 ? '+' : ''}
-                  {monthlyVariation.variationPct.toFixed(1)}%
-                </span>
-              )}
             </div>
           </div>
 
@@ -386,18 +374,6 @@ export default function ReportsPage() {
                     ? `${onBudgetVariation > 0 ? '+' : ''}${formatCurrency(onBudgetVariation)}`
                     : '—'}
                 </p>
-                {monthlyVariation && monthlyVariation.startOnBudget !== 0 && (
-                  <span
-                    className={`text-[10px] font-bold px-1 py-0.5 rounded border tabular-nums ${
-                      onBudgetVariation >= 0
-                        ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                        : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
-                    }`}
-                  >
-                    {monthlyVariation.onBudgetVariationPct > 0 ? '+' : ''}
-                    {monthlyVariation.onBudgetVariationPct.toFixed(1)}%
-                  </span>
-                )}
               </div>
             </div>
 
@@ -425,18 +401,6 @@ export default function ReportsPage() {
                     ? `${offBudgetVariation > 0 ? '+' : ''}${formatCurrency(offBudgetVariation)}`
                     : '—'}
                 </p>
-                {monthlyVariation && monthlyVariation.startOffBudget !== 0 && (
-                  <span
-                    className={`text-[10px] font-bold px-1 py-0.5 rounded border tabular-nums ${
-                      offBudgetVariation >= 0
-                        ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                        : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
-                    }`}
-                  >
-                    {monthlyVariation.offBudgetVariationPct > 0 ? '+' : ''}
-                    {monthlyVariation.offBudgetVariationPct.toFixed(1)}%
-                  </span>
-                )}
               </div>
             </div>
           </div>

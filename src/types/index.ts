@@ -132,6 +132,30 @@ export interface CardInvoiceSummary {
   previousBalance: number
 }
 
+export interface CardFutureInvoiceMonth {
+  /** Mês da fatura ('YYYY-MM'), sempre posterior ao mês de referência */
+  month: string
+  /** Soma líquida de compras/encargos (despesas + transferências saída - estornos) no mês */
+  charges: number
+  /** Pagamentos/transferências de entrada registrados neste mês futuro */
+  payments: number
+  /** Valor líquido previsto da fatura deste mês */
+  netAmount: number
+  /** Quantidade de lançamentos/parcelas que compõem esta fatura */
+  itemCount: number
+}
+
+export interface CardInvoiceOverview {
+  /** Mês de referência ('YYYY-MM') */
+  referenceMonth: string
+  /** Resumo da fatura atual (mês de referência) */
+  current: CardInvoiceSummary
+  /** Soma líquida de todas as faturas futuras (meses > referenceMonth) */
+  futureTotal: number
+  /** Detalhamento mês a mês das faturas futuras com movimentação (ordenado cronologicamente) */
+  futureMonths: CardFutureInvoiceMonth[]
+}
+
 export interface BudgetSummary {
   month: string
   /** Se o mês selecionado é um mês futuro em relação ao mês atual */

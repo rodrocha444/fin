@@ -18,9 +18,10 @@ const USER_SESSION_KEYS = [
 /**
  * Limpa todos os dados locais e caches vinculados à conta do usuário no navegador.
  */
-export function clearUserSessionData(): void {
+export function clearUserSessionData(options?: { preserveSyncHydration?: boolean }): void {
   // Remove dados e preferências locais do localStorage
   for (const key of USER_SESSION_KEYS) {
+    if (options?.preserveSyncHydration && key === 'fin_sync_hydrated_user_v1') continue
     try {
       localStorage.removeItem(key)
     } catch {

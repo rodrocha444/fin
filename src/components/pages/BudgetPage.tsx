@@ -16,7 +16,6 @@ import { useBudgetRows, useIncomeBudgetRows, useBudgetSummary } from '@/hooks/us
 import { useFinancialData } from '@/context/FinancialDataContext'
 import { setBudget, copyFromPreviousMonth, clearMonthBudgets, coverMonthSpent } from '@/services/api/budget'
 import { formatCurrency, currentMonth, formatMonthLabel, shiftMonth } from '@/utils/format'
-import { useAccountingPeriod } from '@/utils/accountingPeriod'
 import { getSavedBudgetRegime, saveBudgetRegime, type AccountingRegime } from '@/utils/accountingRegime'
 import { useConfirm, useAlert } from '@/context/ConfirmContext'
 import MonthNavigator from '@/components/atoms/MonthNavigator'
@@ -498,8 +497,6 @@ export default function BudgetPage() {
     }
   }
 
-  const { startMonth } = useAccountingPeriod()
-
   const { isInitialSyncing } = useFinancialData()
   const rows = useBudgetRows(loadedMonth, budgetRegime)
   const incomeRows = useIncomeBudgetRows(loadedMonth, budgetRegime)
@@ -685,7 +682,6 @@ export default function BudgetPage() {
           <MonthNavigator
             month={month}
             onChangeMonth={handleMonthChange}
-            minMonth={startMonth}
             maxMonth={shiftMonth(currentMonth(), 12)}
             nextDisabledTitle="Limite de 12 meses no futuro atingido"
             size="lg"

@@ -1,7 +1,9 @@
 // src/hooks/useAccounts.ts — Hooks reativos para contas e saldos com TanStack Query v5
 import { useMemo } from 'react'
 import { useAccountsQuery, useTransactionsQuery } from '@/hooks/queries'
-import type { Account } from '@/types'
+import { computeCardInvoiceOverview, computeAllCardsInvoiceOverviews } from '@/utils/invoices'
+import { currentMonth } from '@/utils/format'
+import type { Account, CardInvoiceOverview } from '@/types'
 
 /** Todas as contas ativas, em tempo real */
 export function useAccounts(): Account[] | undefined {
@@ -107,4 +109,36 @@ export function useAllBalances(): Map<string, number> | undefined {
 
     return map
   }, [accounts, transactions, isLoading])
+}
+
+/** Visão de faturas (atual e futuras) de um cartão de crédito específico */
+export function useCardInvoiceOverview(
+  accountId: string | undefined,
+  referenceMonth?: string
+): CardInvoiceOverview | undefined {
+  const { data: accounts = [] } = useAccountsQuery()
+  const { data: transactions = [] } = useTransactionsQuery()
+  const refMonth = referenceMonth ?? currentMonth()
+
+  return useMemo(() => {
+    if (!accountId) return undefined
+    const account = accounts.find(a => a.id === accountId)
+    if (!account || account.type !== 'credit_card') return undefined
+    return computeCardInvoiceOverview(account, transactions, refMonth)
+  }, [accounts, transactions, accountId, refMonth])
+}
+
+/** Visão de faturas (atual e futuras) de todos os cartões ativos */
+export function useAllCardsInvoiceOverviews(
+  referenceMonth?: string
+): Map<string, CardInvoiceOverview> | undefined {
+  const { data: accounts = [], isLoading: lAccounts } = useAccountsQuery()
+  const { data: transactions = [], isLoading: lTransactions } = useTransactionsQuery()
+  const isLoading = lAccounts || lTransactions
+  const refMonth = referenceMonth ?? currentMonth()
+
+  return useMemo(() => {
+    if (isLoading && accounts.length === 0) return undefined
+    return computeAllCardsInvoiceOverviews(accounts, transactions, refMonth)
+  }, [accounts, transactions, isLoading, refMonth])
 }

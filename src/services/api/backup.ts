@@ -1,4 +1,4 @@
-// src/services/api/backup.ts — Exportação e Importação de Backup via Worker/D1
+// src/services/api/backup.ts — Exportação, Importação e Reset de Banco Local-First (IndexedDB) + Sync Cloud (Pro)
 import { getClient, fetchAllRows, type PublicTableName } from './client'
 import { format } from 'date-fns'
 import {
@@ -38,6 +38,7 @@ const TABLES: readonly PublicTableName[] = [
   'installment_groups',
   'debt_accounts',
   'debt_items',
+  'debt_item_changes',
   'payees',
 ]
 
@@ -152,6 +153,20 @@ function normalizeRecordForTable(tableName: string, r: any): any {
         createdAt: r.createdAt || r.created_at,
       })
 
+    case 'debt_item_changes': {
+      const now = new Date().toISOString()
+      return {
+        id,
+        debt_item_id: r.debtItemId || r.debt_item_id,
+        previous_amount: Number(r.previousAmount ?? r.previous_amount ?? 0),
+        new_amount: Number(r.newAmount ?? r.new_amount ?? 0),
+        changed_at: r.changedAt || r.changed_at || now,
+        notes: r.notes || null,
+        created_at: r.createdAt || r.created_at || now,
+        updated_at: now,
+      }
+    }
+
     case 'payees':
       return payeeToRow({
         id,
@@ -217,6 +232,7 @@ export async function importDatabase(
       installment_groups: 'installmentGroups',
       debt_accounts: 'debtAccounts',
       debt_items: 'debtItems',
+      debt_item_changes: 'debtItemChanges',
     }
     const camelKey = camelMap[tableName]
     const records = backup.data[tableName] || (camelKey ? backup.data[camelKey] : undefined)
@@ -247,7 +263,7 @@ export async function importDatabase(
   let totalRecords = 0
 
   // 2. Limpar tabelas existentes em ordem reversa (somente após validação completa)
-  const reversedTables = [...TABLES].reverse()
+  const reversedTables = [...DOMAIN_TABLES].reverse()
   for (const tableName of reversedTables) {
     const { error: delError } = await client.from(tableName).delete().neq('id', '___force_delete_all___')
     if (delError) {
@@ -270,6 +286,7 @@ export async function importDatabase(
     importedTables.push(batch.tableName)
   }
 
+  notifyDataChanged('all', 'upsert')
   return { importedTables, totalRecords }
 }
 
@@ -289,6 +306,6 @@ export async function clearEntireDatabase(options?: { syncToCloud?: boolean }): 
     await clearLocalDatabase()
   }
 
-  clearUserSessionData()
+  clearUserSessionData({ preserveSyncHydration: Boolean(options?.syncToCloud) })
   notifyDataChanged('all', 'delete')
 }

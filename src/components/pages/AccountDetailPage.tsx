@@ -12,7 +12,7 @@ import {
   TrendingUp,
 } from 'lucide-react'
 import { format } from 'date-fns'
-import { useAccount, useAccounts, useAccountBalance } from '@/hooks/useAccounts'
+import { useAccount, useAccounts, useAccountBalance, useCardInvoiceOverview } from '@/hooks/useAccounts'
 import {
   useAccountTransactions,
   useCreditCardPurchases,
@@ -30,6 +30,7 @@ import {
 } from '@/utils/format'
 import TransactionForm from '@/components/organisms/TransactionForm'
 import AccountForm from '@/components/organisms/AccountForm'
+import CreditCardInvoicesCard from '@/components/organisms/CreditCardInvoicesCard'
 import SearchBar from '@/components/atoms/SearchBar'
 import MonthNavigator from '@/components/atoms/MonthNavigator'
 import TransactionItem from '@/components/molecules/TransactionItem'
@@ -53,6 +54,7 @@ export default function AccountDetailPage() {
   const account = useAccount(accountId)
   const balance = useAccountBalance(accountId) ?? 0
   const isCreditCard = account?.type === 'credit_card'
+  const invoiceOverview = useCardInvoiceOverview(isCreditCard ? accountId : undefined)
 
   const transactions = useAccountTransactions(accountId)
 
@@ -324,9 +326,19 @@ export default function AccountDetailPage() {
                     {accountTypeLabel(account.type)}
                   </span>
                 </div>
-                {account.type === 'credit_card' && account.creditLimit && (
-                  <p className="text-xs text-slate-400 mt-1">
-                    Limite: <span className="font-semibold text-slate-200">{formatCurrency(account.creditLimit)}</span>
+                {account.type === 'credit_card' && (account.creditLimit || account.statementClosingDay || account.paymentDueDay) && (
+                  <p className="text-xs text-slate-400 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    {account.creditLimit && (
+                      <span>
+                        Limite: <span className="font-semibold text-slate-200">{formatCurrency(account.creditLimit)}</span>
+                      </span>
+                    )}
+                    {account.statementClosingDay && (
+                      <span>Fecha dia {account.statementClosingDay}</span>
+                    )}
+                    {account.paymentDueDay && (
+                      <span>Vence dia {account.paymentDueDay}</span>
+                    )}
                   </p>
                 )}
               </div>
@@ -334,7 +346,9 @@ export default function AccountDetailPage() {
 
             <div className="flex items-center justify-between sm:justify-end gap-4 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-800">
               <div className="text-left sm:text-right">
-                <p className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">Saldo Atual</p>
+                <p className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">
+                  {isCreditCard ? 'Saldo Total' : 'Saldo Atual'}
+                </p>
                 <p className={`text-xl sm:text-2xl font-bold tabular-nums ${isNeg ? 'text-rose-400' : 'text-slate-100'}`}>
                   {formatCurrency(balance)}
                 </p>
@@ -356,6 +370,17 @@ export default function AccountDetailPage() {
             </div>
           </div>
         </div>
+
+        {/* Resumo de Fatura Atual e Faturas Futuras (somente Cartão de Crédito) */}
+        {isCreditCard && invoiceOverview && (
+          <CreditCardInvoicesCard
+            account={account}
+            overview={invoiceOverview}
+            transactions={transactions ?? []}
+            categoryMap={categoryMap}
+            onEditTransaction={tx => setEditingTx(tx)}
+          />
+        )}
 
         {/* Seção de histórico paginado por mês (Compras para Cartão, Transações para demais contas) */}
         <div className="space-y-3">
@@ -468,7 +493,13 @@ export default function AccountDetailPage() {
           <TransactionForm
             defaultMode="transfer"
             defaultTransferAccountId={accountId}
-            defaultAmount={balance < 0 ? Math.abs(balance) : undefined}
+            defaultAmount={
+              invoiceOverview && invoiceOverview.current.remainingDue > 0.005
+                ? invoiceOverview.current.remainingDue
+                : balance < 0
+                ? Math.abs(balance)
+                : undefined
+            }
             defaultPayee={`Pagamento ${account.name}`}
             onClose={() => setShowPayCardForm(false)}
           />

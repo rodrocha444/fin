@@ -19,6 +19,8 @@
 
 - **Modais:** apenas `useConfirm()`/`useAlert()` (nunca `window.confirm`/`alert`).
 - **Reatividade:** disparar `notifyDataChanged(...)` em mutations de `services/api/`.
+- **Orçamento / Disponível a Orçar (Regime de Caixa):** o objetivo do Disponível a Orçar é indicar quanto vai **realmente sobrar na conta corrente no último dia do mês**, considerando apenas compromissos de pagamento **daquele mês** (envelopes positivos + faturas que vencem no mês; compras no cartão após `statementClosingDay` pertencem à fatura do mês seguinte).
+- **Início dos Relatórios (`accountingStartDate`):** atua **exclusivamente** em relatórios e gráficos. Nunca aplicar esse filtro em saldos de contas, faturas (`invoices.ts`) ou orçamento (`budget.ts`).
 - **Commits locais:** livres. **PROIBIDO** rodar `npm run lint`/`npm run build` durante o desenvolvimento.
 - **`git push` é ESTRITAMENTE PROIBIDO sem ordem textual explícita do usuário.** Ao ser ordenado, seguir a skill `fin-release-push`.
 

@@ -267,7 +267,6 @@ export default function AdvancedFinancialChart() {
       const endVal = getPointValue(snap.endPoint)
       const rawDiff = Math.round((endVal - startVal) * 100) / 100
       const diff = Math.abs(rawDiff) < 0.005 ? 0 : rawDiff
-      const pct = startVal !== 0 ? (diff / Math.abs(startVal)) * 100 : 0
 
       return {
         monthKey: snap.monthKey,
@@ -276,7 +275,6 @@ export default function AdvancedFinancialChart() {
         startVal,
         endVal,
         diff,
-        pct,
       }
     })
   }, [monthlySnapshots, getPointValue])
@@ -565,7 +563,10 @@ export default function AdvancedFinancialChart() {
             {isPositive ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
             <span>
               {isPositive ? '+' : ''}
-              {formatCurrency(stats.diff)} ({isPositive ? '+' : ''}{stats.pct.toFixed(1)}%)
+              {formatCurrency(stats.diff)}
+              {effectiveViewMode !== 'monthly_variation' && (
+                <> ({isPositive ? '+' : ''}{stats.pct.toFixed(1)}%)</>
+              )}
             </span>
           </div>
         </div>
@@ -791,18 +792,6 @@ export default function AdvancedFinancialChart() {
                               {item.diff > 0 ? '+' : ''}
                               {formatCurrency(item.diff)}
                             </span>
-                            {item.startVal !== 0 && (
-                              <span
-                                className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md border ${
-                                  isItemPositive
-                                    ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                                    : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
-                                }`}
-                              >
-                                {item.pct > 0 ? '+' : ''}
-                                {item.pct.toFixed(1)}%
-                              </span>
-                            )}
                           </div>
                         </div>
 

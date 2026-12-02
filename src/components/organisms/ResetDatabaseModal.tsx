@@ -4,13 +4,14 @@ import { AlertTriangle, Trash2, Clock } from 'lucide-react'
 import { clearEntireDatabase } from '@/services/api/backup'
 import { useAlert } from '@/context/ConfirmContext'
 import { usePlan } from '@/hooks/usePlan'
+import { useSync } from '@/hooks/useSync'
 import { isCloudApiConfigured } from '@/utils/platform'
 import Modal from '@/components/atoms/Modal'
 
 interface ResetDatabaseModalProps {
   isOpen: boolean
   onClose: () => void
-  onSuccess?: () => void
+  onSuccess?: (info?: { cloudSynced: boolean }) => void
 }
 
 export default function ResetDatabaseModal({
@@ -22,6 +23,7 @@ export default function ResetDatabaseModal({
   const [isResetting, setIsResetting] = useState(false)
   const showAlert = useAlert()
   const { isAuthenticated, canSyncCloud } = usePlan()
+  const { syncNow } = useSync()
   const willSyncToCloud = isAuthenticated && canSyncCloud && isCloudApiConfigured()
 
   useEffect(() => {
@@ -48,7 +50,12 @@ export default function ResetDatabaseModal({
     try {
       setIsResetting(true)
       await clearEntireDatabase({ syncToCloud: willSyncToCloud })
-      onSuccess?.()
+      let cloudSynced = false
+      if (willSyncToCloud) {
+        const syncRes = await syncNow()
+        cloudSynced = syncRes.ok
+      }
+      onSuccess?.({ cloudSynced })
       onClose()
     } catch (err: any) {
       await showAlert({
@@ -86,8 +93,8 @@ export default function ResetDatabaseModal({
           <ul className="list-disc list-inside text-slate-400 space-y-1 pl-1">
             <li>Todas as contas bancárias e cartões de crédito</li>
             <li>Histórico completo de transações e parcelamentos</li>
-            <li>Orçamentos mensais e metas</li>
-            <li>Transações agendadas e categorias personalizadas</li>
+            <li>Orçamentos mensais, categorias e favorecidos</li>
+            <li>Cobranças e contas a pagar/receber</li>
           </ul>
         </div>
 

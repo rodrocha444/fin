@@ -9,7 +9,7 @@ import {
   Phone,
   TrendingUp,
 } from 'lucide-react'
-import { useAccounts, useAllBalances } from '@/hooks/useAccounts'
+import { useAccounts, useAllBalances, useAllCardsInvoiceOverviews } from '@/hooks/useAccounts'
 import { useDeleteAccount } from '@/hooks/useDeleteAccount'
 import { useDebtAccounts, useDebtsSummary } from '@/hooks/useDebts'
 import { deleteDebtAccount } from '@/services/api/debts'
@@ -28,6 +28,7 @@ export default function AccountsPage() {
   const navigate = useNavigate()
   const accounts = useAccounts()
   const balances = useAllBalances()
+  const cardInvoiceOverviews = useAllCardsInvoiceOverviews()
   const debtAccounts = useDebtAccounts() ?? []
   const debtSummary = useDebtsSummary()
 
@@ -311,6 +312,8 @@ export default function AccountsPage() {
                     {creditCardAccounts.map(acc => {
                       const balance = balances?.get(acc.id!) ?? 0
                       const isNeg = balance < -0.005
+                      const invOverview = acc.id ? cardInvoiceOverviews?.get(acc.id) : undefined
+                      const currentDue = invOverview?.current.remainingDue ?? 0
                       return (
                         <div
                           key={acc.id}
@@ -372,6 +375,19 @@ export default function AccountsPage() {
                               </div>
                             </div>
                           </div>
+
+                          {invOverview && (
+                            <div className="mt-2.5 pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2 text-[11px] tabular-nums">
+                              <span className="text-slate-500">Fatura atual</span>
+                              <span
+                                className={`font-semibold ${
+                                  currentDue > 0.005 ? 'text-rose-400' : 'text-emerald-400'
+                                }`}
+                              >
+                                {formatCurrency(currentDue)}
+                              </span>
+                            </div>
+                          )}
                         </div>
                       )
                     })}

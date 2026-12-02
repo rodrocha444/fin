@@ -2,9 +2,8 @@ import { getClient, fetchAllRows } from './client'
 import { rowToTransaction, rowToBudgetMonth, rowToAccount, rowToInstallmentGroup } from './types'
 import { createId } from '@/utils/id'
 import { isInitialSetupCategory, currentMonth, shiftMonth } from '@/utils/format'
-import { isDateBeforeAccountingStart, isMonthBeforeAccountingStart } from '@/utils/accountingPeriod'
 import { buildGroupPurchaseMonthMap, type AccountingRegime } from '@/utils/accountingRegime'
-import { computeAllCardsInvoicesForMonth } from '@/utils/invoices'
+import { computeAllCardsInvoicesForMonth, getInvoiceDueMonth } from '@/utils/invoices'
 import { notifyDataChanged } from './events'
 import type {
   Account,
@@ -403,7 +402,8 @@ export async function coverMonthSpent(
  * Determina o mês orçamentário efetivo de uma transação de despesa.
  *
  * - Regime de Caixa (cash):
- *   • Mês da data da transação (unificado com Relatórios)
+ *   • Cartão de crédito → mês de vencimento da fatura (respeita `statementClosingDay`)
+ *   • Demais contas → mês da data da transação
  *
  * - Regime de Competência (accrual):
  *   • Parcelas → mês de início do grupo
@@ -412,7 +412,8 @@ export async function coverMonthSpent(
 function getExpenseEffectiveMonth(
   tx: Transaction,
   regime: AccountingRegime,
-  groupMonthMap?: Map<string, string>
+  groupMonthMap?: Map<string, string>,
+  accountMap?: Map<string, Account>
 ): string | null {
   if (regime === 'accrual') {
     if (tx.installmentGroupId && groupMonthMap) {
@@ -421,6 +422,10 @@ function getExpenseEffectiveMonth(
     return toMonthKey(tx.date)
   }
 
+  const acc = tx.accountId && accountMap ? accountMap.get(tx.accountId) : undefined
+  if (acc?.type === 'credit_card') {
+    return getInvoiceDueMonth(tx.date, acc.statementClosingDay)
+  }
   return toMonthKey(tx.date)
 }
 
@@ -444,8 +449,6 @@ export function calculateActivityByCategory(
     : undefined
 
   for (const tx of transactions) {
-    if (isDateBeforeAccountingStart(tx.date)) continue
-
     let isExpense = false
     if (tx.type === 'expense') {
       const acc = tx.accountId ? accountMap.get(tx.accountId) : undefined
@@ -458,7 +461,7 @@ export function calculateActivityByCategory(
     }
     if (!isExpense) continue
 
-    const effectiveMonth = getExpenseEffectiveMonth(tx, regime, groupMonthMap)
+    const effectiveMonth = getExpenseEffectiveMonth(tx, regime, groupMonthMap, accountMap)
     if (effectiveMonth !== month) continue
 
     if (tx.categoryId) {
@@ -485,8 +488,6 @@ export function calculateIncomeByCategory(
     : new Map<string, Account>()
 
   for (const tx of transactions) {
-    if (isDateBeforeAccountingStart(tx.date)) continue
-
     let isIncome = false
     if (tx.type === 'income') {
       const acc = tx.accountId ? accountMap.get(tx.accountId) : undefined
@@ -691,7 +692,6 @@ export function calculateBudgetSummary(
   let latestPriorBudgetMonth: string | null = null
 
   for (const b of budgetMonths) {
-    if (isMonthBeforeAccountingStart(b.month)) continue
     if (getRowBudgetType(b) !== regime) continue
 
     const budgeted = Number(b.budgeted ?? 0)
@@ -767,7 +767,6 @@ export function calculateBudgetSummary(
     const actMap = new Map<string, number>()
 
     for (const tx of transactions) {
-      if (isDateBeforeAccountingStart(tx.date)) continue
       const txMonth = toMonthKey(tx.date)
 
       if (tx.type === 'income') {
@@ -805,7 +804,7 @@ export function calculateBudgetSummary(
 
     let totalBudgeted = 0
     for (const b of budgetMonths) {
-      if (b.month !== month || isMonthBeforeAccountingStart(b.month)) continue
+      if (b.month !== month) continue
       if (getRowBudgetType(b) !== 'accrual' || ignoredCategoryIds.has(b.categoryId)) continue
       totalBudgeted += Number(b.budgeted ?? 0)
     }
@@ -856,7 +855,6 @@ export function calculateBudgetSummary(
     const actMap = new Map<string, number>()
 
     for (const tx of transactions) {
-      if (isDateBeforeAccountingStart(tx.date)) continue
       const txMonth = toMonthKey(tx.date)
       if (txMonth > month) continue
 
@@ -869,9 +867,8 @@ export function calculateBudgetSummary(
         checkingBalance += tx.amount
       }
 
-      if (txMonth !== month) continue
-
       if (tx.type === 'income') {
+        if (txMonth !== month) continue
         const acc = tx.accountId ? accountMap.get(tx.accountId) : undefined
         if (acc?.type !== 'off_budget') {
           totalIncome += tx.amount
@@ -880,23 +877,35 @@ export function calculateBudgetSummary(
       } else if (tx.type === 'expense') {
         const acc = tx.accountId ? accountMap.get(tx.accountId) : undefined
         if (acc?.type !== 'off_budget' && tx.categoryId) {
-          addCatAmount(actMap, tx.categoryId, tx.amount)
+          const effMonth = acc?.type === 'credit_card'
+            ? getInvoiceDueMonth(tx.date, acc.statementClosingDay)
+            : txMonth
+          if (effMonth === month) {
+            addCatAmount(actMap, tx.categoryId, tx.amount)
+          }
         }
       } else if (tx.type === 'transfer') {
         const fromAcc = tx.accountId ? accountMap.get(tx.accountId) : undefined
         const toAcc = tx.transferAccountId ? accountMap.get(tx.transferAccountId) : undefined
         if (fromAcc?.type === 'off_budget' && toAcc?.type !== 'off_budget') {
-          totalIncome += tx.amount
-          if (tx.categoryId) addCatAmount(incomeMap, tx.categoryId, tx.amount)
+          if (txMonth === month) {
+            totalIncome += tx.amount
+            if (tx.categoryId) addCatAmount(incomeMap, tx.categoryId, tx.amount)
+          }
         } else if (fromAcc?.type !== 'off_budget' && toAcc?.type === 'off_budget' && tx.categoryId) {
-          addCatAmount(actMap, tx.categoryId, tx.amount)
+          const effMonth = fromAcc?.type === 'credit_card'
+            ? getInvoiceDueMonth(tx.date, fromAcc.statementClosingDay)
+            : txMonth
+          if (effMonth === month) {
+            addCatAmount(actMap, tx.categoryId, tx.amount)
+          }
         }
       }
     }
 
     let totalBudgeted = 0
     for (const b of budgetMonths) {
-      if (b.month !== month || isMonthBeforeAccountingStart(b.month)) continue
+      if (b.month !== month) continue
       if (getRowBudgetType(b) !== regime || ignoredCategoryIds.has(b.categoryId)) continue
       totalBudgeted += Number(b.budgeted ?? 0)
     }
@@ -970,7 +979,6 @@ export function calculateBudgetSummary(
   const uncategorizedExpenseByMonth = new Map<string, number>()
 
   for (const tx of transactions) {
-    if (isDateBeforeAccountingStart(tx.date)) continue
     const txMonth = toMonthKey(tx.date)
     if (txMonth > month) continue
 
@@ -985,40 +993,48 @@ export function calculateBudgetSummary(
       }
     }
 
-    // 2. Cartões de crédito ativos (encadeamento + fatura do mês selecionado)
+    // 2. Cartões de crédito ativos (encadeamento + fatura do mês selecionado, respeitando statementClosingDay)
     const srcCC = tx.accountId ? ccSelectedStats.get(tx.accountId) : undefined
     const dstCC =
       tx.type === 'transfer' && tx.transferAccountId ? ccSelectedStats.get(tx.transferAccountId) : undefined
+    const fromAcc = tx.accountId ? accountMap.get(tx.accountId) : undefined
+    const toAcc = tx.transferAccountId ? accountMap.get(tx.transferAccountId) : undefined
+
     if (srcCC || dstCC) {
+      const srcDueMonth = srcCC ? getInvoiceDueMonth(tx.date, fromAcc?.statementClosingDay) : txMonth
       if (tx.type === 'expense' && srcCC) {
-        addCCMonthDelta(txMonth, tx.accountId!, tx.amount)
-        if (txMonth < month) srcCC.chargesBeforeM += tx.amount
-        else srcCC.chargesInM += tx.amount
+        if (srcDueMonth <= month) {
+          addCCMonthDelta(srcDueMonth, tx.accountId!, tx.amount)
+          if (srcDueMonth < month) srcCC.chargesBeforeM += tx.amount
+          else srcCC.chargesInM += tx.amount
+        }
       } else if (tx.type === 'income' && srcCC) {
-        addCCMonthDelta(txMonth, tx.accountId!, -tx.amount)
-        if (txMonth < month) srcCC.chargesBeforeM -= tx.amount
-        else srcCC.chargesInM -= tx.amount
+        if (srcDueMonth <= month) {
+          addCCMonthDelta(srcDueMonth, tx.accountId!, -tx.amount)
+          if (srcDueMonth < month) srcCC.chargesBeforeM -= tx.amount
+          else srcCC.chargesInM -= tx.amount
+        }
       } else if (tx.type === 'transfer') {
         if (dstCC) {
           addCCMonthDelta(txMonth, tx.transferAccountId!, -tx.amount)
           if (txMonth < month) dstCC.paymentsBeforeM += tx.amount
           else dstCC.paymentsInM += tx.amount
         }
-        if (srcCC && tx.accountId !== tx.transferAccountId) {
-          addCCMonthDelta(txMonth, tx.accountId!, tx.amount)
-          if (txMonth < month) srcCC.chargesBeforeM += tx.amount
+        if (srcCC && tx.accountId !== tx.transferAccountId && srcDueMonth <= month) {
+          addCCMonthDelta(srcDueMonth, tx.accountId!, tx.amount)
+          if (srcDueMonth < month) srcCC.chargesBeforeM += tx.amount
           else srcCC.chargesInM += tx.amount
         }
       }
     }
 
     // 3. Receitas, despesas e cashflow checking para curMonth..month
-    if (txMonth < curMonth) continue
-
-    const fromAcc = tx.accountId ? accountMap.get(tx.accountId) : undefined
-    const toAcc = tx.transferAccountId ? accountMap.get(tx.transferAccountId) : undefined
+    const expEffMonth = fromAcc?.type === 'credit_card'
+      ? getInvoiceDueMonth(tx.date, fromAcc.statementClosingDay)
+      : txMonth
 
     if (tx.type === 'income') {
+      if (txMonth < curMonth) continue
       if (fromAcc?.type !== 'off_budget' && tx.categoryId) {
         let mMap = incomeByMonthCat.get(txMonth)
         if (!mMap) {
@@ -1031,20 +1047,22 @@ export function calculateBudgetSummary(
         checkingIncomeByMonth.set(txMonth, (checkingIncomeByMonth.get(txMonth) ?? 0) + tx.amount)
       }
     } else if (tx.type === 'expense') {
+      if (expEffMonth < curMonth || expEffMonth > month) continue
       if (fromAcc?.type !== 'off_budget') {
         if (tx.categoryId) {
-          let mMap = expenseByMonthCat.get(txMonth)
+          let mMap = expenseByMonthCat.get(expEffMonth)
           if (!mMap) {
             mMap = new Map()
-            expenseByMonthCat.set(txMonth, mMap)
+            expenseByMonthCat.set(expEffMonth, mMap)
           }
           addCatAmount(mMap, tx.categoryId, tx.amount)
-        } else if (txMonth > curMonth) {
-          uncategorizedExpenseByMonth.set(txMonth, (uncategorizedExpenseByMonth.get(txMonth) ?? 0) + tx.amount)
+        } else if (expEffMonth > curMonth) {
+          uncategorizedExpenseByMonth.set(expEffMonth, (uncategorizedExpenseByMonth.get(expEffMonth) ?? 0) + tx.amount)
         }
       }
     } else if (tx.type === 'transfer') {
       if (fromAcc?.type === 'off_budget' && toAcc?.type !== 'off_budget') {
+        if (txMonth < curMonth) continue
         if (tx.categoryId) {
           let mMap = incomeByMonthCat.get(txMonth)
           if (!mMap) {
@@ -1057,15 +1075,16 @@ export function calculateBudgetSummary(
           checkingIncomeByMonth.set(txMonth, (checkingIncomeByMonth.get(txMonth) ?? 0) + tx.amount)
         }
       } else if (fromAcc?.type !== 'off_budget' && toAcc?.type === 'off_budget') {
+        if (expEffMonth < curMonth || expEffMonth > month) continue
         if (tx.categoryId) {
-          let mMap = expenseByMonthCat.get(txMonth)
+          let mMap = expenseByMonthCat.get(expEffMonth)
           if (!mMap) {
             mMap = new Map()
-            expenseByMonthCat.set(txMonth, mMap)
+            expenseByMonthCat.set(expEffMonth, mMap)
           }
           addCatAmount(mMap, tx.categoryId, tx.amount)
-        } else if (txMonth > curMonth) {
-          uncategorizedExpenseByMonth.set(txMonth, (uncategorizedExpenseByMonth.get(txMonth) ?? 0) + tx.amount)
+        } else if (expEffMonth > curMonth) {
+          uncategorizedExpenseByMonth.set(expEffMonth, (uncategorizedExpenseByMonth.get(expEffMonth) ?? 0) + tx.amount)
         }
       }
     }

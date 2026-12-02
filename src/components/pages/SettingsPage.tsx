@@ -4,8 +4,8 @@ import {
   Trash2,
   Download, Upload, Database, CheckCircle2,
   Copy, Check, AlertCircle, Loader2,
-  CalendarRange, CalendarCheck, ShieldAlert, LogOut, LogIn, User as UserIcon,
-  Smartphone, Cloud, RefreshCw, Crown,
+  LogOut, LogIn, User as UserIcon,
+  Smartphone, Cloud, RefreshCw, Crown, RotateCcw,
 } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { usePlan } from '@/hooks/usePlan'
@@ -15,32 +15,24 @@ import { apiFetch, saveOrShareJsonFile } from '@/utils/platform'
 import { useFinancialData } from '@/context/FinancialDataContext'
 import { downloadDatabaseBackup, importDatabase, type DatabaseBackup } from '@/services/api/backup'
 import { copyToClipboard } from '@/utils/clipboard'
-import { useConfirm, useAlert } from '@/context/ConfirmContext'
-import { useAccountingPeriod } from '@/utils/accountingPeriod'
-import { formatDate } from '@/utils/format'
+import { useConfirm } from '@/context/ConfirmContext'
 import { usePwaInstall } from '@/hooks/usePwaInstall'
 import ResetDatabaseModal from '@/components/organisms/ResetDatabaseModal'
+import AccountingPeriodCard from '@/components/organisms/AccountingPeriodCard'
 import Logo from '@/components/atoms/Logo'
 import { APP_VERSION, BUILD_DATE } from '@/version'
 
 export default function SettingsPage() {
   const { refetch } = useFinancialData()
-  const { startDate, setStartDate: updateAccountingStartDate } = useAccountingPeriod()
-
-  const [inputStartDate, setInputStartDate] = useState(startDate || '')
-
-  useEffect(() => {
-    setInputStartDate(startDate || '')
-  }, [startDate])
 
   const [copiedBackupStatus, setCopiedBackupStatus] = useState(false)
 
   const [backupStatus, setBackupStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
   const [isExporting, setIsExporting] = useState(false)
+  const [isImporting, setIsImporting] = useState(false)
   const [showResetModal, setShowResetModal] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const confirm = useConfirm()
-  const showAlert = useAlert()
   const { user, signOut } = useAuth()
   const { isPro, canSyncCloud, canUseCloudBackup } = usePlan()
   const { status: syncStatus, isSyncing, lastSyncAt, lastError: syncError, pendingCount, syncNow } = useSync()
@@ -48,19 +40,28 @@ export default function SettingsPage() {
 
   const [cloudBackups, setCloudBackups] = useState<Array<{ key: string; size: number; uploaded: string }>>([])
   const [isLoadingCloudBackups, setIsLoadingCloudBackups] = useState(false)
+  const [cloudBackupsError, setCloudBackupsError] = useState<string | null>(null)
   const [isCreatingCloudBackup, setIsCreatingCloudBackup] = useState(false)
+  const [restoringCloudKey, setRestoringCloudKey] = useState<string | null>(null)
 
   const loadCloudBackups = async () => {
     if (!canUseCloudBackup) return
     setIsLoadingCloudBackups(true)
+    setCloudBackupsError(null)
     try {
       const res = await apiFetch('/api/backups')
-      if (res.ok) {
-        const list = (await res.json()) as Array<{ key: string; size: number; uploaded: string }>
-        setCloudBackups(Array.isArray(list) ? list : [])
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null
+        throw new Error(body?.error || `HTTP ${res.status}`)
       }
-    } catch {
-      // silencioso offline
+      const list = (await res.json()) as Array<{ key: string; size: number; uploaded: string }>
+      setCloudBackups(Array.isArray(list) ? list : [])
+    } catch (err: any) {
+      setCloudBackupsError(
+        typeof navigator !== 'undefined' && navigator.onLine === false
+          ? 'Sem conexão para listar snapshots em nuvem.'
+          : err?.message || 'Não foi possível carregar os backups na nuvem.'
+      )
     } finally {
       setIsLoadingCloudBackups(false)
     }
@@ -78,7 +79,10 @@ export default function SettingsPage() {
     setBackupStatus(null)
     try {
       // Garante envio das mutações pendentes antes do snapshot no R2
-      await syncNow()
+      const syncRes = await syncNow()
+      if (!syncRes.ok) {
+        throw new Error('Não foi possível sincronizar as alterações locais antes de gerar o snapshot na nuvem.')
+      }
       const res = await apiFetch('/api/backups', { method: 'POST' })
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as { error?: string } | null
@@ -102,6 +106,55 @@ export default function SettingsPage() {
       await saveOrShareJsonFile(filename, jsonText)
     } catch (err: any) {
       setBackupStatus({ type: 'error', message: err?.message || 'Erro ao baixar backup da nuvem.' })
+    }
+  }
+
+  const handleRestoreCloudBackup = async (key: string, uploaded: string) => {
+    if (restoringCloudKey || isImporting) return
+    const formattedDate = new Date(uploaded).toLocaleString('pt-BR')
+    const ok = await confirm({
+      title: 'Restaurar Snapshot da Nuvem?',
+      message: `Atenção: A restauração do snapshot de ${formattedDate} substituirá os dados atuais locais e na nuvem. Um backup preventivo dos dados atuais será baixado antes. Deseja continuar?`,
+      confirmText: 'Baixar Backup e Restaurar',
+      cancelText: 'Cancelar',
+      variant: 'warning',
+    })
+    if (!ok) return
+
+    setRestoringCloudKey(key)
+    setBackupStatus(null)
+    try {
+      const res = await apiFetch(`/api/backups/download?key=${encodeURIComponent(key)}`)
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const text = await res.text()
+      let backupData: DatabaseBackup
+      try {
+        backupData = JSON.parse(text) as DatabaseBackup
+      } catch {
+        throw new Error('O snapshot selecionado não é um JSON de backup válido.')
+      }
+
+      try {
+        await downloadDatabaseBackup()
+      } catch (backupErr) {
+        console.warn('Aviso: Falha ao gerar backup preventivo:', backupErr)
+      }
+
+      const result = await importDatabase(backupData)
+      await refetch()
+      const syncRes = canSyncCloud ? await syncNow() : null
+
+      setBackupStatus({
+        type: 'success',
+        message:
+          syncRes && !syncRes.ok
+            ? `Snapshot restaurado localmente (${result.totalRecords} registros), mas a sincronização com a nuvem ficou pendente.`
+            : `Snapshot restaurado com sucesso! ${result.totalRecords} registros em ${result.importedTables.length} tabelas.`,
+      })
+    } catch (err: any) {
+      setBackupStatus({ type: 'error', message: err?.message || 'Erro ao restaurar snapshot da nuvem.' })
+    } finally {
+      setRestoringCloudKey(null)
     }
   }
 
@@ -141,51 +194,6 @@ export default function SettingsPage() {
     }
   }
 
-  const handleSaveAccountingPeriod = async () => {
-    if (!inputStartDate) return
-
-    const ok = await confirm({
-      title: 'Alterar Início do Período Contábil?',
-      message: `Você está prestes a definir a data ${formatDate(inputStartDate)} como o marco inicial de todo o Fin.\n\nTodos os cálculos de orçamentos, sobras acumuladas e relatórios serão recalculados a partir desta data.\n\nAguarde o término do tempo de segurança (10s) para confirmar.`,
-      confirmText: 'Confirmar alteração',
-      cancelText: 'Cancelar',
-      variant: 'warning',
-      countdownSeconds: 10,
-    })
-
-    if (!ok) return
-
-    updateAccountingStartDate(inputStartDate)
-    refetch()
-    await showAlert({
-      title: 'Período Contábil Atualizado',
-      message: `O marco inicial contábil foi definido para ${formatDate(inputStartDate)} com sucesso.`,
-      variant: 'success',
-    })
-  }
-
-  const handleResetAccountingPeriod = async () => {
-    const ok = await confirm({
-      title: 'Redefinir Início do Período Contábil?',
-      message: `Deseja remover a data de início contábil e voltar a considerar todo o histórico financeiro desde o início dos tempos?\n\nAguarde a contagem de 10 segundos para confirmar.`,
-      confirmText: 'Confirmar redefinição',
-      cancelText: 'Cancelar',
-      variant: 'warning',
-      countdownSeconds: 10,
-    })
-
-    if (!ok) return
-
-    updateAccountingStartDate(null)
-    setInputStartDate('')
-    refetch()
-    await showAlert({
-      title: 'Período Contábil Redefinido',
-      message: 'O marco inicial foi removido. Todo o histórico financeiro agora está ativo.',
-      variant: 'info',
-    })
-  }
-
   const handleExport = async () => {
     try {
       setIsExporting(true)
@@ -212,7 +220,9 @@ export default function SettingsPage() {
     try {
       const ok = await confirm({
         title: 'Importar Backup?',
-        message: 'Atenção: A importação irá substituir os dados atuais na nuvem. Um download de backup preventivo dos seus dados atuais será realizado antes da substituição. Deseja continuar?',
+        message: canSyncCloud
+          ? 'Atenção: A importação irá substituir os dados atuais locais e na nuvem. Um download de backup preventivo dos seus dados atuais será realizado antes da substituição. Deseja continuar?'
+          : 'Atenção: A importação irá substituir os dados locais deste dispositivo. Um download de backup preventivo dos seus dados atuais será realizado antes da substituição. Deseja continuar?',
         confirmText: 'Baixar Backup e Importar',
         variant: 'warning',
       })
@@ -221,6 +231,7 @@ export default function SettingsPage() {
         return
       }
 
+      setIsImporting(true)
       setBackupStatus(null)
 
       // 1. Gera e baixa backup de segurança preventivo
@@ -241,14 +252,19 @@ export default function SettingsPage() {
 
       const result = await importDatabase(backupData)
       await refetch()
+      const syncRes = canSyncCloud ? await syncNow() : null
 
       setBackupStatus({
         type: 'success',
-        message: `Importação concluída! ${result.totalRecords} registros restaurados em ${result.importedTables.length} tabelas.`,
+        message:
+          syncRes && !syncRes.ok
+            ? `Importação concluída localmente (${result.totalRecords} registros em ${result.importedTables.length} tabelas), mas a sincronização com a nuvem ficou pendente.`
+            : `Importação concluída! ${result.totalRecords} registros restaurados em ${result.importedTables.length} tabelas.`,
       })
     } catch (err: any) {
       setBackupStatus({ type: 'error', message: err?.message || 'Falha ao importar backup.' })
     } finally {
+      setIsImporting(false)
       if (fileInputRef.current) fileInputRef.current.value = ''
     }
   }
@@ -261,7 +277,7 @@ export default function SettingsPage() {
         <div>
           <h1 className="text-lg sm:text-xl font-semibold text-slate-100">Configurações</h1>
           <p className="text-xs text-slate-500">
-            Sua conta, preferências, período contábil e dados
+            Sua conta, preferências, data de início e dados
           </p>
         </div>
       </div>
@@ -414,83 +430,8 @@ export default function SettingsPage() {
               </div>
             )}
 
-            {/* Card Início do Período Contábil */}
-            <div className="card settings-card p-5 space-y-4 border border-slate-800">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800/80">
-                <div className="flex items-center gap-2.5">
-                  <div className="p-2 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                    <CalendarRange className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h2 className="text-sm font-semibold text-slate-200">Início do Período Contábil</h2>
-                    <p className="text-xs text-slate-500">Defina o marco temporal inicial para orçamentos, sobras e relatórios</p>
-                  </div>
-                </div>
-
-                <div>
-                  {startDate ? (
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
-                      <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-pulse" />
-                      Ativo desde: {formatDate(startDate)}
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-800 text-slate-400 border border-slate-700/60">
-                      Todo o histórico ativo
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <p className="text-xs text-slate-400 leading-relaxed">
-                Ao configurar uma data de início, transações e movimentações anteriores a essa data são consideradas pré-período e isoladas dos cálculos de sobras mensais, orçamentos e relatórios contábeis ativos.
-              </p>
-
-              <div className="p-3.5 rounded-xl bg-amber-500/5 border border-amber-500/20 flex items-start gap-2.5 text-xs text-amber-300/90">
-                <ShieldAlert className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
-                <div className="space-y-1">
-                  <p className="font-semibold text-amber-300">Proteção contra alterações acidentais</p>
-                  <p className="text-[11px] text-amber-300/80 leading-normal">
-                    Modificar esta data altera a base de cálculo de todo o histórico financeiro. Qualquer alteração ou remoção exige confirmação com contagem regressiva de segurança de 10 segundos.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
-                <div className="flex-1">
-                  <label className="label text-[11px]">Data de Início Contábil</label>
-                  <input
-                    type="date"
-                    value={inputStartDate}
-                    onChange={e => setInputStartDate(e.target.value)}
-                    className="input-base text-xs font-mono"
-                    style={{ colorScheme: 'dark' }}
-                  />
-                </div>
-
-                <div className="flex items-center gap-2 self-end sm:self-auto pt-0 sm:pt-4">
-                  <button
-                    type="button"
-                    onClick={handleSaveAccountingPeriod}
-                    disabled={!inputStartDate || inputStartDate === startDate}
-                    className="btn-primary py-2 px-3.5 text-xs font-semibold flex items-center gap-1.5 shadow-md shadow-indigo-600/20 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    <CalendarCheck className="w-3.5 h-3.5" />
-                    <span>Salvar Data</span>
-                  </button>
-
-                  {startDate && (
-                    <button
-                      type="button"
-                      onClick={handleResetAccountingPeriod}
-                      className="btn-ghost py-2 px-3 text-xs text-slate-400 hover:text-rose-400 border border-slate-800 hover:border-rose-900/50"
-                      title="Remover data inicial e considerar todo o histórico"
-                    >
-                      Redefinir
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
+            {/* Card Data de Início do Controle */}
+            <AccountingPeriodCard />
 
             {/* Card Gerenciamento de Dados */}
             <div className="card settings-card p-5 space-y-4 border border-slate-800">
@@ -500,7 +441,11 @@ export default function SettingsPage() {
                 </div>
                 <div>
                   <h2 className="text-sm font-semibold text-slate-200">Gerenciamento de Dados</h2>
-                  <p className="text-xs text-slate-500">Exporte, restaure ou resete todos os dados do banco local com segurança</p>
+                  <p className="text-xs text-slate-500">
+                    {canSyncCloud
+                      ? 'Exporte, restaure, gerencie snapshots na nuvem ou resete seus dados com segurança'
+                      : 'Exporte, restaure ou resete todos os dados do banco local com segurança'}
+                  </p>
                 </div>
               </div>
 
@@ -546,10 +491,15 @@ export default function SettingsPage() {
 
                 <button
                   onClick={() => fileInputRef.current?.click()}
-                  className="btn-secondary flex-1 flex items-center justify-center gap-2 py-2.5 text-xs font-medium hover:text-emerald-300 hover:border-emerald-700/50 transition-colors"
+                  disabled={isImporting || Boolean(restoringCloudKey)}
+                  className="btn-secondary flex-1 flex items-center justify-center gap-2 py-2.5 text-xs font-medium hover:text-emerald-300 hover:border-emerald-700/50 transition-colors disabled:opacity-60"
                 >
-                  <Upload className="w-4 h-4 text-emerald-400" />
-                  Importar / Restaurar
+                  {isImporting ? (
+                    <Loader2 className="w-4 h-4 text-emerald-400 animate-spin" />
+                  ) : (
+                    <Upload className="w-4 h-4 text-emerald-400" />
+                  )}
+                  {isImporting ? 'Importando…' : 'Importar / Restaurar'}
                 </button>
 
                 <button
@@ -601,6 +551,17 @@ export default function SettingsPage() {
                 {canUseCloudBackup ? (
                   isLoadingCloudBackups ? (
                     <p className="text-xs text-slate-500">Carregando backups na nuvem…</p>
+                  ) : cloudBackupsError ? (
+                    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-rose-950/30 border border-rose-800/50 text-xs text-rose-300">
+                      <span className="truncate">{cloudBackupsError}</span>
+                      <button
+                        type="button"
+                        onClick={() => void loadCloudBackups()}
+                        className="text-[11px] font-medium text-rose-200 hover:text-white underline flex-shrink-0"
+                      >
+                        Tentar novamente
+                      </button>
+                    </div>
                   ) : cloudBackups.length === 0 ? (
                     <p className="text-xs text-slate-500">Nenhum snapshot em nuvem encontrado ainda.</p>
                   ) : (
@@ -621,6 +582,19 @@ export default function SettingsPage() {
                           <div className="flex items-center gap-1.5 flex-shrink-0">
                             <button
                               type="button"
+                              onClick={() => void handleRestoreCloudBackup(b.key, b.uploaded)}
+                              disabled={isImporting || Boolean(restoringCloudKey)}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-300 hover:bg-emerald-950/30 transition-colors disabled:opacity-50"
+                              title="Restaurar snapshot"
+                            >
+                              {restoringCloudKey === b.key ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400" />
+                              ) : (
+                                <RotateCcw className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => void handleDownloadCloudBackup(b.key)}
                               className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-300 hover:bg-slate-800/70 transition-colors"
                               title="Baixar snapshot"
@@ -630,7 +604,8 @@ export default function SettingsPage() {
                             <button
                               type="button"
                               onClick={() => void handleDeleteCloudBackup(b.key)}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-950/30 transition-colors"
+                              disabled={restoringCloudKey === b.key}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-950/30 transition-colors disabled:opacity-50"
                               title="Excluir snapshot"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -655,10 +630,14 @@ export default function SettingsPage() {
         <ResetDatabaseModal
           isOpen={showResetModal}
           onClose={() => setShowResetModal(false)}
-          onSuccess={() => {
+          onSuccess={(info) => {
             setBackupStatus({
               type: 'success',
-              message: 'Banco de dados zerado e redefinido com sucesso.',
+              message: canSyncCloud
+                ? info?.cloudSynced
+                  ? 'Banco de dados local e na nuvem zerado com sucesso.'
+                  : 'Banco de dados local zerado. A remoção na nuvem ficará pendente até a próxima sincronização.'
+                : 'Banco de dados local zerado e redefinido com sucesso.',
             })
           }}
         />
