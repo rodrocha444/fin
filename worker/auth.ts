@@ -1,4 +1,4 @@
-// worker/auth.ts — Better Auth (D1) com compatibilidade para hashes bcrypt vindos do Supabase
+// worker/auth.ts — Better Auth (D1) com compatibilidade para hashes bcrypt legados
 import { betterAuth } from 'better-auth'
 import { hashPassword, verifyPassword } from 'better-auth/crypto'
 import bcrypt from 'bcryptjs'
@@ -37,7 +37,7 @@ export function createAuth(env: Env, request?: Request) {
       minPasswordLength: 8,
       password: {
         hash: (password) => hashPassword(password),
-        // Aceita hashes bcrypt ($2a/$2b) migrados do Supabase e scrypt (padrão Better Auth)
+        // Aceita hashes bcrypt ($2a/$2b) legados e scrypt (padrão Better Auth)
         verify: async ({ hash, password }) =>
           hash.startsWith('$2') ? bcrypt.compare(password, hash) : verifyPassword({ hash, password }),
       },

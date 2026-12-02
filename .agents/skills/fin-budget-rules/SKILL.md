@@ -21,9 +21,8 @@ description: Regras de negócio do orçamento base zero (contas on/off-budget, t
 - Pagamento de fatura = transferência `checking ➔ credit_card`, **sem categoria**.
 
 ## Referências no código
-- CRUD/operações Supabase: `src/services/api/` (`transactions.ts`, `budget.ts`, `accounts.ts`, `categories.ts`, `debts.ts`)
+- CRUD/operações de API: `src/services/api/` (`transactions.ts`, `budget.ts`, `accounts.ts`, `categories.ts`, `debts.ts`)
 - Cálculos puros (orçamento e pendências): `src/services/api/budget.ts` (`calculate*`) e `src/services/api/issues.ts` (`computePendingIssues`)
 - Ciclos de cartão: `src/utils/invoices.ts`
 - Período e regime (Caixa vs Competência): `src/utils/accountingPeriod.ts`, `src/utils/accountingRegime.ts`
 - Mutations em `services/api/` devem disparar `notifyDataChanged(...)`.
-- Ao depurar saldos/transações reais ou conferir schema/RLS, usar o MCP `supabase` (read-only) — ver skill `fin-supabase-mcp`.

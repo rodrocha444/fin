@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '@/context/AuthContext'
 import { getBackendConfig } from '@/services/db'
 import { fetchAllRows } from '@/services/api/client'
+import { syncAccountingStartDateWithRemote } from '@/utils/accountingPeriod'
 import {
   rowToAccount,
   rowToCategoryGroup,
@@ -37,6 +38,7 @@ export const QUERY_KEYS = {
   debtAccounts: ['debt_accounts'] as const,
   debtItems: ['debt_items'] as const,
   payees: ['payees'] as const,
+  accountingPeriod: ['accounting_period'] as const,
 } as const
 
 // ── Mapa: tabela → query keys a invalidar ────────────────────────────────────
@@ -49,7 +51,7 @@ export const TABLE_INVALIDATION_MAP: Record<string, ReadonlyArray<readonly strin
   installment_groups: [QUERY_KEYS.installmentGroups, QUERY_KEYS.transactions, QUERY_KEYS.accounts],
   debt_accounts: [QUERY_KEYS.debtAccounts],
   debt_items: [QUERY_KEYS.debtItems],
-  payees: [QUERY_KEYS.payees],
+  payees: [QUERY_KEYS.payees, QUERY_KEYS.accountingPeriod],
   all: Object.values(QUERY_KEYS),
 }
 
@@ -155,4 +157,13 @@ export function useDebtItemsQuery() {
 export function usePayeesQuery() {
   const opts = useQueryOptions()
   return useQuery<Payee[]>({ queryKey: QUERY_KEYS.payees, queryFn: fetchPayees, ...opts })
+}
+
+export function useAccountingPeriodQuery() {
+  const opts = useQueryOptions()
+  return useQuery<string | null>({
+    queryKey: QUERY_KEYS.accountingPeriod,
+    queryFn: syncAccountingStartDateWithRemote,
+    ...opts,
+  })
 }

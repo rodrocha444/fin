@@ -20,7 +20,7 @@ import {
 } from 'date-fns'
 import { useFinancialData } from '@/context/FinancialDataContext'
 import { formatCurrency } from '@/utils/format'
-import { getAccountingStartDate } from '@/utils/accountingPeriod'
+import { useAccountingStartDate } from '@/utils/accountingPeriod'
 import {
   type AccountingRegime,
   calculateMonthlyEvolution,
@@ -210,6 +210,8 @@ export default function MonthlyEvolutionCard({
     return { id: selectedCategoryId, name: selectedCategoryId }
   }, [selectedCategoryId, categories, availableCategoryOptions])
 
+  const accStart = useAccountingStartDate()
+
   // Gera a lista de meses com base no preset selecionado
   const monthsList = useMemo(() => {
     const baseDate = parseISO(`${currentActiveMonth}-01`)
@@ -247,7 +249,6 @@ export default function MonthlyEvolutionCard({
       }
     } else {
       // 'all' (Tudo) - Desde o início contábil até a última parcela futura!
-      const accStart = getAccountingStartDate()
       let earliestDate: Date | null = accStart ? parseISO(`${accStart}-01`) : null
 
       if (!earliestDate) {
@@ -288,7 +289,7 @@ export default function MonthlyEvolutionCard({
     }
 
     return list
-  }, [currentActiveMonth, rangePreset, transactions, accounts])
+  }, [currentActiveMonth, rangePreset, transactions, accounts, accStart])
 
   // Dados calculados para a série temporal (com suporte a filtro de categoria)
   const selectedCategoryIds = useMemo(() => {

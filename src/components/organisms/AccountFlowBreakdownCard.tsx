@@ -4,7 +4,7 @@ import { ArrowLeftRight, ChevronRight, Layers } from 'lucide-react'
 import { parseISO, startOfMonth, endOfMonth } from 'date-fns'
 import type { Account, DebtAccount, DebtItem, InstallmentGroup, Transaction } from '@/types'
 import { formatCurrency, formatMonthLabel } from '@/utils/format'
-import { getAccountingStartDate } from '@/utils/accountingPeriod'
+import { useAccountingStartDate } from '@/utils/accountingPeriod'
 import {
   buildInstallmentStartMap,
   getDebtItemSignedBalanceAtDate,
@@ -83,13 +83,13 @@ export default function AccountFlowBreakdownCard({
   onSelectDebtAccount,
 }: AccountFlowBreakdownCardProps) {
   const [scopeFilter, setScopeFilter] = useState<ScopeFilter>('all')
+  const accountingStartStr = useAccountingStartDate()
 
   const { periodStart, periodEnd, periodLabel } = useMemo(() => {
     const refDate = parseISO(`${month}-01`)
     const end = endOfMonth(refDate)
     let start = startOfMonth(refDate)
 
-    const accountingStartStr = getAccountingStartDate()
     if (accountingStartStr) {
       const [y, m, d] = accountingStartStr.split('-').map(Number)
       const accStart = new Date(y, m - 1, d)
@@ -105,7 +105,7 @@ export default function AccountFlowBreakdownCard({
       periodEnd: end,
       periodLabel: formatMonthLabel(month),
     }
-  }, [month])
+  }, [month, accountingStartStr])
 
   const { rows, summary, maxAbsNet } = useMemo(() => {
     const activeAccounts = accounts.filter(a => a.isActive !== false && a.id)

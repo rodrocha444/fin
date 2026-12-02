@@ -1,5 +1,5 @@
 // src/utils/accountingPeriod.ts — Gerenciamento e sincronização nuvem do Início do Período Contábil
-import { useState, useEffect } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { format } from 'date-fns'
 import { getDbClient } from '@/services/db'
 
@@ -7,6 +7,8 @@ const STORAGE_KEY = 'fin_accounting_start_date'
 const EVENT_KEY = 'fin_accounting_period_changed'
 const LEGACY_EVENT_KEY = 'finplan_accounting_period_changed'
 const SYSTEM_PAYEE_ID = 'system_accounting_period'
+
+let inFlightSync: Promise<string | null> | null = null
 
 /**
  * Retorna o ID isolado por usuário no formato system_accounting_period_<uid>
@@ -36,60 +38,68 @@ export function getAccountingStartDate(): string | null {
 /**
  * Sincroniza a data de início contábil do backend para o dispositivo local
  */
-export async function syncAccountingStartDateWithRemote(): Promise<string | null> {
-  const client = getDbClient()
-  if (!client) return getAccountingStartDate()
+export function syncAccountingStartDateWithRemote(): Promise<string | null> {
+  if (inFlightSync) return inFlightSync
 
-  try {
-    const targetId = await getSystemPayeeId()
+  inFlightSync = (async () => {
+    const client = getDbClient()
+    if (!client) return getAccountingStartDate()
 
-    // Busca o registro do usuário (seja pelo ID com UID ou legado)
-    const { data } = await (client.from('payees') as any)
-      .select('*')
-      .like('id', 'system_accounting_period%')
-      .limit(1)
-      .maybeSingle()
+    try {
+      const targetId = await getSystemPayeeId()
 
-    if (data && data.name) {
-      const remoteDate = String(data.name).trim()
-      const localDate = getAccountingStartDate()
-      if (remoteDate !== localDate) {
-        localStorage.setItem(STORAGE_KEY, remoteDate)
-        if (typeof window !== 'undefined') {
-          window.dispatchEvent(new CustomEvent(EVENT_KEY, { detail: { date: remoteDate } }))
-          window.dispatchEvent(new CustomEvent(LEGACY_EVENT_KEY, { detail: { date: remoteDate } }))
+      // Busca o registro do usuário (seja pelo ID com UID ou legado)
+      const { data } = await (client.from('payees') as any)
+        .select('*')
+        .like('id', 'system_accounting_period%')
+        .limit(1)
+        .maybeSingle()
+
+      if (data && data.name) {
+        const remoteDate = String(data.name).trim()
+        const localDate = getAccountingStartDate()
+        if (remoteDate !== localDate) {
+          localStorage.setItem(STORAGE_KEY, remoteDate)
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent(EVENT_KEY, { detail: { date: remoteDate } }))
+            window.dispatchEvent(new CustomEvent(LEGACY_EVENT_KEY, { detail: { date: remoteDate } }))
+          }
+        }
+
+        // Se o registro estava com ID legado, migra para o ID isolado por UID
+        if (data.id !== targetId && targetId !== SYSTEM_PAYEE_ID) {
+          await (client.from('payees') as any).upsert({
+            id: targetId,
+            name: remoteDate,
+            created_at: data.created_at || new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          })
+          await (client.from('payees') as any).delete().eq('id', data.id)
+        }
+
+        return remoteDate
+      } else {
+        // Se não há no remoto, mas temos local, sincroniza para o remoto com o ID único
+        const localDate = getAccountingStartDate()
+        if (localDate) {
+          await (client.from('payees') as any).upsert({
+            id: targetId,
+            name: localDate,
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          })
         }
       }
-
-      // Se o registro estava com ID legado, migra para o ID isolado por UID
-      if (data.id !== targetId && targetId !== SYSTEM_PAYEE_ID) {
-        await (client.from('payees') as any).upsert({
-          id: targetId,
-          name: remoteDate,
-          created_at: data.created_at || new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        })
-        await (client.from('payees') as any).delete().eq('id', data.id)
-      }
-
-      return remoteDate
-    } else {
-      // Se não há no remoto, mas temos local, sincroniza para o remoto com o ID único
-      const localDate = getAccountingStartDate()
-      if (localDate) {
-        await (client.from('payees') as any).upsert({
-          id: targetId,
-          name: localDate,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        })
-      }
+    } catch {
+      // Silencioso em caso de falha transitória de rede
     }
-  } catch {
-    // Silencioso em caso de falha transitória de rede
-  }
 
-  return getAccountingStartDate()
+    return getAccountingStartDate()
+  })().finally(() => {
+    inFlightSync = null
+  })
+
+  return inFlightSync
 }
 
 /**
@@ -165,40 +175,46 @@ export function isMonthBeforeAccountingStart(monthKey: string): boolean {
   return monthKey < startMonth
 }
 
+function subscribeAccountingPeriod(onStoreChange: () => void): () => void {
+  if (typeof window === 'undefined') return () => {}
+
+  const handleStorage = (e: StorageEvent) => {
+    if (e.key === STORAGE_KEY || e.key === null) {
+      onStoreChange()
+    }
+  }
+
+  window.addEventListener(EVENT_KEY, onStoreChange)
+  window.addEventListener(LEGACY_EVENT_KEY, onStoreChange)
+  window.addEventListener('storage', handleStorage)
+
+  return () => {
+    window.removeEventListener(EVENT_KEY, onStoreChange)
+    window.removeEventListener(LEGACY_EVENT_KEY, onStoreChange)
+    window.removeEventListener('storage', handleStorage)
+  }
+}
+
+/**
+ * Hook reativo leve para ler a data de início contábil sem disparar chamadas de rede extras
+ */
+export function useAccountingStartDate(): string | null {
+  return useSyncExternalStore(subscribeAccountingPeriod, getAccountingStartDate, () => null)
+}
+
 /**
  * Hook React reativo para ler e atualizar a data de início do período contábil
  */
 export function useAccountingPeriod() {
-  const [startDate, setStartDateState] = useState<string | null>(() => getAccountingStartDate())
+  const startDate = useAccountingStartDate()
 
   useEffect(() => {
     // Sincroniza inicialmente com o backend para dispositivos móveis
-    syncAccountingStartDateWithRemote().then((remoteDate) => {
-      if (remoteDate) setStartDateState(remoteDate)
-    })
-
-    const handleUpdate = (e: Event) => {
-      const customEvent = e as CustomEvent<{ date: string | null }>
-      setStartDateState(customEvent.detail?.date ?? getAccountingStartDate())
-    }
-
-    window.addEventListener(EVENT_KEY, handleUpdate)
-    window.addEventListener(LEGACY_EVENT_KEY, handleUpdate)
-    window.addEventListener('storage', (e) => {
-      if (e.key === STORAGE_KEY) {
-        setStartDateState(getAccountingStartDate())
-      }
-    })
-
-    return () => {
-      window.removeEventListener(EVENT_KEY, handleUpdate)
-      window.removeEventListener(LEGACY_EVENT_KEY, handleUpdate)
-    }
+    void syncAccountingStartDateWithRemote()
   }, [])
 
   const updateStartDate = (newDate: string | null) => {
-    setAccountingStartDate(newDate)
-    setStartDateState(newDate ? newDate.trim() : null)
+    void setAccountingStartDate(newDate)
   }
 
   return {

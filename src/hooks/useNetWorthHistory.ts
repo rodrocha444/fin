@@ -9,7 +9,7 @@ import {
 } from '@/hooks/queries'
 import { format, addDays, addWeeks, addMonths, subDays, subWeeks, subMonths } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
-import { getAccountingStartDate } from '@/utils/accountingPeriod'
+import { useAccountingStartDate } from '@/utils/accountingPeriod'
 import { getDebtItemStateAtDate } from '@/utils/debts'
 import type { Account, Transaction, InstallmentGroup, DebtAccount, DebtItem } from '@/types'
 
@@ -358,6 +358,7 @@ export function useNetWorthHistory(
   const { data: installmentGroups = [], isLoading: l5 } = useInstallmentGroupsQuery()
   const { data: debtAccounts = [], isLoading: l3 } = useDebtAccountsQuery()
   const { data: debtItems = [], isLoading: l4 } = useDebtItemsQuery()
+  const accountingStartStr = useAccountingStartDate()
   const isLoading = l1 || l2 || l3 || l4 || l5
 
   return useMemo(() => {
@@ -366,7 +367,6 @@ export function useNetWorthHistory(
     const today = new Date()
     today.setHours(23, 59, 59, 999)
 
-    const accountingStartStr = getAccountingStartDate()
     let effectiveStart = new Date(startDate)
     if (accountingStartStr) {
       const [y, m, d] = accountingStartStr.split('-').map(Number)
@@ -479,7 +479,7 @@ export function useNetWorthHistory(
     }
 
     return points
-  }, [accounts, transactions, installmentGroups, debtAccounts, debtItems, startDate, endDate, granularity, isLoading])
+  }, [accounts, transactions, installmentGroups, debtAccounts, debtItems, startDate, endDate, granularity, accountingStartStr, isLoading])
 }
 
 /** Calcula a variação do patrimônio líquido dentro de um mês específico ('YYYY-MM') */
@@ -580,6 +580,7 @@ export function useMonthlyNetWorthSnapshots(
   const { data: installmentGroups = [], isLoading: l5 } = useInstallmentGroupsQuery()
   const { data: debtAccounts = [], isLoading: l3 } = useDebtAccountsQuery()
   const { data: debtItems = [], isLoading: l4 } = useDebtItemsQuery()
+  const accountingStartStr = useAccountingStartDate()
   const isLoading = l1 || l2 || l3 || l4 || l5
 
   return useMemo(() => {
@@ -588,7 +589,6 @@ export function useMonthlyNetWorthSnapshots(
     const today = new Date()
     today.setHours(23, 59, 59, 999)
 
-    const accountingStartStr = getAccountingStartDate()
     let effectiveStart = new Date(startDate)
     if (accountingStartStr) {
       const [y, m, d] = accountingStartStr.split('-').map(Number)
@@ -687,5 +687,5 @@ export function useMonthlyNetWorthSnapshots(
     }
 
     return snapshots
-  }, [accounts, transactions, installmentGroups, debtAccounts, debtItems, startDate, endDate, isLoading])
+  }, [accounts, transactions, installmentGroups, debtAccounts, debtItems, startDate, endDate, accountingStartStr, isLoading])
 }

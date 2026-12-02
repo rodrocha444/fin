@@ -7,8 +7,10 @@ import {
   useBudgetMonthsQuery,
   useAccountsQuery,
   useInstallmentGroupsQuery,
+  useAccountingPeriodQuery,
 } from '@/hooks/queries'
 import { computePendingIssues } from '@/services/api/issues'
+import { useAccountingStartDate } from '@/utils/accountingPeriod'
 import type { PendingIssue } from '@/types'
 import type { AccountingRegime } from '@/utils/accountingRegime'
 
@@ -22,10 +24,13 @@ export function usePendingIssues(
   const { data: categoryGroups = [], isPending: p3 } = useCategoryGroupsQuery()
   const { data: budgetMonths = [], isPending: p4 } = useBudgetMonthsQuery()
   const { data: installmentGroups = [], isPending: p5 } = useInstallmentGroupsQuery()
-  const isPending = p0 || p1 || p2 || p3 || p4 || p5
+  const { isPending: p6 } = useAccountingPeriodQuery()
+  const accountingStartDate = useAccountingStartDate()
+  const isPending = p0 || p1 || p2 || p3 || p4 || p5 || p6
 
   return useMemo(() => {
     if (isPending) return undefined
+    void accountingStartDate
     return computePendingIssues(
       transactions,
       categories,
@@ -45,6 +50,7 @@ export function usePendingIssues(
     month,
     regime,
     installmentGroups,
+    accountingStartDate,
     isPending,
   ])
 }

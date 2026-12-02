@@ -23,7 +23,7 @@ import {
   type NetWorthPoint,
 } from '@/hooks/useNetWorthHistory'
 import { useAccountsQuery, useDebtAccountsQuery } from '@/hooks/queries'
-import { getAccountingStartDate } from '@/utils/accountingPeriod'
+import { useAccountingStartDate } from '@/utils/accountingPeriod'
 import { formatCurrency, formatDate } from '@/utils/format'
 import Select, { type SelectGroup } from '@/components/atoms/Select'
 
@@ -115,6 +115,7 @@ export default function AdvancedFinancialChart() {
   const [customStart, setCustomStart] = useState(() => format(subMonths(today, 6), 'yyyy-MM-dd'))
   const [customEnd, setCustomEnd] = useState(() => format(addMonths(today, 6), 'yyyy-MM-dd'))
   const [showCustomPicker, setShowCustomPicker] = useState(false)
+  const accStart = useAccountingStartDate()
 
   const { startDate, endDate } = useMemo(() => {
     // Projeções puramente futuras
@@ -128,7 +129,6 @@ export default function AdvancedFinancialChart() {
     if (preset === '1y') return { startDate: subMonths(today, 12), endDate: today }
     if (preset === 'ytd') return { startDate: startOfYear(today), endDate: today }
     if (preset === 'all') {
-      const accStart = getAccountingStartDate()
       const start = accStart ? new Date(accStart) : subMonths(today, 36)
       return { startDate: start, endDate: today }
     }
@@ -136,7 +136,7 @@ export default function AdvancedFinancialChart() {
       startDate: new Date(customStart + 'T00:00:00'),
       endDate: new Date(customEnd + 'T23:59:59'),
     }
-  }, [preset, customStart, customEnd, today])
+  }, [preset, customStart, customEnd, today, accStart])
 
   // Dados de histórico patrimonial multi-conta
   const rawPoints = useNetWorthHistory(startDate, endDate, granularity)
