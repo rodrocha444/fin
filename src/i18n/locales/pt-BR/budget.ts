@@ -14,9 +14,8 @@ export const budget = {
     selectorTooltip: 'Modelo atual: {{label}}. Clique para alternar.',
   },
   spending: {
-    title: 'Gastos por compra',
-    description: 'O valor total entra no mês da compra, inclusive quando parcelado.',
-    totalSpent: 'Total gasto no mês',
+    title: 'Resumo do mês',
+    monthlyBalance: 'Saldo do mês',
     loading: 'Carregando gastos do mês…',
   },
   header: {
@@ -54,14 +53,6 @@ export const budget = {
     showBreakdownTitle: 'Toque para ver como chegamos neste valor',
     priorBalanceBadge: 'Saldo anterior: {{value}}',
     priorBalanceTitle: 'Saldo acumulado dos meses anteriores: {{value}}',
-    metricIncomeShort: 'Rec.',
-    metricExpectedShort: 'Prev.',
-    metricBudgetedShort: 'Orçado',
-    metricSpentShort: 'Gasto',
-    metricExpectedTitle: 'Receita total prevista para o mês',
-    metricBudgetedTitle: 'Despesas totais orçadas nas categorias',
-    metricReceivedTitle: 'Receita já recebida no mês',
-    metricSpentTitle: 'Total gasto no mês',
   },
   breakdown: {
     checkingBalance: 'Saldo em contas correntes',

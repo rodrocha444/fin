@@ -1,5 +1,7 @@
 # fin
 
+O projeto é exclusivo para dispositivos móveis, inclusive no navegador e como PWA. Planejamento, implementação e testes de interface para desktop ficam fora do escopo.
+
 Localize símbolos com `rg`. Revise edições com `git diff -- <arquivos>`. Em logs extensos, comece pelo erro e amplie o contexto conforme necessário. Omita narração rotineira. Mantenha avisos breves e resuma resultado e verificação ao final.
 
 ## Regras globais

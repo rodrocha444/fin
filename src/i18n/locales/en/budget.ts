@@ -17,9 +17,8 @@ export const budget: DeepStringify<typeof ptBudget> = {
     selectorTooltip: 'Current mode: {{label}}. Click to switch.',
   },
   spending: {
-    title: 'Spending by purchase date',
-    description: 'The full amount counts in the month you bought it, even if you pay in installments.',
-    totalSpent: 'Total spent this month',
+    title: 'Monthly summary',
+    monthlyBalance: 'Monthly balance',
     loading: 'Loading monthly spending…',
   },
   header: {
@@ -57,14 +56,6 @@ export const budget: DeepStringify<typeof ptBudget> = {
     showBreakdownTitle: 'Tap to see how this number is calculated',
     priorBalanceBadge: 'Prior balance: {{value}}',
     priorBalanceTitle: 'Rollover from previous months: {{value}}',
-    metricIncomeShort: 'Inc.',
-    metricExpectedShort: 'Exp.',
-    metricBudgetedShort: 'Budgeted',
-    metricSpentShort: 'Spent',
-    metricExpectedTitle: 'Total expected income for the month',
-    metricBudgetedTitle: 'Total budgeted across categories',
-    metricReceivedTitle: 'Income already received this month',
-    metricSpentTitle: 'Total spent this month',
   },
   breakdown: {
     checkingBalance: 'Checking accounts balance',

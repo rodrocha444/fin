@@ -911,7 +911,6 @@ export default function BudgetPage() {
                 )}
               </div>
 
-              {/* Linha principal: valores à esquerda | métricas à direita */}
               <div className="flex items-center justify-between w-full">
                 <div className="flex flex-col min-w-0 flex-1">
                   <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 flex items-center gap-1 mb-0.5">
@@ -950,48 +949,14 @@ export default function BudgetPage() {
                   </button>
                 </div>
 
-                {/* Métricas secundárias — lado direito */}
-                <div className="flex flex-col items-end gap-1 ml-3 flex-shrink-0">
-                  {isFuture && futureViewMode === 'accumulated' && (summary.rolloverFromPreviousMonth ?? 0) !== 0 && (
-                    <span
-                      className="text-[9px] font-semibold px-1.5 py-0.5 rounded-md bg-slate-700/80 text-slate-300 border border-slate-600/60 whitespace-nowrap"
-                      title={t('budget.hero.priorBalanceTitle', { value: formatCurrency(summary.rolloverFromPreviousMonth ?? 0) })}
-                    >
-                      {t('budget.hero.priorBalanceBadge', { value: formatCurrency(summary.rolloverFromPreviousMonth ?? 0) })}
-                    </span>
-                  )}
-                  {isFuture || isProjectedView ? (
-                    <>
-                      <div className="flex items-center gap-1 text-[10px] tabular-nums" title={t('budget.hero.metricExpectedTitle')}>
-                        <span className="text-slate-500">{t('budget.hero.metricExpectedShort')}</span>
-                        <span className="font-semibold text-emerald-400">
-                          {formatCurrency(summary.totalExpectedIncome ?? 0)}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1 text-[10px] tabular-nums" title={t('budget.hero.metricBudgetedTitle')}>
-                        <span className="text-slate-500">{t('budget.hero.metricBudgetedShort')}</span>
-                        <span className="font-semibold text-rose-400">
-                          {formatCurrency(summary.totalBudgeted)}
-                        </span>
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <div className="flex items-center gap-1 text-[10px] tabular-nums" title={t('budget.hero.metricReceivedTitle')}>
-                        <span className="text-slate-500">{t('budget.hero.metricIncomeShort')}</span>
-                        <span className="font-semibold text-emerald-400">
-                          {formatCurrency(summary.totalIncome)}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1 text-[10px] tabular-nums" title={t('budget.hero.metricSpentTitle')}>
-                        <span className="text-slate-500">{t('budget.hero.metricSpentShort')}</span>
-                        <span className="font-semibold text-rose-400">
-                          {formatCurrency(summary.totalSpent ?? 0)}
-                        </span>
-                      </div>
-                    </>
-                  )}
-                </div>
+                {isFuture && futureViewMode === 'accumulated' && (summary.rolloverFromPreviousMonth ?? 0) !== 0 && (
+                  <span
+                    className="ml-3 shrink-0 text-[9px] font-semibold px-1.5 py-0.5 rounded-md bg-slate-700/80 text-slate-300 border border-slate-600/60 whitespace-nowrap"
+                    title={t('budget.hero.priorBalanceTitle', { value: formatCurrency(summary.rolloverFromPreviousMonth ?? 0) })}
+                  >
+                    {t('budget.hero.priorBalanceBadge', { value: formatCurrency(summary.rolloverFromPreviousMonth ?? 0) })}
+                  </span>
+                )}
               </div>
 
               {/* Demonstrativo expansível ("Raio-X" do valor A Orçar) */}

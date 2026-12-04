@@ -17,9 +17,8 @@ export const budget: DeepStringify<typeof ptBudget> = {
     selectorTooltip: 'Modelo actual: {{label}}. Haz clic para cambiar.',
   },
   spending: {
-    title: 'Gastos por fecha de compra',
-    description: 'El importe total cuenta en el mes de la compra, incluso si se paga en cuotas.',
-    totalSpent: 'Total gastado en el mes',
+    title: 'Resumen del mes',
+    monthlyBalance: 'Saldo del mes',
     loading: 'Cargando los gastos del mes…',
   },
   header: {
@@ -57,14 +56,6 @@ export const budget: DeepStringify<typeof ptBudget> = {
     showBreakdownTitle: 'Toca para ver cómo llegamos a este valor',
     priorBalanceBadge: 'Saldo anterior: {{value}}',
     priorBalanceTitle: 'Saldo acumulado de los meses anteriores: {{value}}',
-    metricIncomeShort: 'Ing.',
-    metricExpectedShort: 'Prev.',
-    metricBudgetedShort: 'Presup.',
-    metricSpentShort: 'Gastado',
-    metricExpectedTitle: 'Ingreso total previsto para el mes',
-    metricBudgetedTitle: 'Gastos totales presupuestados en las categorías',
-    metricReceivedTitle: 'Ingreso ya recibido en el mes',
-    metricSpentTitle: 'Total gastado en el mes',
   },
   breakdown: {
     checkingBalance: 'Saldo en cuentas corrientes',
