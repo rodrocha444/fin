@@ -655,8 +655,8 @@ export default function TransactionForm({
           <h2 className="font-semibold text-slate-100 text-base sm:text-lg">
             {isExistingInstallment
               ? t('transactions.form.titleEditInstallment', {
-                  num: transaction.installmentNumber,
-                  total: transaction.installmentTotal,
+                  num: transaction.installmentNumber ?? 1,
+                  total: transaction.installmentTotal ?? 1,
                 })
               : isExistingSplit || isExistingGroupSplit
                 ? t('transactions.form.titleEditSplit')

@@ -50,7 +50,7 @@ export default function TransactionItem({
     prefix = '-'
   }
 
-  let transferDetail = t('transactions.item.transferDefault')
+  let transferDetail: string = t('transactions.item.transferDefault')
   if (isTransfer) {
     if (currentAccountId) {
       if (isOutgoingTransfer) {

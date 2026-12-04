@@ -146,7 +146,7 @@ export default function DebtAccountPage() {
       title: item.installmentTotal ? t('debts.page.deleteInstallmentTitle') : t('debts.page.deleteItemTitle'),
       message: item.installmentTotal
         ? t('debts.page.deleteInstallmentMsg', {
-            num: item.installmentNumber,
+            num: item.installmentNumber ?? 1,
             total: item.installmentTotal,
           })
         : t('debts.page.deleteItemMsg'),
@@ -523,8 +523,8 @@ export default function DebtAccountPage() {
                               <div className="min-w-0">
                                 <span className={`text-[11px] font-medium ${isSettled ? 'line-through text-slate-500' : 'text-slate-300'}`}>
                                   {t('debts.page.installmentLabel', {
-                                    num: item.installmentNumber,
-                                    total: item.installmentTotal,
+                                    num: item.installmentNumber ?? 1,
+                                    total: item.installmentTotal ?? 1,
                                   })}
                                 </span>
                                 {item.dueDate && (
