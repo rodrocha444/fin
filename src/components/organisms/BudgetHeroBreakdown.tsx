@@ -45,7 +45,9 @@ export default function BudgetHeroBreakdown({
 
   const rollover = round2(summary.rolloverFromPreviousMonth ?? 0)
   const futureExpectedIncome = round2(summary.totalExpectedIncome ?? 0)
-  const futureCombinedIncome = round2(pendingIncome + (summary.totalIncome ?? 0))
+  const inheritedProjection = futureViewMode === 'accumulated' ? summary.inheritedProjection : undefined
+  const futureCombinedIncome = inheritedProjection?.income ?? round2(pendingIncome + (summary.totalIncome ?? 0))
+  const futureReservedExpenses = inheritedProjection?.reservedExpenses ?? positiveAvailable
   const otherFutureOutflows = isFuture
     ? round2((summary.totalSpent ?? 0) + (summary.uncategorizedSpent ?? 0) - invoicesDue)
     : 0
@@ -171,7 +173,9 @@ export default function BudgetHeroBreakdown({
               </div>
 
               <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-300 truncate">{t('budget.breakdown.expectedIncomeMonth')}</span>
+                <span className="text-slate-300 truncate">
+                  {t(inheritedProjection ? 'budget.breakdown.inheritedIncome' : 'budget.breakdown.expectedIncomeMonth')}
+                </span>
                 <span
                   className={`font-semibold tabular-nums flex-shrink-0 ${
                     futureCombinedIncome > 0.005 ? 'text-emerald-400' : 'text-slate-500'
@@ -195,13 +199,15 @@ export default function BudgetHeroBreakdown({
           )}
 
           <div className="flex items-center justify-between gap-2">
-            <span className="text-slate-300 truncate">{t('budget.breakdown.reservedCategories')}</span>
+            <span className="text-slate-300 truncate">
+              {t(inheritedProjection ? 'budget.breakdown.inheritedReserve' : 'budget.breakdown.reservedCategories')}
+            </span>
             <span
               className={`font-semibold tabular-nums flex-shrink-0 ${
-                positiveAvailable > 0.005 ? 'text-rose-300' : 'text-slate-500'
+                futureReservedExpenses > 0.005 ? 'text-rose-300' : 'text-slate-500'
               }`}
             >
-              {formatSigned(positiveAvailable, '-')}
+              {formatSigned(futureReservedExpenses, '-')}
             </span>
           </div>
 

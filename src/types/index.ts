@@ -164,6 +164,8 @@ export interface BudgetSummary {
   rolloverFromPreviousMonth?: number
   /** Sobra em caixa (sem previsto) vinda do mês anterior em meses futuros */
   rolloverCashFromPreviousMonth?: number
+  /** Estimativa do mês sem orçamento próprio usada no projetado acumulado. */
+  inheritedProjection?: { income: number; reservedExpenses: number }
   /** Saldo real nas contas checking até o mês selecionado */
   checkingBalance?: number
   /** Soma do saldo disponível positivo nos envelopes de despesa do mês */

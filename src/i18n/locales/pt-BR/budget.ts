@@ -74,6 +74,8 @@ export const budget = {
     cardExplanation: 'Compras no cartão já entraram na coluna <1>Gasto</1>, mas esse dinheiro segue na conta corrente até o pagamento da fatura.',
     priorProjected: 'Saldo projetado anterior',
     expectedIncomeMonth: 'Receitas previstas no mês',
+    inheritedIncome: 'Receitas estimadas pelo último orçamento',
+    inheritedReserve: 'Reserva estimada pelo último orçamento',
     expectedIncomeSingle: 'Receita prevista no mês',
     expectedInvoicesMonth: 'Faturas previstas no mês',
     scheduledExpenses: 'Despesas agendadas em conta',

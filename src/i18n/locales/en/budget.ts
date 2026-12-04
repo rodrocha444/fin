@@ -77,6 +77,8 @@ export const budget: DeepStringify<typeof ptBudget> = {
     cardExplanation: 'Card purchases already appear in <1>Spent</1>, while the cash stays in checking until you pay the bill.',
     priorProjected: 'Previous projected balance',
     expectedIncomeMonth: 'Expected income this month',
+    inheritedIncome: 'Income estimated from the last budget',
+    inheritedReserve: 'Reserve estimated from the last budget',
     expectedIncomeSingle: 'Expected income this month',
     expectedInvoicesMonth: 'Upcoming card bills',
     scheduledExpenses: 'Scheduled account expenses',

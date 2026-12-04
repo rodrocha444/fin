@@ -77,6 +77,8 @@ export const budget: DeepStringify<typeof ptBudget> = {
     cardExplanation: 'Las compras con tarjeta ya entraron en la columna <1>Gastado</1>, pero ese dinero sigue en la cuenta corriente hasta el pago del resumen.',
     priorProjected: 'Saldo proyectado anterior',
     expectedIncomeMonth: 'Ingresos previstos en el mes',
+    inheritedIncome: 'Ingresos estimados según el último presupuesto',
+    inheritedReserve: 'Reserva estimada según el último presupuesto',
     expectedIncomeSingle: 'Ingreso previsto en el mes',
     expectedInvoicesMonth: 'Resúmenes previstos en el mes',
     scheduledExpenses: 'Gastos programados en cuenta',

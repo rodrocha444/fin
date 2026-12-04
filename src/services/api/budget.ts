@@ -639,10 +639,8 @@ export function calculateIncomeBudgetRows(
  * Meses futuros — encadeamento:
  *   Semente real      = TBB(mês_atual)
  *   Semente projetada = TBB(mês_atual) + renda_pendente(mês_atual)
- *   Para cada mês de curMonth+1 até M:
- *     despesa_caixa(m) = disponível_positivo(m) + fatura_CC(m)  (evita dupla contagem de compras no CC já orçadas)
- *     real      -= despesa_caixa(m)
- *     projetado += renda_pendente(m) − despesa_caixa(m)
+ *   Para cada mês de curMonth+1 até M, soma as receitas e desconta as despesas e reservas do mês.
+ *   Nos meses sem orçamento próprio, usa o último orçamento conhecido como referência para o acumulado.
  *
  * O campo rolloverFromPreviousMonth expõe o saldo livre acumulado trazido do mês imediatamente anterior (M - 1).
  */
@@ -1079,7 +1077,7 @@ export function calculateBudgetSummary(
   let realSeed = curRealTBB
   let projSeed = curRealTBB + curPending
 
-  // Rastrear último orçamento mensal conhecido para servir de baseline para meses intermediários não preenchidos
+  // Último orçamento mensal conhecido para projetar meses sem orçamento próprio.
   const curTotals = monthBudgetTotals.get(curMonth) ?? { income: 0, expense: 0, hasExplicitBudget: false }
   let lastKnownIncome = curTotals.income
   let lastKnownExpense = curTotals.expense
@@ -1101,6 +1099,7 @@ export function calculateBudgetSummary(
   let selectedMonthCheckingIncome = 0
   let selectedMonthTotalSpent = 0
   let selectedMonthUncategorizedSpent = 0
+  let inheritedProjection: BudgetSummary['inheritedProjection']
   let rolloverReal = curRealTBB
   let rolloverProj = projSeed
 
@@ -1121,12 +1120,19 @@ export function calculateBudgetSummary(
     const uncategorizedSpent = uncategorizedExpenseByMonth.get(m) ?? 0
     const mTotalSpent = categorizedSpent + uncategorizedSpent
 
-    const useBaseline = !mTotals.hasExplicitBudget && m < month
+    const useBaseline = !mTotals.hasExplicitBudget
 
     if (mTotals.hasExplicitBudget) {
       lastKnownIncome = mTotals.income
       lastKnownExpense = mTotals.expense
     }
+
+    const cashExpenseImpact = useBaseline
+      ? Math.max(lastKnownExpense, mTotalSpent)
+      : mPositiveAvail + mTotalSpent
+    const cashIncomeImpact = useBaseline
+      ? Math.max(lastKnownIncome, mCheckingIncome)
+      : mIncomeStats.pending + mCheckingIncome
 
     if (m === month) {
       selectedMonthPositiveAvail = mPositiveAvail
@@ -1136,16 +1142,15 @@ export function calculateBudgetSummary(
       selectedMonthCheckingIncome = mCheckingIncome
       selectedMonthTotalSpent = categorizedSpent
       selectedMonthUncategorizedSpent = uncategorizedSpent
+      if (useBaseline) {
+        inheritedProjection = {
+          income: round(cashIncomeImpact),
+          reservedExpenses: round(cashExpenseImpact - mTotalSpent),
+        }
+      }
       rolloverReal = realSeed
       rolloverProj = projSeed
     }
-
-    const cashExpenseImpact = useBaseline
-      ? Math.max(lastKnownExpense, mTotalSpent)
-      : mPositiveAvail + mTotalSpent
-    const cashIncomeImpact = useBaseline
-      ? lastKnownIncome
-      : mIncomeStats.pending + mCheckingIncome
 
     realSeed += mCheckingIncome - cashExpenseImpact
     projSeed += cashIncomeImpact - cashExpenseImpact
@@ -1188,6 +1193,7 @@ export function calculateBudgetSummary(
     isFutureMonth: true,
     rolloverFromPreviousMonth: round(rolloverProj),
     rolloverCashFromPreviousMonth: round(rolloverReal),
+    inheritedProjection,
     checkingBalance: round(curCheckingBalance),
     positiveAvailable: round(selectedMonthPositiveAvail),
     totalIncome: round(selectedMonthCheckingIncome),
