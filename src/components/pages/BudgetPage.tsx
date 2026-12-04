@@ -694,14 +694,6 @@ export default function BudgetPage() {
     ? 'border-rose-800/50 shadow-rose-950/20'
     : 'border-slate-700/60'
 
-  const heroTitleLabel = isFuture
-    ? futureViewMode === 'accumulated'
-      ? t('budget.hero.titleAccumulated')
-      : t('budget.hero.titleToBudget')
-    : isProjectedView
-    ? t('budget.hero.titleToBudget')
-    : t('budget.hero.titleCashAvailable')
-
   const selectedInvoice = selectedInvoiceAccountId
     ? summary?.cardInvoices?.find(c => c.accountId === selectedInvoiceAccountId) ?? null
     : null
@@ -901,7 +893,7 @@ export default function BudgetPage() {
               <div className="flex items-center justify-between w-full">
                 <div className="flex flex-col min-w-0 flex-1">
                   <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 flex items-center gap-1 mb-0.5">
-                    {heroTitleLabel}
+                    {t('budget.hero.titleToBudget')}
                     <button
                       type="button"
                       onClick={() => setShowHelpModal(true)}
@@ -953,8 +945,6 @@ export default function BudgetPage() {
                   isFuture={isFuture}
                   isProjectedView={isProjectedView}
                   futureViewMode={futureViewMode}
-                  heroValue={heroValue}
-                  heroLabel={heroTitleLabel}
                   onSelectCardInvoice={inv => setSelectedInvoiceAccountId(inv.accountId)}
                 />
               )}

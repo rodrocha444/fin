@@ -1,6 +1,6 @@
 // src/components/organisms/BudgetHeroBreakdown.tsx — Demonstrativo expansível ("Raio-X") da composição do valor A Orçar
-import { useTranslation, Trans } from 'react-i18next'
-import { CreditCard, Info } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { CreditCard } from 'lucide-react'
 import { formatCurrency } from '@/utils/format'
 import type { BudgetSummary, CardInvoiceSummary } from '@/types'
 
@@ -9,8 +9,6 @@ interface BudgetHeroBreakdownProps {
   isFuture: boolean
   isProjectedView: boolean
   futureViewMode: 'accumulated' | 'isolated'
-  heroValue: number
-  heroLabel: string
   onSelectCardInvoice?: (invoice: CardInvoiceSummary) => void
 }
 
@@ -32,8 +30,6 @@ export default function BudgetHeroBreakdown({
   isFuture,
   isProjectedView,
   futureViewMode,
-  heroValue,
-  heroLabel,
   onSelectCardInvoice,
 }: BudgetHeroBreakdownProps) {
   const { t } = useTranslation()
@@ -52,13 +48,6 @@ export default function BudgetHeroBreakdown({
   const releasedInvoiceReserves = isFuture && futureViewMode === 'accumulated'
     ? round2(summary.releasedInvoiceReserves ?? 0)
     : 0
-
-  const totalColor =
-    heroValue > 0.005
-      ? 'text-emerald-400'
-      : heroValue < -0.005
-      ? 'text-rose-400'
-      : 'text-slate-300'
 
   return (
     <div className="mt-2.5 pt-2.5 border-t border-slate-800/90 text-[11px] sm:text-xs space-y-1.5 max-h-[42vh] overflow-y-auto pr-0.5 fade-in">
@@ -150,15 +139,6 @@ export default function BudgetHeroBreakdown({
                 </div>
               )}
 
-              <div className="flex items-start gap-1.5 p-2 rounded-lg bg-[#0e0e11] border border-amber-500/20 text-[10px] sm:text-[11px] text-slate-400 leading-snug">
-                <Info className="w-3.5 h-3.5 text-amber-400 flex-shrink-0 mt-0.5" />
-                <span>
-                  <Trans
-                    i18nKey="budget.breakdown.cardExplanation"
-                    components={{ 1: <strong className="text-slate-200" /> }}
-                  />
-                </span>
-              </div>
             </div>
           )}
         </>
@@ -277,13 +257,6 @@ export default function BudgetHeroBreakdown({
         </div>
       )}
 
-      {/* Linha final de fechamento */}
-      <div className="pt-1.5 border-t border-slate-800/90 flex items-center justify-between gap-2 font-bold">
-        <span className="text-slate-200 truncate">= {heroLabel}</span>
-        <span className={`tabular-nums flex-shrink-0 ${totalColor}`}>
-          {formatCurrency(heroValue)}
-        </span>
-      </div>
     </div>
   )
 }
