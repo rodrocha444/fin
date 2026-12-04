@@ -12,6 +12,12 @@ Localize símbolos com `rg`. Revise edições com `git diff -- <arquivos>`. Em l
 - `accountingStartDate` filtra apenas relatórios e gráficos. Saldos, faturas e orçamento usam o histórico completo.
 - Commits locais são livres. Reserve `npm run lint` e `npm run build` para release. Push exige ordem textual explícita.
 
+## Checks
+
+- [ ] Traduzir cada mudança de texto da interface para `en` e `es`.
+
+Com o check desmarcado, atualize apenas `pt-BR` via i18n até a tradução em lote, quando as páginas estiverem definidas.
+
 ## Leitura sob demanda
 
 Abra apenas o `SKILL.md` pertinente em `.agents/skills/<nome>/`.
