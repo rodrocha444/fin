@@ -1,5 +1,6 @@
 // src/components/atoms/MonthNavigator.tsx — Navegador de meses (< Mês >)
 import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ChevronLeft, ChevronRight, CheckCircle2 } from 'lucide-react'
 import { currentMonth, formatMonthLabel, shiftMonth } from '@/utils/format'
 import Badge from '@/components/atoms/Badge'
@@ -25,6 +26,7 @@ export default function MonthNavigator({
   showStatusBadge = false,
   size = 'default',
 }: MonthNavigatorProps) {
+  const { t } = useTranslation()
   const isPrevDisabled = Boolean(minMonth && month <= minMonth)
   const isNextDisabled = Boolean(maxMonth && month >= maxMonth)
   const todayMonth = currentMonth()
@@ -46,15 +48,15 @@ export default function MonthNavigator({
     isPastMonth ? (
       <Badge variant="success" className="gap-0.5 !px-1.5 !py-0.5 !text-[9px] leading-none mt-0.5">
         <CheckCircle2 className="w-2.5 h-2.5 flex-shrink-0" />
-        Finalizado
+        {t('common.status.past')}
       </Badge>
     ) : isCurrentMonth ? (
       <Badge variant="info" className="!px-1.5 !py-0.5 !text-[9px] leading-none mt-0.5">
-        Atual
+        {t('common.status.current')}
       </Badge>
     ) : isFutureMonth ? (
       <Badge variant="warning" className="!px-1.5 !py-0.5 !text-[9px] leading-none mt-0.5">
-        Futuro
+        {t('common.status.future')}
       </Badge>
     ) : null
   ) : null
@@ -70,8 +72,8 @@ export default function MonthNavigator({
         onClick={() => !isPrevDisabled && onChangeMonth(shiftMonth(month, -1))}
         disabled={isPrevDisabled}
         className={buttonClasses(isPrevDisabled)}
-        title={isPrevDisabled ? 'Início do período contábil atingido' : 'Mês anterior'}
-        aria-label="Mês anterior"
+        title={isPrevDisabled ? t('common.dates.periodStartReached') : t('common.dates.prevMonth')}
+        aria-label={t('common.dates.prevMonth')}
       >
         <ChevronLeft className={iconClass} />
       </button>
@@ -96,8 +98,8 @@ export default function MonthNavigator({
         onClick={() => !isNextDisabled && onChangeMonth(shiftMonth(month, 1))}
         disabled={isNextDisabled}
         className={buttonClasses(isNextDisabled)}
-        title={isNextDisabled ? (nextDisabledTitle || 'Limite de período atingido') : 'Próximo mês'}
-        aria-label="Próximo mês"
+        title={isNextDisabled ? (nextDisabledTitle || t('common.dates.periodLimitReached')) : t('common.dates.nextMonth')}
+        aria-label={t('common.dates.nextMonth')}
       >
         <ChevronRight className={iconClass} />
       </button>

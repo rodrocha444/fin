@@ -1,11 +1,13 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useTranslation, Trans } from 'react-i18next'
 import {
   Trash2,
   Download, Upload, Database, CheckCircle2,
   Copy, Check, AlertCircle, Loader2,
   LogOut, LogIn, User as UserIcon,
   Smartphone, Cloud, RefreshCw, Crown, RotateCcw,
+  Globe, Coins,
 } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { usePlan } from '@/hooks/usePlan'
@@ -19,11 +21,37 @@ import { useConfirm } from '@/context/ConfirmContext'
 import { usePwaInstall } from '@/hooks/usePwaInstall'
 import ResetDatabaseModal from '@/components/organisms/ResetDatabaseModal'
 import AccountingPeriodCard from '@/components/organisms/AccountingPeriodCard'
+import Select from '@/components/atoms/Select'
 import Logo from '@/components/atoms/Logo'
+import { formatCurrency, formatDateTime, formatTime } from '@/utils/format'
+import {
+  CURRENCY_OPTIONS,
+  LANGUAGE_OPTIONS,
+  useLocalePreferences,
+  type AppCurrency,
+  type AppLanguage,
+} from '@/utils/localePreferences'
 import { APP_VERSION, BUILD_DATE } from '@/version'
 
 export default function SettingsPage() {
+  const { t } = useTranslation()
+  const { language, currency, setLanguage, setCurrency } = useLocalePreferences()
   const { refetch } = useFinancialData()
+
+  const languageSelectOptions = useMemo(
+    () => LANGUAGE_OPTIONS.map(opt => ({ value: opt.code, label: opt.nativeLabel })),
+    []
+  )
+
+  const currencySelectOptions = useMemo(
+    () =>
+      CURRENCY_OPTIONS.map(opt => ({
+        value: opt.code,
+        label: `${opt.code} (${opt.symbol}) — ${language === 'en' ? opt.nameEn : language === 'es' ? opt.nameEs : opt.namePt}`,
+        triggerLabel: `${opt.code} (${opt.symbol})`,
+      })),
+    [language]
+  )
 
   const [copiedBackupStatus, setCopiedBackupStatus] = useState(false)
 
@@ -59,8 +87,8 @@ export default function SettingsPage() {
     } catch (err: any) {
       setCloudBackupsError(
         typeof navigator !== 'undefined' && navigator.onLine === false
-          ? 'Sem conexão para listar snapshots em nuvem.'
-          : err?.message || 'Não foi possível carregar os backups na nuvem.'
+          ? t('settings.data.offlineListError')
+          : err?.message || t('settings.data.loadCloudError')
       )
     } finally {
       setIsLoadingCloudBackups(false)
@@ -78,10 +106,10 @@ export default function SettingsPage() {
     setIsCreatingCloudBackup(true)
     setBackupStatus(null)
     try {
-      // Garante envio das mutações pendentes antes do snapshot no R2
+      // Garante envio das mutações pendentes antes do backup no R2
       const syncRes = await syncNow()
       if (!syncRes.ok) {
-        throw new Error('Não foi possível sincronizar as alterações locais antes de gerar o snapshot na nuvem.')
+        throw new Error(t('settings.data.syncBeforeBackupError'))
       }
       const res = await apiFetch('/api/backups', { method: 'POST' })
       if (!res.ok) {
@@ -89,9 +117,9 @@ export default function SettingsPage() {
         throw new Error(body?.error || `HTTP ${res.status}`)
       }
       await loadCloudBackups()
-      setBackupStatus({ type: 'success', message: 'Backup em nuvem criado com sucesso!' })
+      setBackupStatus({ type: 'success', message: t('settings.data.createCloudSuccess') })
     } catch (err: any) {
-      setBackupStatus({ type: 'error', message: err?.message || 'Erro ao criar backup em nuvem.' })
+      setBackupStatus({ type: 'error', message: err?.message || t('settings.data.createCloudError') })
     } finally {
       setIsCreatingCloudBackup(false)
     }
@@ -105,18 +133,18 @@ export default function SettingsPage() {
       const filename = key.split('/').pop() || 'fin_cloud_backup.json'
       await saveOrShareJsonFile(filename, jsonText)
     } catch (err: any) {
-      setBackupStatus({ type: 'error', message: err?.message || 'Erro ao baixar backup da nuvem.' })
+      setBackupStatus({ type: 'error', message: err?.message || t('settings.data.downloadCloudError') })
     }
   }
 
   const handleRestoreCloudBackup = async (key: string, uploaded: string) => {
     if (restoringCloudKey || isImporting) return
-    const formattedDate = new Date(uploaded).toLocaleString('pt-BR')
+    const formattedDate = formatDateTime(uploaded)
     const ok = await confirm({
-      title: 'Restaurar Snapshot da Nuvem?',
-      message: `Atenção: A restauração do snapshot de ${formattedDate} substituirá os dados atuais locais e na nuvem. Um backup preventivo dos dados atuais será baixado antes. Deseja continuar?`,
-      confirmText: 'Baixar Backup e Restaurar',
-      cancelText: 'Cancelar',
+      title: t('settings.data.restoreCloudTitle'),
+      message: t('settings.data.restoreCloudMsg', { date: formattedDate }),
+      confirmText: t('settings.data.restoreCloudConfirm'),
+      cancelText: t('common.actions.cancel'),
       variant: 'warning',
     })
     if (!ok) return
@@ -131,7 +159,7 @@ export default function SettingsPage() {
       try {
         backupData = JSON.parse(text) as DatabaseBackup
       } catch {
-        throw new Error('O snapshot selecionado não é um JSON de backup válido.')
+        throw new Error(t('settings.data.restoreCloudInvalidJson'))
       }
 
       try {
@@ -148,11 +176,11 @@ export default function SettingsPage() {
         type: 'success',
         message:
           syncRes && !syncRes.ok
-            ? `Snapshot restaurado localmente (${result.totalRecords} registros), mas a sincronização com a nuvem ficou pendente.`
-            : `Snapshot restaurado com sucesso! ${result.totalRecords} registros em ${result.importedTables.length} tabelas.`,
+            ? t('settings.data.restoreCloudPending', { records: result.totalRecords })
+            : t('settings.data.restoreCloudSuccess', { records: result.totalRecords, tables: result.importedTables.length }),
       })
     } catch (err: any) {
-      setBackupStatus({ type: 'error', message: err?.message || 'Erro ao restaurar snapshot da nuvem.' })
+      setBackupStatus({ type: 'error', message: err?.message || t('settings.data.restoreCloudError') })
     } finally {
       setRestoringCloudKey(null)
     }
@@ -160,10 +188,10 @@ export default function SettingsPage() {
 
   const handleDeleteCloudBackup = async (key: string) => {
     const ok = await confirm({
-      title: 'Excluir Backup na Nuvem',
-      message: 'Deseja remover permanentemente este backup armazenado na nuvem?',
-      confirmText: 'Excluir',
-      cancelText: 'Cancelar',
+      title: t('settings.data.deleteCloudTitle'),
+      message: t('settings.data.deleteCloudMsg'),
+      confirmText: t('common.actions.delete'),
+      cancelText: t('common.actions.cancel'),
       variant: 'danger',
     })
     if (!ok) return
@@ -174,7 +202,7 @@ export default function SettingsPage() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       setCloudBackups((prev) => prev.filter((b) => b.key !== key))
     } catch (err: any) {
-      setBackupStatus({ type: 'error', message: err?.message || 'Erro ao excluir backup.' })
+      setBackupStatus({ type: 'error', message: err?.message || t('settings.data.deleteCloudError') })
     }
   }
 
@@ -182,10 +210,10 @@ export default function SettingsPage() {
 
   const handleLogout = async () => {
     const ok = await confirm({
-      title: 'Sair da Conta',
-      message: 'Ao sair, sua sessão será encerrada e os dados locais deste dispositivo serão limpos. Seus dados na nuvem permanecem salvos na sua conta. Deseja continuar?',
-      confirmText: 'Sair',
-      cancelText: 'Cancelar',
+      title: t('auth.signOut.title'),
+      message: t('auth.signOut.message'),
+      confirmText: t('auth.signOut.confirm'),
+      cancelText: t('common.actions.cancel'),
       variant: 'danger',
     })
     if (ok) {
@@ -199,9 +227,9 @@ export default function SettingsPage() {
       setIsExporting(true)
       setBackupStatus(null)
       await downloadDatabaseBackup()
-      setBackupStatus({ type: 'success', message: 'Backup exportado com sucesso!' })
+      setBackupStatus({ type: 'success', message: t('settings.data.exportSuccess') })
     } catch (e: any) {
-      setBackupStatus({ type: 'error', message: e?.message || 'Erro ao exportar dados.' })
+      setBackupStatus({ type: 'error', message: e?.message || t('settings.data.exportError') })
     } finally {
       setIsExporting(false)
     }
@@ -212,18 +240,18 @@ export default function SettingsPage() {
     if (!file) return
 
     if (file.size > 25 * 1024 * 1024) {
-      setBackupStatus({ type: 'error', message: 'O arquivo de backup excede o tamanho máximo permitido de 25 MB.' })
+      setBackupStatus({ type: 'error', message: t('settings.data.fileTooLarge') })
       if (fileInputRef.current) fileInputRef.current.value = ''
       return
     }
 
     try {
       const ok = await confirm({
-        title: 'Importar Backup?',
+        title: t('settings.data.importConfirmTitle'),
         message: canSyncCloud
-          ? 'Atenção: A importação irá substituir os dados atuais locais e na nuvem. Um download de backup preventivo dos seus dados atuais será realizado antes da substituição. Deseja continuar?'
-          : 'Atenção: A importação irá substituir os dados locais deste dispositivo. Um download de backup preventivo dos seus dados atuais será realizado antes da substituição. Deseja continuar?',
-        confirmText: 'Baixar Backup e Importar',
+          ? t('settings.data.importConfirmCloud')
+          : t('settings.data.importConfirmLocal'),
+        confirmText: t('settings.data.importConfirmButton'),
         variant: 'warning',
       })
       if (!ok) {
@@ -247,7 +275,7 @@ export default function SettingsPage() {
       try {
         backupData = JSON.parse(text) as DatabaseBackup
       } catch {
-        throw new Error('O arquivo selecionado não é um JSON de backup válido.')
+        throw new Error(t('settings.data.invalidJsonError'))
       }
 
       const result = await importDatabase(backupData)
@@ -258,11 +286,11 @@ export default function SettingsPage() {
         type: 'success',
         message:
           syncRes && !syncRes.ok
-            ? `Importação concluída localmente (${result.totalRecords} registros em ${result.importedTables.length} tabelas), mas a sincronização com a nuvem ficou pendente.`
-            : `Importação concluída! ${result.totalRecords} registros restaurados em ${result.importedTables.length} tabelas.`,
+            ? t('settings.data.importSuccessPending', { records: result.totalRecords, tables: result.importedTables.length })
+            : t('settings.data.importSuccess', { records: result.totalRecords, tables: result.importedTables.length }),
       })
     } catch (err: any) {
-      setBackupStatus({ type: 'error', message: err?.message || 'Falha ao importar backup.' })
+      setBackupStatus({ type: 'error', message: err?.message || t('settings.data.importError') })
     } finally {
       setIsImporting(false)
       if (fileInputRef.current) fileInputRef.current.value = ''
@@ -275,9 +303,9 @@ export default function SettingsPage() {
       {/* Header */}
       <div className="px-3 sm:px-6 py-3 border-b border-slate-800 bg-slate-900 sticky top-0 z-10">
         <div>
-          <h1 className="text-lg sm:text-xl font-semibold text-slate-100">Configurações</h1>
+          <h1 className="text-lg sm:text-xl font-semibold text-slate-100">{t('settings.header.title')}</h1>
           <p className="text-xs text-slate-500">
-            Sua conta, preferências, data de início e dados
+            {t('settings.header.subtitle')}
           </p>
         </div>
       </div>
@@ -293,7 +321,7 @@ export default function SettingsPage() {
                   </div>
                   <div>
                     <div className="flex items-center gap-2">
-                      <h2 className="text-sm font-semibold text-slate-200">Sua Conta & Plano</h2>
+                      <h2 className="text-sm font-semibold text-slate-200">{t('settings.account.title')}</h2>
                       <span
                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
                           isPro
@@ -302,13 +330,13 @@ export default function SettingsPage() {
                         }`}
                       >
                         {isPro && <Crown className="w-3 h-3" />}
-                        {isPro ? 'Plano Pro' : 'Plano Free (Local)'}
+                        {isPro ? t('settings.account.proPlan') : t('settings.account.freePlan')}
                       </span>
                     </div>
                     <p className="text-xs text-slate-500">
                       {isPro
-                        ? 'Sincronização em nuvem, relatórios e backups automáticos ativos'
-                        : 'Dados salvos localmente neste navegador (100% offline)'}
+                        ? t('settings.account.proSubtitle')
+                        : t('settings.account.freeSubtitle')}
                     </p>
                   </div>
                 </div>
@@ -320,7 +348,7 @@ export default function SettingsPage() {
                     className="btn-secondary py-1.5 px-3 text-xs flex items-center gap-1.5 text-rose-400 hover:text-rose-300 hover:bg-rose-950/30 hover:border-rose-800/60"
                   >
                     <LogOut className="w-3.5 h-3.5" />
-                    <span>Sair da Conta</span>
+                    <span>{t('settings.account.signOutButton')}</span>
                   </button>
                 ) : (
                   <button
@@ -329,41 +357,41 @@ export default function SettingsPage() {
                     className="btn-primary py-1.5 px-3 text-xs font-semibold flex items-center gap-1.5"
                   >
                     <LogIn className="w-3.5 h-3.5" />
-                    <span>Entrar / Plano Pro</span>
+                    <span>{t('settings.account.signInProButton')}</span>
                   </button>
                 )}
               </div>
 
               <div className="space-y-2 text-xs">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between py-1.5 gap-1">
-                  <span className="text-slate-400 font-medium">E-mail:</span>
+                  <span className="text-slate-400 font-medium">{t('settings.account.emailLabel')}</span>
                   <span className="text-slate-200 font-mono">
-                    {user?.email || 'Modo convidado (sem conta vinculada)'}
+                    {user?.email || t('settings.account.guestEmail')}
                   </span>
                 </div>
 
                 {canSyncCloud && (
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between py-2 px-3 rounded-xl bg-slate-950/70 border border-slate-800/80 gap-2">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between py-2 px-3 rounded-xl bg-slate-950 border border-slate-800 gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <Cloud className={`w-4 h-4 flex-shrink-0 ${syncStatus === 'error' ? 'text-rose-400' : syncStatus === 'offline' ? 'text-amber-400' : 'text-emerald-400'}`} />
                       <div className="min-w-0">
                         <p className="text-xs font-medium text-slate-200">
                           {isSyncing
-                            ? 'Sincronizando com a nuvem…'
+                            ? t('settings.account.syncing')
                             : syncStatus === 'error'
-                              ? 'Erro na sincronização'
+                              ? t('settings.account.syncError')
                               : syncStatus === 'offline'
-                                ? 'Offline (alterações na fila local)'
-                                : 'Sincronizado com a nuvem'}
+                                ? t('settings.account.syncOffline')
+                                : t('settings.account.syncOk')}
                         </p>
                         <p className="text-[11px] text-slate-500 truncate">
                           {syncError
                             ? syncError
                             : lastSyncAt
-                              ? `Último sync: ${lastSyncAt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}${pendingCount > 0 ? ` · ${pendingCount} pendente(s)` : ''}`
+                              ? `${t('settings.account.lastSync', { time: formatTime(lastSyncAt) })}${pendingCount > 0 ? t('settings.account.pendingInline', { count: pendingCount }) : ''}`
                               : pendingCount > 0
-                                ? `${pendingCount} alteração(ões) aguardando envio`
-                                : 'Aguardando primeira sincronização'}
+                                ? t('settings.account.pendingChanges', { count: pendingCount })
+                                : t('settings.account.waitingFirstSync')}
                         </p>
                       </div>
                     </div>
@@ -375,7 +403,7 @@ export default function SettingsPage() {
                       className="btn-secondary py-1.5 px-3 text-xs flex items-center gap-1.5 flex-shrink-0"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-                      <span>Sincronizar</span>
+                      <span>{t('settings.account.syncNow')}</span>
                     </button>
                   </div>
                 )}
@@ -383,10 +411,60 @@ export default function SettingsPage() {
                 {!isPro && (
                   <ProGateCard
                     compact
-                    title="Ative a Sincronização Cloud (Plano Pro)"
-                    description="Sincronize seus dados entre dispositivos, acesse relatórios completos e tenha backups automáticos diários na nuvem."
+                    title={t('settings.account.proGateTitle')}
+                    description={t('settings.account.proGateDesc')}
                   />
                 )}
+              </div>
+            </div>
+
+            {/* ── Card Idioma e Moeda (Independentes) ─────────────────── */}
+            <div className="card settings-card p-5 space-y-4 border border-slate-800">
+              <div className="flex items-center gap-2.5 pb-3 border-b border-slate-800">
+                <div className="p-2 rounded-xl bg-indigo-950 text-indigo-400 border border-indigo-800/60">
+                  <Globe className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-200">{t('settings.preferences.title')}</h2>
+                  <p className="text-xs text-slate-500">{t('settings.preferences.subtitle')}</p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="label text-[11px]">{t('settings.preferences.languageLabel')}</label>
+                  <Select
+                    value={language}
+                    onChange={(val) => setLanguage(val as AppLanguage)}
+                    options={languageSelectOptions}
+                    searchable={false}
+                    size="sm"
+                    icon={<Globe className="w-3.5 h-3.5 text-indigo-400" />}
+                    aria-label={t('settings.preferences.languageLabel')}
+                  />
+                </div>
+
+                <div>
+                  <label className="label text-[11px]">{t('settings.preferences.currencyLabel')}</label>
+                  <Select
+                    value={currency}
+                    onChange={(val) => setCurrency(val as AppCurrency)}
+                    options={currencySelectOptions}
+                    searchable={true}
+                    size="sm"
+                    icon={<Coins className="w-3.5 h-3.5 text-emerald-400" />}
+                    aria-label={t('settings.preferences.currencyLabel')}
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs">
+                <span className="text-[11px] text-slate-400 leading-relaxed">
+                  {t('settings.preferences.currencyHint')}
+                </span>
+                <span className="text-xs font-mono font-semibold text-emerald-400 whitespace-nowrap flex-shrink-0">
+                  {formatCurrency(1234.56)}
+                </span>
               </div>
             </div>
 
@@ -399,8 +477,8 @@ export default function SettingsPage() {
                       <Smartphone className="w-5 h-5" />
                     </div>
                     <div>
-                      <h2 className="text-sm font-semibold text-slate-200">Aplicativo</h2>
-                      <p className="text-xs text-slate-500">Instale como aplicativo no dispositivo</p>
+                      <h2 className="text-sm font-semibold text-slate-200">{t('settings.appInstall.title')}</h2>
+                      <p className="text-xs text-slate-500">{t('settings.appInstall.subtitle')}</p>
                     </div>
                   </div>
 
@@ -411,7 +489,7 @@ export default function SettingsPage() {
                       className="btn-primary text-xs py-1.5 px-3 font-semibold flex items-center gap-1.5 shadow-md shadow-indigo-950/40 flex-shrink-0"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      <span>Instalar App</span>
+                      <span>{t('settings.appInstall.installButton')}</span>
                     </button>
                   )}
                 </div>
@@ -420,10 +498,13 @@ export default function SettingsPage() {
                   <div className="p-3 rounded-xl bg-indigo-950/30 border border-indigo-500/30 text-xs text-slate-300 space-y-1">
                     <p className="font-semibold text-indigo-300 flex items-center gap-1.5">
                       <Smartphone className="w-4 h-4" />
-                      <span>Instalar no iPhone / iPad</span>
+                      <span>{t('settings.appInstall.iosTitle')}</span>
                     </p>
                     <p className="text-[11px] text-slate-400 leading-relaxed">
-                      Abra no Safari, toque no botão <strong>Compartilhar</strong> e depois em <strong>Adicionar à Tela de Início</strong> para ter o app em tela cheia com alta velocidade.
+                      <Trans
+                        i18nKey="settings.appInstall.iosDesc"
+                        components={{ 1: <strong />, 3: <strong /> }}
+                      />
                     </p>
                   </div>
                 )}
@@ -440,11 +521,11 @@ export default function SettingsPage() {
                   <Database className="w-5 h-5" />
                 </div>
                 <div>
-                  <h2 className="text-sm font-semibold text-slate-200">Gerenciamento de Dados</h2>
+                  <h2 className="text-sm font-semibold text-slate-200">{t('settings.data.title')}</h2>
                   <p className="text-xs text-slate-500">
                     {canSyncCloud
-                      ? 'Exporte, restaure, gerencie snapshots na nuvem ou resete seus dados com segurança'
-                      : 'Exporte, restaure ou resete todos os dados do banco local com segurança'}
+                      ? t('settings.data.subtitleCloud')
+                      : t('settings.data.subtitleLocal')}
                   </p>
                 </div>
               </div>
@@ -470,10 +551,10 @@ export default function SettingsPage() {
                         }
                       }}
                       className="p-1.5 px-2.5 rounded-xl bg-rose-900/40 hover:bg-rose-900/60 border border-rose-700/50 text-rose-200 text-[11px] font-medium flex items-center gap-1.5 flex-shrink-0 transition-colors active:scale-95 touch-manipulation"
-                      title="Copiar erro para a área de transferência"
+                      title={t('settings.data.copyErrorTooltip')}
                     >
                       {copiedBackupStatus ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                      <span>{copiedBackupStatus ? 'Copiado!' : 'Copiar erro'}</span>
+                      <span>{copiedBackupStatus ? t('common.actions.copied') : t('settings.data.copyError')}</span>
                     </button>
                   )}
                 </div>
@@ -486,7 +567,7 @@ export default function SettingsPage() {
                   className="btn-secondary flex-1 flex items-center justify-center gap-2 py-2.5 text-xs font-medium"
                 >
                   <Download className="w-4 h-4 text-indigo-400" />
-                  {isExporting ? 'Exportando…' : 'Exportar Backup (JSON)'}
+                  {isExporting ? t('settings.data.exporting') : t('settings.data.exportJson')}
                 </button>
 
                 <button
@@ -499,7 +580,7 @@ export default function SettingsPage() {
                   ) : (
                     <Upload className="w-4 h-4 text-emerald-400" />
                   )}
-                  {isImporting ? 'Importando…' : 'Importar / Restaurar'}
+                  {isImporting ? t('settings.data.importing') : t('settings.data.importRestore')}
                 </button>
 
                 <button
@@ -507,7 +588,7 @@ export default function SettingsPage() {
                   className="btn-secondary flex-1 flex items-center justify-center gap-2 py-2.5 text-xs font-medium text-rose-400 hover:text-rose-300 hover:bg-rose-950/30 hover:border-rose-800/60 transition-colors"
                 >
                   <Trash2 className="w-4 h-4 text-rose-400" />
-                  Zerar Banco
+                  {t('settings.data.resetDb')}
                 </button>
 
                 <input
@@ -525,10 +606,10 @@ export default function SettingsPage() {
                   <div>
                     <h3 className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
                       <Cloud className="w-3.5 h-3.5 text-indigo-400" />
-                      <span>Backups na Nuvem (Automático & Histórico)</span>
+                      <span>{t('settings.data.cloudTitle')}</span>
                     </h3>
                     <p className="text-[11px] text-slate-500">
-                      Cópias automáticas diárias com retenção dos últimos 14 snapshots
+                      {t('settings.data.cloudSubtitle')}
                     </p>
                   </div>
                   {canUseCloudBackup && (
@@ -543,14 +624,14 @@ export default function SettingsPage() {
                       ) : (
                         <Cloud className="w-3.5 h-3.5 text-indigo-400" />
                       )}
-                      <span>{isCreatingCloudBackup ? 'Salvando…' : 'Salvar na Nuvem'}</span>
+                      <span>{isCreatingCloudBackup ? t('settings.data.savingCloud') : t('settings.data.saveCloud')}</span>
                     </button>
                   )}
                 </div>
 
                 {canUseCloudBackup ? (
                   isLoadingCloudBackups ? (
-                    <p className="text-xs text-slate-500">Carregando backups na nuvem…</p>
+                    <p className="text-xs text-slate-500">{t('settings.data.loadingCloud')}</p>
                   ) : cloudBackupsError ? (
                     <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-rose-950/30 border border-rose-800/50 text-xs text-rose-300">
                       <span className="truncate">{cloudBackupsError}</span>
@@ -559,21 +640,21 @@ export default function SettingsPage() {
                         onClick={() => void loadCloudBackups()}
                         className="text-[11px] font-medium text-rose-200 hover:text-white underline flex-shrink-0"
                       >
-                        Tentar novamente
+                        {t('common.actions.retry')}
                       </button>
                     </div>
                   ) : cloudBackups.length === 0 ? (
-                    <p className="text-xs text-slate-500">Nenhum snapshot em nuvem encontrado ainda.</p>
+                    <p className="text-xs text-slate-500">{t('settings.data.emptyCloud')}</p>
                   ) : (
                     <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
                       {cloudBackups.map((b) => (
                         <div
                           key={b.key}
-                          className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-950/70 border border-slate-800/80 text-xs"
+                          className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs"
                         >
                           <div className="min-w-0">
                             <p className="text-slate-200 font-mono text-[11px] truncate">
-                              {new Date(b.uploaded).toLocaleString('pt-BR')}
+                              {formatDateTime(b.uploaded)}
                             </p>
                             <p className="text-[10px] text-slate-500">
                               {(b.size / 1024).toFixed(1)} KB
@@ -585,7 +666,7 @@ export default function SettingsPage() {
                               onClick={() => void handleRestoreCloudBackup(b.key, b.uploaded)}
                               disabled={isImporting || Boolean(restoringCloudKey)}
                               className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-300 hover:bg-emerald-950/30 transition-colors disabled:opacity-50"
-                              title="Restaurar snapshot"
+                              title={t('settings.data.restoreTooltip')}
                             >
                               {restoringCloudKey === b.key ? (
                                 <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400" />
@@ -597,7 +678,7 @@ export default function SettingsPage() {
                               type="button"
                               onClick={() => void handleDownloadCloudBackup(b.key)}
                               className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-300 hover:bg-slate-800/70 transition-colors"
-                              title="Baixar snapshot"
+                              title={t('settings.data.downloadTooltip')}
                             >
                               <Download className="w-3.5 h-3.5" />
                             </button>
@@ -606,7 +687,7 @@ export default function SettingsPage() {
                               onClick={() => void handleDeleteCloudBackup(b.key)}
                               disabled={restoringCloudKey === b.key}
                               className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-950/30 transition-colors disabled:opacity-50"
-                              title="Excluir snapshot"
+                              title={t('settings.data.deleteTooltip')}
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -618,8 +699,8 @@ export default function SettingsPage() {
                 ) : (
                   <ProGateCard
                     compact
-                    title="Backups Automáticos em Nuvem"
-                    description="No plano Free seus backups são manuais (JSON). Assine o Plano Pro para snapshots automáticos diários na nuvem."
+                    title={t('settings.data.cloudGateTitle')}
+                    description={t('settings.data.cloudGateDesc')}
                   />
                 )}
               </div>
@@ -635,9 +716,9 @@ export default function SettingsPage() {
               type: 'success',
               message: canSyncCloud
                 ? info?.cloudSynced
-                  ? 'Banco de dados local e na nuvem zerado com sucesso.'
-                  : 'Banco de dados local zerado. A remoção na nuvem ficará pendente até a próxima sincronização.'
-                : 'Banco de dados local zerado e redefinido com sucesso.',
+                  ? t('settings.data.resetSuccessCloud')
+                  : t('settings.data.resetSuccessCloudPending')
+                : t('settings.data.resetSuccessLocal'),
             })
           }}
         />
@@ -651,11 +732,11 @@ export default function SettingsPage() {
             </span>
           </div>
           <p className="text-xs text-slate-400 leading-relaxed">
-            Fin é um aplicativo moderno de finanças pessoais focado em orçamento por envelope, gestão completa de cartões de crédito, contas bancárias e relatórios de evolução patrimonial.
+            {t('settings.about.description')}
           </p>
           <div className="pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 font-mono">
-            <span>Versão da aplicação: <strong className="text-slate-400">v{APP_VERSION}</strong></span>
-            <span>Atualização: <strong className="text-slate-400">{BUILD_DATE}</strong></span>
+            <span>{t('settings.about.appVersion')} <strong className="text-slate-400">v{APP_VERSION}</strong></span>
+            <span>{t('settings.about.updatedAt')} <strong className="text-slate-400">{BUILD_DATE}</strong></span>
           </div>
         </div>
       </div>

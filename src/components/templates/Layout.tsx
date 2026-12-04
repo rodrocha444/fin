@@ -1,8 +1,10 @@
 // src/components/templates/Layout.tsx — Template principal de Layout da aplicação
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import {
   LayoutGrid,
+  Receipt,
   Wallet,
   BarChart3,
   Settings,
@@ -20,33 +22,44 @@ import PwaInstallPrompt from '@/components/organisms/PwaInstallPrompt'
 import MobileTabBar from '@/components/organisms/MobileTabBar'
 import { APP_VERSION } from '@/version'
 
-const NAV = [
-  { to: '/budget', label: 'Orçamento', icon: LayoutGrid },
-  { to: '/accounts', label: 'Contas', icon: Wallet },
-  { to: '/reports', label: 'Relatórios', icon: BarChart3 },
-  { to: '/settings', label: 'Config.', icon: Settings },
-]
-
-const TAB_BAR_ROUTES = new Set(NAV.map(item => item.to))
+const TAB_BAR_ROUTES = new Set(['/budget', '/spending', '/accounts', '/reports', '/settings'])
 
 export default function Layout() {
+  const { t } = useTranslation()
   const { user, signOut } = useAuth()
   const { isInitialSyncing } = useFinancialData()
   const confirm = useConfirm()
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const navigate = useNavigate()
-
   const normalizedPath = pathname.replace(/\/+$/, '') || '/'
+  const monthSearch = normalizedPath === '/budget' || normalizedPath === '/spending' ? search : ''
   const showTabBar = TAB_BAR_ROUTES.has(normalizedPath)
+
+  const navItems = useMemo(
+    () => [
+      { to: '/budget', search: monthSearch, label: t('common.nav.budget'), icon: LayoutGrid },
+      {
+        to: '/spending',
+        search: monthSearch,
+        label: t('budget.spending.title'),
+        shortLabel: t('common.nav.spending'),
+        icon: Receipt,
+      },
+      { to: '/accounts', label: t('common.nav.accounts'), icon: Wallet },
+      { to: '/reports', label: t('common.nav.reports'), icon: BarChart3 },
+      { to: '/settings', label: t('common.nav.settings'), icon: Settings },
+    ],
+    [t, monthSearch]
+  )
 
   const [showQuickAddModal, setShowQuickAddModal] = useState(false)
 
   const handleLogout = async () => {
     const confirmed = await confirm({
-      title: 'Sair da Conta',
-      message: 'Ao sair, sua sessão será encerrada e os dados locais deste dispositivo serão limpos. Seus dados na nuvem permanecem salvos na sua conta. Deseja continuar?',
-      confirmText: 'Sair',
-      cancelText: 'Cancelar',
+      title: t('auth.signOut.title'),
+      message: t('auth.signOut.message'),
+      confirmText: t('auth.signOut.confirm'),
+      cancelText: t('common.actions.cancel'),
       variant: 'danger',
     })
 
@@ -75,16 +88,16 @@ export default function Layout() {
             className="btn-primary w-full py-2 px-3 text-xs font-semibold flex items-center justify-center gap-1.5 shadow-lg shadow-indigo-950/40 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Plus className="w-4 h-4" />
-            <span>Nova Transação</span>
+            <span>{t('common.nav.newTransaction')}</span>
           </button>
         </div>
 
         {/* Nav desktop */}
         <nav className="flex-1 px-2 py-2 space-y-0.5 overflow-y-auto">
-          {NAV.map(({ to, label, icon: Icon }) => (
+          {navItems.map(({ to, search, label, icon: Icon }) => (
             <NavLink
               key={to}
-              to={to}
+              to={{ pathname: to, search }}
               className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
             >
               <Icon className="w-4 h-4 flex-shrink-0" />
@@ -108,7 +121,7 @@ export default function Layout() {
               <button
                 type="button"
                 onClick={handleLogout}
-                title="Encerrar sessão"
+                title={t('common.nav.signOutTitle')}
                 className="text-slate-500 hover:text-red-400 p-1 rounded-lg hover:bg-red-950/30 transition-colors flex-shrink-0 cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
@@ -133,14 +146,14 @@ export default function Layout() {
               <div
                 className="flex flex-col items-center justify-center h-full min-h-[60vh] px-4 text-center"
                 aria-busy="true"
-                aria-label="Sincronizando dados da sua conta"
+                aria-label={t('common.nav.initialSyncAria')}
               >
                 <div className="w-9 h-9 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin mb-4" />
                 <p className="text-sm font-medium text-slate-200">
-                  Sincronizando dados da sua conta...
+                  {t('common.nav.initialSyncTitle')}
                 </p>
                 <p className="text-xs text-slate-400 mt-1">
-                  Carregando seus orçamentos, contas e lançamentos
+                  {t('common.nav.initialSyncSubtitle')}
                 </p>
               </div>
             ) : (
@@ -149,8 +162,8 @@ export default function Layout() {
           </div>
         </main>
 
-        {/* ── Bottom Nav mobile (apenas nas 4 páginas principais) ─────────────────── */}
-        {showTabBar && <MobileTabBar items={NAV} />}
+        {/* ── Bottom Nav mobile ─────────────────── */}
+        {showTabBar && <MobileTabBar items={navItems} />}
       </div>
 
       {/* Modal de Transação Rápida Global */}

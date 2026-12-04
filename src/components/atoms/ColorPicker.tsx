@@ -1,4 +1,5 @@
 // src/components/atoms/ColorPicker.tsx — Seletor de cores predefinidas e personalizadas
+import { useTranslation } from 'react-i18next'
 import { Pipette, Check } from 'lucide-react'
 
 const DEFAULT_COLORS = [
@@ -20,13 +21,14 @@ export default function ColorPicker({
   colors = DEFAULT_COLORS,
   error,
 }: ColorPickerProps) {
+  const { t } = useTranslation()
   const isCustom = !colors.some(c => c.toLowerCase() === value?.toLowerCase())
   const validHex = value?.startsWith('#') && (value.length === 7 || value.length === 4) ? value : '#6366f1'
 
   return (
     <div>
       <div className="flex items-center justify-between mb-1.5">
-        <label className="label mb-0">Cor</label>
+        <label className="label mb-0">{t('common.colorPicker.label')}</label>
         <span className="text-[11px] text-slate-400 font-mono uppercase">{value}</span>
       </div>
 
@@ -54,7 +56,7 @@ export default function ColorPicker({
         {/* Botão de cor personalizada */}
         <div className="flex items-center gap-2">
           <label
-            title="Escolher cor personalizada"
+            title={t('common.colorPicker.customTitle')}
             className={`relative w-8 h-8 rounded-full cursor-pointer flex items-center justify-center transition-all active:scale-95 overflow-hidden ${
               isCustom
                 ? 'ring-2 ring-white ring-offset-2 ring-offset-slate-900 scale-110 shadow-lg'

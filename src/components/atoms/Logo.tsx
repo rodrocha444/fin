@@ -1,5 +1,5 @@
 // src/components/atoms/Logo.tsx — Identidade visual (Logo & Ícone) do Fin
-import React from 'react'
+import { useTranslation } from 'react-i18next'
 
 interface LogoProps {
   size?: 'sm' | 'md' | 'lg' | 'xl'
@@ -8,6 +8,7 @@ interface LogoProps {
 }
 
 export default function Logo({ size = 'md', variant = 'full', className = '' }: LogoProps) {
+  const { t } = useTranslation()
   const iconSizes = {
     sm: 'w-7 h-7',
     md: 'w-9 h-9',
@@ -44,7 +45,7 @@ export default function Logo({ size = 'md', variant = 'full', className = '' }: 
           </div>
           {size !== 'sm' && (
             <span className="text-[10px] text-slate-500 font-semibold tracking-wider uppercase mt-0.5">
-              Gestão Financeira
+              {t('common.brand.tagline')}
             </span>
           )}
         </div>

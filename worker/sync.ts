@@ -48,6 +48,7 @@ function scopeSystemRecordId(table: string, id: string, userId: string): string 
   if (table !== 'payees') return id
   if (id === 'system_accounting_period') return `system_accounting_period_${userId}`
   if (id === 'system_report_hidden_categories') return `system_report_hidden_categories_${userId}`
+  if (id === 'system_locale_preferences') return `system_locale_preferences_${userId}`
   return id
 }
 

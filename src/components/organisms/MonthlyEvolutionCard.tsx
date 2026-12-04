@@ -1,5 +1,6 @@
 // src/components/organisms/MonthlyEvolutionCard.tsx — Gráfico de Barras de Evolução Temporal com Divisão por Categorias e Altura Estendida
 import { useState, useMemo } from 'react'
+import { useTranslation, Trans } from 'react-i18next'
 import {
   BarChart3,
   Layers,
@@ -43,6 +44,7 @@ export default function MonthlyEvolutionCard({
   onSelectMonthBar,
   onMonthChange,
 }: MonthlyEvolutionCardProps) {
+  const { t, i18n } = useTranslation()
   const [rangePreset, setRangePreset] = useState<TimeRangePreset>('6m')
   const [viewMode, setViewMode] = useState<EvolutionViewMode>('expense')
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('')
@@ -68,7 +70,17 @@ export default function MonthlyEvolutionCard({
       if (!g) return false
       if (g.type === 'income') return true
       const lower = (g.name || '').toLowerCase()
-      return lower.includes('renda') || lower.includes('receita') || lower.includes('ganho') || lower.includes('entrada')
+      return (
+        lower.includes('renda') ||
+        lower.includes('receita') ||
+        lower.includes('ganho') ||
+        lower.includes('entrada') ||
+        lower.includes('income') ||
+        lower.includes('earning') ||
+        lower.includes('salary') ||
+        lower.includes('ingreso') ||
+        lower.includes('salario')
+      )
     }
 
     if (viewMode === 'expense') {
@@ -82,7 +94,7 @@ export default function MonthlyEvolutionCard({
         }
       }
       if (!hiddenSet.has('uncategorized_expense')) {
-        list.push({ id: 'uncategorized_expense', name: 'Sem Categoria (Despesas)' })
+        list.push({ id: 'uncategorized_expense', name: t('reports.page.uncategorizedExpenses') })
       }
     } else if (viewMode === 'income') {
       const incomeGroups = categoryGroups.filter(isIncomeGroup)
@@ -95,7 +107,7 @@ export default function MonthlyEvolutionCard({
         }
       }
       if (!hiddenSet.has('uncategorized_income')) {
-        list.push({ id: 'uncategorized_income', name: 'Sem Categoria (Receitas)' })
+        list.push({ id: 'uncategorized_income', name: t('reports.page.uncategorizedIncome') })
       }
     }
 
@@ -105,7 +117,11 @@ export default function MonthlyEvolutionCard({
       const grp = groupMap.get(cat.groupId)
       const isInc = isIncomeGroup(grp)
       if ((viewMode === 'income' && isInc) || (viewMode === 'expense' && !isInc)) {
-        list.push({ id: cat.id, name: cat.name, groupName: grp?.name || (viewMode === 'income' ? 'Renda' : 'Geral') })
+        list.push({
+          id: cat.id,
+          name: cat.name,
+          groupName: grp?.name || (viewMode === 'income' ? t('reports.page.incomeGroupFallback') : t('reports.page.generalGroup')),
+        })
       }
     }
 
@@ -129,8 +145,8 @@ export default function MonthlyEvolutionCard({
           const grp = cat?.groupId ? groupMap.get(cat.groupId) : undefined
           list.push({
             id: tx.categoryId,
-            name: cat?.name || 'Categoria Diversa',
-            groupName: grp?.name || 'Renda',
+            name: cat?.name || t('reports.page.miscCategory'),
+            groupName: grp?.name || t('reports.page.incomeGroupFallback'),
           })
         } else if (!tx.categoryId && tx.payee) {
           const payeeKey = `payee_${tx.payee}`
@@ -138,7 +154,7 @@ export default function MonthlyEvolutionCard({
             list.push({
               id: payeeKey,
               name: tx.payee,
-              groupName: 'Por Pagador/Origem',
+              groupName: t('reports.page.byPayeeGroup'),
             })
           }
         }
@@ -148,15 +164,15 @@ export default function MonthlyEvolutionCard({
           const grp = cat?.groupId ? groupMap.get(cat.groupId) : undefined
           list.push({
             id: tx.categoryId,
-            name: cat?.name || 'Categoria Diversa',
-            groupName: grp?.name || 'Despesas',
+            name: cat?.name || t('reports.page.miscCategory'),
+            groupName: grp?.name || t('reports.page.expensesGroupFallback'),
           })
         }
       }
     }
 
     return list
-  }, [viewMode, categoryGroups, categories, hiddenCategoryIds, transactions, accounts])
+  }, [viewMode, categoryGroups, categories, hiddenCategoryIds, transactions, accounts, t])
 
   // Agrupa as categorias disponíveis pelo grupo de categorias para o componente Select
   const categorySelectGroups = useMemo<SelectGroup[]>(() => {
@@ -180,20 +196,20 @@ export default function MonthlyEvolutionCard({
     }))
 
     if (ungrouped.length > 0) {
-      result.push({ label: 'Outros', options: ungrouped })
+      result.push({ label: t('reports.page.othersGroup'), options: ungrouped })
     }
 
     return result
-  }, [availableCategoryOptions])
+  }, [availableCategoryOptions, t])
 
   // Nome da categoria atualmente selecionada
   const selectedCategoryObj = useMemo(() => {
     if (!selectedCategoryId) return null
     if (selectedCategoryId === 'uncategorized_expense') {
-      return { id: 'uncategorized_expense', name: 'Sem Categoria' }
+      return { id: 'uncategorized_expense', name: t('reports.page.uncategorized') }
     }
     if (selectedCategoryId === 'uncategorized_income') {
-      return { id: 'uncategorized_income', name: 'Sem Categoria' }
+      return { id: 'uncategorized_income', name: t('reports.page.uncategorized') }
     }
     if (selectedCategoryId.startsWith('payee_')) {
       const payeeName = selectedCategoryId.replace(/^payee_/, '')
@@ -204,7 +220,7 @@ export default function MonthlyEvolutionCard({
     const opt = availableCategoryOptions.find(o => o.id === selectedCategoryId)
     if (opt) return { id: opt.id, name: opt.name }
     return { id: selectedCategoryId, name: selectedCategoryId }
-  }, [selectedCategoryId, categories, availableCategoryOptions])
+  }, [selectedCategoryId, categories, availableCategoryOptions, t])
 
   const accStart = useAccountingStartDate()
 
@@ -293,6 +309,7 @@ export default function MonthlyEvolutionCard({
     categories,
     categoryGroups,
     accounts,
+    i18n.language,
   ])
 
   // Estatísticas agregadas do período
@@ -444,7 +461,10 @@ export default function MonthlyEvolutionCard({
         id: item.month,
         label: item.label,
         sublabel: item.month.split('-')[0].slice(2),
-        fullLabel: `${item.fullLabel} · Saldo: ${formatCurrency(item.netSavings)}`,
+        fullLabel: t('reports.evolution.balancePrefix', {
+          month: item.fullLabel,
+          amount: formatCurrency(item.netSavings),
+        }),
         value: item.expense,
         secondaryValue: item.income,
         color: isSelected ? '#fb7185' : '#f43f5e',
@@ -455,7 +475,7 @@ export default function MonthlyEvolutionCard({
         secondarySegments: incomeSegments,
       }
     })
-  }, [evolutionData, viewMode, currentActiveMonth, selectedCategoryObj, isStackedView, selectedCategoryId])
+  }, [evolutionData, viewMode, currentActiveMonth, selectedCategoryObj, isStackedView, selectedCategoryId, t])
 
   return (
     <div className="card report-card p-4 sm:p-5 border border-slate-800 space-y-3">
@@ -466,8 +486,8 @@ export default function MonthlyEvolutionCard({
         </div>
         <h2 className="text-sm sm:text-base font-bold text-slate-100 leading-tight min-w-0">
           {selectedCategoryObj
-            ? `Evolução: ${selectedCategoryObj.name}`
-            : 'Evolução Temporal com Divisão por Categorias'}
+            ? t('reports.evolution.titleCategory', { name: selectedCategoryObj.name })
+            : t('reports.evolution.titleDefault')}
         </h2>
       </div>
 
@@ -488,7 +508,7 @@ export default function MonthlyEvolutionCard({
               }`}
             >
               <ArrowDownRight className="w-3.5 h-3.5 flex-shrink-0" />
-              <span className="truncate">Despesas</span>
+              <span className="truncate">{t('reports.evolution.tabExpense')}</span>
             </button>
 
             <button
@@ -504,7 +524,7 @@ export default function MonthlyEvolutionCard({
               }`}
             >
               <ArrowUpRight className="w-3.5 h-3.5 flex-shrink-0" />
-              <span className="truncate">Receitas</span>
+              <span className="truncate">{t('reports.evolution.tabIncome')}</span>
             </button>
 
             <button
@@ -520,7 +540,7 @@ export default function MonthlyEvolutionCard({
               }`}
             >
               <Layers className="w-3.5 h-3.5 flex-shrink-0" />
-              <span className="truncate">Comparativo</span>
+              <span className="truncate">{t('reports.evolution.tabComparative')}</span>
             </button>
           </div>
 
@@ -562,14 +582,14 @@ export default function MonthlyEvolutionCard({
             <button
               type="button"
               onClick={() => setRangePreset('all')}
-              title="Ver todo o histórico até o mês atual"
+              title={t('reports.evolution.rangeAllTitle')}
               className={`w-full px-2 py-2 rounded-lg text-center transition-colors ${
                 rangePreset === 'all'
                   ? 'bg-slate-800 text-slate-100 shadow-sm'
                   : 'text-slate-500 hover:text-slate-300'
               }`}
             >
-              Tudo
+              {t('reports.evolution.rangeAll')}
             </button>
           </div>
 
@@ -588,7 +608,11 @@ export default function MonthlyEvolutionCard({
                     dropdownMinWidth={240}
                     className="flex-1 min-w-0"
                     triggerClassName="px-1 py-1.5 font-semibold text-xs text-slate-200"
-                    emptyOptionLabel={viewMode === 'income' ? 'Todas as Receitas' : 'Todas as Despesas'}
+                    emptyOptionLabel={
+                      viewMode === 'income'
+                        ? t('reports.evolution.allIncomeOption')
+                        : t('reports.evolution.allExpensesOption')
+                    }
                     groups={categorySelectGroups}
                   />
                   {selectedCategoryId && (
@@ -596,7 +620,7 @@ export default function MonthlyEvolutionCard({
                       type="button"
                       onClick={() => setSelectedCategoryId('')}
                       className="text-slate-400 hover:text-rose-400 p-1 transition-colors"
-                      title="Limpar seleção de categoria"
+                      title={t('reports.evolution.clearCategoryTitle')}
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -617,7 +641,7 @@ export default function MonthlyEvolutionCard({
                       ? 'bg-indigo-950/80 text-indigo-300 border-indigo-800/60 shadow-sm'
                       : 'bg-slate-950/80 text-slate-400 border-slate-800 hover:text-slate-200'
                   }`}
-                  title={isStackedView ? 'Visualização dividida por categorias' : 'Visualização consolidada'}
+                  title={isStackedView ? t('reports.evolution.stackedTitle') : t('reports.evolution.singleBarTitle')}
                 >
                   <Layers className="w-3.5 h-3.5 flex-shrink-0" />
                   <span
@@ -627,7 +651,7 @@ export default function MonthlyEvolutionCard({
                         : 'hidden sm:inline'
                     }
                   >
-                    {isStackedView ? 'Dividido por Categorias' : 'Barra Única'}
+                    {isStackedView ? t('reports.evolution.stackedLabel') : t('reports.evolution.singleBarLabel')}
                   </span>
                 </button>
               )}
@@ -640,7 +664,11 @@ export default function MonthlyEvolutionCard({
             <div className="flex items-center gap-2 min-w-0">
               <Sparkles className="w-3.5 h-3.5 text-indigo-400 flex-shrink-0" />
               <span className="truncate">
-                Exibindo histórico de <strong>{selectedCategoryObj.name}</strong> ao longo do tempo.
+                <Trans
+                  i18nKey="reports.evolution.categoryBanner"
+                  values={{ name: selectedCategoryObj.name }}
+                  components={{ 1: <strong /> }}
+                />
               </span>
             </div>
             <button
@@ -648,7 +676,7 @@ export default function MonthlyEvolutionCard({
               onClick={() => setSelectedCategoryId('')}
               className="btn-secondary text-[11px] py-1 px-2 text-indigo-300 hover:text-slate-100 flex-shrink-0"
             >
-              Ver todas as categorias
+              {t('reports.evolution.viewAllCategoriesBtn')}
             </button>
           </div>
         )}
@@ -658,10 +686,10 @@ export default function MonthlyEvolutionCard({
           <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800/80 space-y-1">
             <span className="text-[10px] text-slate-500 font-medium block truncate">
               {selectedCategoryObj
-                ? `Média em ${selectedCategoryObj.name}`
+                ? t('reports.evolution.avgCategory', { name: selectedCategoryObj.name })
                 : viewMode === 'income'
-                ? 'Média Mensal de Receitas'
-                : 'Média Mensal de Gastos'}
+                ? t('reports.evolution.avgIncome')
+                : t('reports.evolution.avgExpense')}
             </span>
             <p className="text-sm font-bold text-slate-200 tabular-nums">
               {formatCurrency(viewMode === 'income' ? stats.avgIncome : stats.avgExpense)}
@@ -671,10 +699,10 @@ export default function MonthlyEvolutionCard({
           <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800/80 space-y-1">
             <span className="text-[10px] text-slate-500 font-medium block truncate">
               {selectedCategoryObj
-                ? `Total em ${selectedCategoryObj.name}`
+                ? t('reports.evolution.totalCategory', { name: selectedCategoryObj.name })
                 : viewMode === 'income'
-                ? 'Total Recebido no Período'
-                : 'Total de Despesas no Período'}
+                ? t('reports.evolution.totalIncome')
+                : t('reports.evolution.totalExpense')}
             </span>
             <p
               className={`text-sm font-bold tabular-nums ${
@@ -692,11 +720,11 @@ export default function MonthlyEvolutionCard({
         <div className="flex items-center justify-center gap-4 text-xs pt-1">
           <div className="flex items-center gap-1.5">
             <span className="w-3 h-3 rounded bg-rose-500" />
-            <span className="text-slate-300">Despesas</span>
+            <span className="text-slate-300">{t('reports.evolution.tabExpense')}</span>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="w-3 h-3 rounded bg-emerald-500" />
-            <span className="text-slate-300">Receitas</span>
+            <span className="text-slate-300">{t('reports.evolution.tabIncome')}</span>
           </div>
         </div>
       )}
@@ -731,14 +759,16 @@ export default function MonthlyEvolutionCard({
       <div className="flex items-center justify-between text-[11px] text-slate-500 pt-2 border-t border-slate-800/60">
         <div className="flex items-center gap-1.5">
           <Info className="w-3.5 h-3.5 text-indigo-400" />
-          <span>
-            Regime de Competência: compras parceladas contabilizadas no mês da compra.
-          </span>
+          <span>{t('reports.evolution.accrualFootnote')}</span>
         </div>
 
         {currentActiveMonth && (
           <span className="hidden sm:inline text-slate-600">
-            Mês em destaque: <strong className="text-indigo-400">{currentActiveMonth}</strong>
+            <Trans
+              i18nKey="reports.evolution.highlightedMonth"
+              values={{ month: currentActiveMonth }}
+              components={{ 1: <strong className="text-indigo-400" /> }}
+            />
           </span>
         )}
       </div>

@@ -4,6 +4,7 @@ import type { jsPDF as JsPDFInstance } from 'jspdf'
 import type { RowInput } from 'jspdf-autotable'
 import { formatCurrency, formatDate } from '@/utils/format'
 import { isNativeApp } from '@/utils/platform'
+import i18n from '@/i18n'
 import type { DebtAccount } from '@/types'
 
 export interface DebtPdfRow {
@@ -93,7 +94,7 @@ export async function generateDebtStatementPdf(params: DebtPdfParams): Promise<{
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(15)
   doc.setTextColor(49, 46, 129) // indigo-900
-  doc.text('Contas a Receber e Pagar', margin, y)
+  doc.text(i18n.t('debts.statement.docTitle'), margin, y)
 
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(12)
@@ -104,10 +105,10 @@ export async function generateDebtStatementPdf(params: DebtPdfParams): Promise<{
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(8.5)
   doc.setTextColor(71, 85, 105) // slate-600
-  doc.text(`Emissão: ${formatDate(new Date())}`, margin, y)
+  doc.text(i18n.t('debts.statement.issuedAt', { date: formatDate(new Date()) }), margin, y)
 
   if (account.phone) {
-    doc.text(`Tel: ${account.phone}`, pageWidth - margin, y, { align: 'right' })
+    doc.text(i18n.t('debts.statement.phonePrefix', { phone: account.phone }), pageWidth - margin, y, { align: 'right' })
   }
 
   y += 3.5
@@ -132,7 +133,7 @@ export async function generateDebtStatementPdf(params: DebtPdfParams): Promise<{
   if (hasToPay) {
     doc.setFont('helvetica', 'normal')
     doc.setTextColor(71, 85, 105)
-    const label = 'A Pagar: '
+    const label = i18n.t('debts.statement.toPayColon')
     doc.text(label, leftX, boxTextY)
     leftX += doc.getTextWidth(label)
 
@@ -146,7 +147,7 @@ export async function generateDebtStatementPdf(params: DebtPdfParams): Promise<{
   if (hasToReceive) {
     doc.setFont('helvetica', 'normal')
     doc.setTextColor(71, 85, 105)
-    const label = 'A Receber: '
+    const label = i18n.t('debts.statement.toReceiveColon')
     doc.text(label, leftX, boxTextY)
     leftX += doc.getTextWidth(label)
 
@@ -159,16 +160,16 @@ export async function generateDebtStatementPdf(params: DebtPdfParams): Promise<{
   // Saldo à direita
   const saldoValueText =
     balance > 0.005
-      ? `${formatCurrency(balance)} a pagar`
+      ? i18n.t('debts.statement.balanceToPay', { amount: formatCurrency(balance) })
       : balance < -0.005
-      ? `${formatCurrency(Math.abs(balance))} a receber`
-      : 'Quitado'
+      ? i18n.t('debts.statement.balanceToReceive', { amount: formatCurrency(Math.abs(balance)) })
+      : i18n.t('debts.statement.balanceSettled')
 
   doc.setFont('helvetica', 'bold')
   const saldoValueWidth = doc.getTextWidth(saldoValueText)
   doc.setFont('helvetica', 'normal')
   doc.setTextColor(71, 85, 105)
-  doc.text('Saldo: ', pageWidth - margin - 4 - saldoValueWidth, boxTextY, { align: 'right' })
+  doc.text(i18n.t('debts.statement.balanceColon'), pageWidth - margin - 4 - saldoValueWidth, boxTextY, { align: 'right' })
 
   doc.setFont('helvetica', 'bold')
   if (balance > 0.005) {
@@ -186,7 +187,7 @@ export async function generateDebtStatementPdf(params: DebtPdfParams): Promise<{
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(9)
   doc.setTextColor(49, 46, 129) // indigo-900
-  doc.text(`PENDÊNCIAS EM ABERTO (${pendingRows.length})`, margin, y)
+  doc.text(i18n.t('debts.statement.pendingHeadingUpper', { count: pendingRows.length }), margin, y)
   y += 3
 
   if (pendingRows.length === 0) {
@@ -194,7 +195,7 @@ export async function generateDebtStatementPdf(params: DebtPdfParams): Promise<{
     doc.setFont('helvetica', 'italic')
     doc.setFontSize(8.5)
     doc.setTextColor(100, 116, 139)
-    doc.text('Nenhuma pendência em aberto no momento.', margin, y)
+    doc.text(i18n.t('debts.statement.emptyPending'), margin, y)
     y += 6
   } else {
     const body: RowInput[] = pendingRows.map(row => [
@@ -208,7 +209,13 @@ export async function generateDebtStatementPdf(params: DebtPdfParams): Promise<{
     autoTable(doc, {
       startY: y,
       margin: { left: margin, right: margin },
-      head: [['DESCRIÇÃO', 'PARCELA', 'VENCIMENTO', 'TIPO', 'VALOR']],
+      head: [[
+        i18n.t('debts.statement.colDescUpper'),
+        i18n.t('debts.statement.colInstallmentUpper'),
+        i18n.t('debts.statement.colDueUpper'),
+        i18n.t('debts.statement.colTypeUpper'),
+        i18n.t('debts.statement.colAmountUpper'),
+      ]],
       body,
       theme: 'plain',
       styles: {
@@ -261,7 +268,7 @@ export async function generateDebtStatementPdf(params: DebtPdfParams): Promise<{
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(9)
     doc.setTextColor(51, 65, 85) // slate-700
-    doc.text(`ITENS QUITADOS (${settledRows.length})`, margin, y)
+    doc.text(i18n.t('debts.statement.settledHeadingUpper', { count: settledRows.length }), margin, y)
     y += 3
 
     const settledBody: RowInput[] = settledRows.map(row => [
@@ -275,9 +282,15 @@ export async function generateDebtStatementPdf(params: DebtPdfParams): Promise<{
     autoTable(doc, {
       startY: y,
       margin: { left: margin, right: margin },
-      head: [['DESCRIÇÃO', 'PARCELA', 'VENCIMENTO / PGTO', 'TIPO', 'VALOR']],
+      head: [[
+        i18n.t('debts.statement.colDescUpper'),
+        i18n.t('debts.statement.colInstallmentUpper'),
+        i18n.t('debts.statement.colDuePaidUpper'),
+        i18n.t('debts.statement.colTypeUpper'),
+        i18n.t('debts.statement.colAmountUpper'),
+      ]],
       body: settledBody,
-      foot: [['', '', '', 'Total Quitado:', formatCurrency(settledTotal)]],
+      foot: [['', '', '', i18n.t('debts.statement.totalSettled'), formatCurrency(settledTotal)]],
       theme: 'plain',
       styles: {
         font: 'helvetica',
@@ -342,13 +355,13 @@ export async function generateDebtStatementPdf(params: DebtPdfParams): Promise<{
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(8)
   doc.setTextColor(100, 116, 139)
-  doc.text('Extrato emitido para simples conferência.', margin, y)
+  doc.text(i18n.t('debts.statement.footerNote'), margin, y)
   doc.setFont('helvetica', 'bold')
   doc.text('Fin', pageWidth - margin, y, { align: 'right' })
 
   const blob = doc.output('blob')
   const dateStamp = new Date().toISOString().slice(0, 10)
-  const fileName = `extrato-${sanitizeFileName(account.name)}-${dateStamp}.pdf`
+  const fileName = `${i18n.t('debts.statement.filePrefix')}-${sanitizeFileName(account.name)}-${dateStamp}.pdf`
 
   return { blob, fileName }
 }
@@ -361,7 +374,7 @@ function blobToBase64(blob: Blob): Promise<string> {
       const base64 = result.includes(',') ? result.split(',')[1] : result
       resolve(base64)
     }
-    reader.onerror = () => reject(reader.error ?? new Error('Falha ao ler PDF'))
+    reader.onerror = () => reject(reader.error ?? new Error(i18n.t('debts.statement.pdfReadError')))
     reader.readAsDataURL(blob)
   })
 }
@@ -380,9 +393,9 @@ export async function exportDebtStatementPdf(
         directory: Directory.Cache,
       })
       await Share.share({
-        title: `Extrato - ${params.account.name}`,
+        title: i18n.t('debts.statement.shareTitle', { name: params.account.name }),
         url: written.uri,
-        dialogTitle: 'Compartilhar extrato em PDF',
+        dialogTitle: i18n.t('debts.statement.shareDialogTitle'),
       })
       return 'shared'
     } catch (err) {
@@ -405,7 +418,7 @@ export async function exportDebtStatementPdf(
     try {
       await navigator.share({
         files: [file],
-        title: `Extrato - ${params.account.name}`,
+        title: i18n.t('debts.statement.shareTitle', { name: params.account.name }),
       })
       return 'shared'
     } catch (err) {

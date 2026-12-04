@@ -1,5 +1,6 @@
 // src/components/organisms/ResetDatabaseModal.tsx — Modal de confirmação com delay de 10s para zerar banco
 import { useState, useEffect } from 'react'
+import { useTranslation, Trans } from 'react-i18next'
 import { AlertTriangle, Trash2, Clock } from 'lucide-react'
 import { clearEntireDatabase } from '@/services/api/backup'
 import { useAlert } from '@/context/ConfirmContext'
@@ -19,6 +20,7 @@ export default function ResetDatabaseModal({
   onClose,
   onSuccess,
 }: ResetDatabaseModalProps) {
+  const { t } = useTranslation()
   const [countdown, setCountdown] = useState(10)
   const [isResetting, setIsResetting] = useState(false)
   const showAlert = useAlert()
@@ -59,8 +61,8 @@ export default function ResetDatabaseModal({
       onClose()
     } catch (err: any) {
       await showAlert({
-        title: 'Erro ao zerar banco',
-        message: err?.message || 'Ocorreu um erro ao zerar o banco de dados.',
+        title: t('settings.resetModal.errorTitle'),
+        message: err?.message || t('settings.resetModal.errorFallback'),
         variant: 'danger',
       })
     } finally {
@@ -78,23 +80,23 @@ export default function ResetDatabaseModal({
           <AlertTriangle className="w-5 h-5" />
         </div>
       }
-      title="Zerar Banco de Dados"
+      title={t('settings.resetModal.title')}
     >
       <div className="p-5 space-y-4">
         <div className="p-4 rounded-xl bg-rose-950/30 border border-rose-800/40 text-rose-200 text-xs sm:text-sm space-y-2">
           <p className="font-semibold text-rose-300">
-            ⚠️ Esta é uma ação destrutiva e irreversível!
+            {t('settings.resetModal.warningHeadline')}
           </p>
           <p className="text-slate-300 leading-relaxed">
             {willSyncToCloud
-              ? 'Todos os seus dados locais e na nuvem serão permanentemente apagados, incluindo:'
-              : 'Todos os seus dados locais neste dispositivo serão permanentemente apagados (nenhum dado em nuvem será afetado), incluindo:'}
+              ? t('settings.resetModal.warningCloud')
+              : t('settings.resetModal.warningLocal')}
           </p>
           <ul className="list-disc list-inside text-slate-400 space-y-1 pl-1">
-            <li>Todas as contas bancárias e cartões de crédito</li>
-            <li>Histórico completo de transações e parcelamentos</li>
-            <li>Orçamentos mensais, categorias e favorecidos</li>
-            <li>Cobranças e contas a pagar/receber</li>
+            <li>{t('settings.resetModal.itemAccounts')}</li>
+            <li>{t('settings.resetModal.itemTransactions')}</li>
+            <li>{t('settings.resetModal.itemBudgets')}</li>
+            <li>{t('settings.resetModal.itemDebts')}</li>
           </ul>
         </div>
 
@@ -103,11 +105,15 @@ export default function ResetDatabaseModal({
           <Clock className="w-4 h-4 text-slate-400" />
           {countdown > 0 ? (
             <span className="text-amber-400">
-              Aguarde <strong className="text-base text-amber-300 font-bold">{countdown}s</strong> para habilitar a confirmação
+              <Trans
+                i18nKey="settings.resetModal.waitCountdown"
+                values={{ count: countdown }}
+                components={{ 1: <strong className="text-base text-amber-300 font-bold" /> }}
+              />
             </span>
           ) : (
             <span className="text-emerald-400 font-medium">
-              Confirmação liberada. Proceda com cautela.
+              {t('settings.resetModal.ready')}
             </span>
           )}
         </div>
@@ -120,7 +126,7 @@ export default function ResetDatabaseModal({
             disabled={isResetting}
             className="btn-secondary flex-1 py-3 text-xs sm:text-sm font-medium"
           >
-            Cancelar
+            {t('common.actions.cancel')}
           </button>
 
           <button
@@ -135,10 +141,10 @@ export default function ResetDatabaseModal({
           >
             <Trash2 className="w-4 h-4" />
             {isResetting
-              ? 'Zerando…'
+              ? t('settings.resetModal.resetting')
               : countdown > 0
-              ? `Aguarde (${countdown}s)`
-              : 'Zerar Banco de Dados'}
+              ? t('settings.resetModal.waitButton', { count: countdown })
+              : t('settings.resetModal.confirmButton')}
           </button>
         </div>
       </div>

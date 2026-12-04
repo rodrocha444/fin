@@ -1,8 +1,9 @@
 // src/components/atoms/CalculatorModal.tsx — Modal de calculadora para inputs monetários
 import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Calculator, Delete, Check } from 'lucide-react'
 import Modal from '@/components/atoms/Modal'
-import { formatCurrency } from '@/utils/format'
+import { formatCurrency, getDecimalSeparator } from '@/utils/format'
 import type { MathOperator } from '@/utils/calculator'
 import {
   evaluateMathExpression,
@@ -22,9 +23,9 @@ export interface CalculatorModalProps {
   onApply: (value: number) => void
 }
 
-function formatInitialValue(val?: number): string {
+function formatInitialValue(val: number | undefined, sep: ',' | '.'): string {
   if (val === undefined || val === null || isNaN(val) || val === 0) return '0'
-  return val.toString().replace('.', ',')
+  return sep === ',' ? val.toString().replace('.', ',') : val.toString()
 }
 
 export default function CalculatorModal({
@@ -34,18 +35,20 @@ export default function CalculatorModal({
   allowNegative = false,
   onApply,
 }: CalculatorModalProps) {
-  const [expression, setExpression] = useState<string>(() => formatInitialValue(initialValue))
+  const { t } = useTranslation()
+  const decimalSep = getDecimalSeparator()
+  const [expression, setExpression] = useState<string>(() => formatInitialValue(initialValue, decimalSep))
   const [hasCalculated, setHasCalculated] = useState<boolean>(false)
   const [isNewEntry, setIsNewEntry] = useState<boolean>(() => (initialValue ?? 0) !== 0)
 
   // Reseta ao abrir o modal com o valor inicial
   useEffect(() => {
     if (isOpen) {
-      setExpression(formatInitialValue(initialValue))
+      setExpression(formatInitialValue(initialValue, decimalSep))
       setHasCalculated(false)
       setIsNewEntry((initialValue ?? 0) !== 0)
     }
-  }, [isOpen, initialValue])
+  }, [isOpen, initialValue, decimalSep])
 
   // Avaliação em tempo real da expressão
   const livePreview = useMemo(() => {
@@ -77,10 +80,10 @@ export default function CalculatorModal({
   )
 
   const handleDecimal = useCallback(() => {
-    setExpression(prev => appendDecimal(prev, isNewEntry || hasCalculated))
+    setExpression(prev => appendDecimal(prev, isNewEntry || hasCalculated, decimalSep))
     setIsNewEntry(false)
     setHasCalculated(false)
-  }, [isNewEntry, hasCalculated])
+  }, [isNewEntry, hasCalculated, decimalSep])
 
   const handleOperator = useCallback((op: MathOperator) => {
     setExpression(prev => appendOperator(prev, op))
@@ -89,10 +92,10 @@ export default function CalculatorModal({
   }, [])
 
   const handlePercentage = useCallback(() => {
-    setExpression(prev => applyPercentage(prev))
+    setExpression(prev => applyPercentage(prev, decimalSep))
     setIsNewEntry(false)
     setHasCalculated(false)
-  }, [])
+  }, [decimalSep])
 
   const handleToggleSign = useCallback(() => {
     setExpression(prev => toggleSign(prev))
@@ -120,11 +123,11 @@ export default function CalculatorModal({
     const res = evaluateMathExpression(expression)
     if (res !== null) {
       const rounded = Math.round(res * 100) / 100
-      setExpression(rounded.toString().replace('.', ','))
+      setExpression(decimalSep === ',' ? rounded.toString().replace('.', ',') : rounded.toString())
       setHasCalculated(true)
       setIsNewEntry(false)
     }
-  }, [expression])
+  }, [expression, decimalSep])
 
   const handleApply = useCallback(() => {
     if (isDivisionByZero) return
@@ -235,8 +238,8 @@ export default function CalculatorModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Calculadora"
-      description="Calcule e aplique o valor ao campo"
+      title={t('common.calculator.title')}
+      description={t('common.calculator.description')}
       icon={<Calculator className="w-5 h-5 text-indigo-400" />}
       size="sm"
       closeOnEsc={true}
@@ -248,7 +251,7 @@ export default function CalculatorModal({
             onClick={onClose}
             className="btn-secondary flex-1 py-2.5 text-xs sm:text-sm font-medium"
           >
-            Cancelar
+            {t('common.actions.cancel')}
           </button>
           <button
             type="button"
@@ -258,7 +261,9 @@ export default function CalculatorModal({
           >
             <Check className="w-4 h-4" />
             <span>
-              Aplicar {displayResultNumber !== null && !isDivisionByZero ? formatCurrency(displayResultNumber) : ''}
+              {displayResultNumber !== null && !isDivisionByZero
+                ? t('common.calculator.applyValue', { value: formatCurrency(displayResultNumber) })
+                : t('common.calculator.applyPlain')}
             </span>
           </button>
         </div>
@@ -270,7 +275,7 @@ export default function CalculatorModal({
           {/* Linha superior: Expressão */}
           <div className="flex items-center justify-between text-xs font-mono text-slate-400 min-h-[1.25rem]">
             <span className="text-[10px] text-slate-500 uppercase font-sans tracking-wider font-semibold">
-              Expressão
+              {t('common.calculator.expression')}
             </span>
             <span className="truncate ml-2 max-w-[80%] text-right font-semibold select-all text-slate-300">
               {expression}
@@ -284,11 +289,11 @@ export default function CalculatorModal({
             )}
             {isDivisionByZero ? (
               <span className="text-rose-400 text-base sm:text-lg font-semibold font-mono">
-                Divisão por zero
+                {t('common.calculator.divisionByZero')}
               </span>
             ) : (
               <span className="text-2xl sm:text-3xl font-bold font-mono text-emerald-400 tabular-nums">
-                {displayResultNumber !== null ? formatCurrency(displayResultNumber) : 'R$ 0,00'}
+                {displayResultNumber !== null ? formatCurrency(displayResultNumber) : formatCurrency(0)}
               </span>
             )}
           </div>
@@ -301,7 +306,7 @@ export default function CalculatorModal({
             type="button"
             onClick={handleClear}
             className="h-12 sm:h-13 rounded-xl bg-slate-800/50 hover:bg-rose-950/40 text-slate-300 hover:text-rose-300 border border-slate-700/50 font-bold text-base transition-all active:scale-95 flex items-center justify-center cursor-pointer"
-            title="Limpar tudo (C)"
+            title={t('common.calculator.clearTitle')}
           >
             C
           </button>
@@ -309,7 +314,7 @@ export default function CalculatorModal({
             type="button"
             onClick={handleBackspace}
             className="h-12 sm:h-13 rounded-xl bg-slate-800/50 hover:bg-slate-700/60 text-slate-300 border border-slate-700/50 transition-all active:scale-95 flex items-center justify-center cursor-pointer"
-            title="Apagar último caractere (Backspace)"
+            title={t('common.calculator.backspaceTitle')}
           >
             <Delete className="w-5 h-5" />
           </button>
@@ -317,7 +322,7 @@ export default function CalculatorModal({
             type="button"
             onClick={handlePercentage}
             className="h-12 sm:h-13 rounded-xl bg-slate-800/50 hover:bg-slate-700/60 text-slate-300 border border-slate-700/50 font-bold text-base transition-all active:scale-95 flex items-center justify-center cursor-pointer"
-            title="Porcentagem (%)"
+            title={t('common.calculator.percentTitle')}
           >
             %
           </button>
@@ -325,7 +330,7 @@ export default function CalculatorModal({
             type="button"
             onClick={() => handleOperator('÷')}
             className="h-12 sm:h-13 rounded-xl bg-indigo-950/60 hover:bg-indigo-900/80 text-indigo-300 border border-indigo-800/50 font-bold text-xl transition-all active:scale-95 flex items-center justify-center cursor-pointer"
-            title="Dividir (÷)"
+            title={t('common.calculator.divideTitle')}
           >
             ÷
           </button>
@@ -356,7 +361,7 @@ export default function CalculatorModal({
             type="button"
             onClick={() => handleOperator('×')}
             className="h-12 sm:h-13 rounded-xl bg-indigo-950/60 hover:bg-indigo-900/80 text-indigo-300 border border-indigo-800/50 font-bold text-xl transition-all active:scale-95 flex items-center justify-center cursor-pointer"
-            title="Multiplicar (×)"
+            title={t('common.calculator.multiplyTitle')}
           >
             ×
           </button>
@@ -387,7 +392,7 @@ export default function CalculatorModal({
             type="button"
             onClick={() => handleOperator('−')}
             className="h-12 sm:h-13 rounded-xl bg-indigo-950/60 hover:bg-indigo-900/80 text-indigo-300 border border-indigo-800/50 font-bold text-xl transition-all active:scale-95 flex items-center justify-center cursor-pointer"
-            title="Subtrair (−)"
+            title={t('common.calculator.subtractTitle')}
           >
             −
           </button>
@@ -418,7 +423,7 @@ export default function CalculatorModal({
             type="button"
             onClick={() => handleOperator('+')}
             className="h-12 sm:h-13 rounded-xl bg-indigo-950/60 hover:bg-indigo-900/80 text-indigo-300 border border-indigo-800/50 font-bold text-xl transition-all active:scale-95 flex items-center justify-center cursor-pointer"
-            title="Somar (+)"
+            title={t('common.calculator.addTitle')}
           >
             +
           </button>
@@ -428,7 +433,7 @@ export default function CalculatorModal({
             type="button"
             onClick={handleToggleSign}
             className="h-12 sm:h-13 rounded-xl bg-slate-800/50 hover:bg-slate-700/60 text-slate-300 border border-slate-700/50 font-semibold text-lg transition-all active:scale-95 flex items-center justify-center cursor-pointer"
-            title="Inverter sinal (±)"
+            title={t('common.calculator.toggleSignTitle')}
           >
             ±
           </button>
@@ -443,15 +448,15 @@ export default function CalculatorModal({
             type="button"
             onClick={handleDecimal}
             className="h-12 sm:h-13 rounded-xl bg-slate-800/70 hover:bg-slate-700/80 text-slate-100 border border-slate-700/40 font-mono font-bold text-xl transition-all active:scale-95 flex items-center justify-center cursor-pointer"
-            title="Vírgula (,)"
+            title={t('common.calculator.decimalTitle', { sep: decimalSep })}
           >
-            ,
+            {decimalSep}
           </button>
           <button
             type="button"
             onClick={handleEquals}
             className="h-12 sm:h-13 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-2xl transition-all active:scale-95 flex items-center justify-center shadow-md shadow-indigo-900/40 cursor-pointer"
-            title="Calcular (=)"
+            title={t('common.calculator.equalsTitle')}
           >
             =
           </button>

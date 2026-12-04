@@ -49,6 +49,18 @@ export function isTailscaleOrLanOrigin(originUrl: string): boolean {
   }
 }
 
+function resolveRequestLanguage(request?: Request): 'en' | 'es' | 'pt-BR' {
+  const explicit = request?.headers.get('x-app-language')?.toLowerCase()
+  if (explicit?.startsWith('en')) return 'en'
+  if (explicit?.startsWith('es')) return 'es'
+  if (explicit?.startsWith('pt')) return 'pt-BR'
+  const accept = request?.headers.get('accept-language')?.toLowerCase() ?? ''
+  const first = accept.split(',')[0]?.trim() ?? ''
+  if (first.startsWith('en')) return 'en'
+  if (first.startsWith('es')) return 'es'
+  return 'pt-BR'
+}
+
 export function createAuth(env: Env, request?: Request) {
   const origin = request ? new URL(request.url).origin : undefined
   const reqOrigin = request?.headers.get('origin') || undefined
@@ -90,7 +102,20 @@ export function createAuth(env: Env, request?: Request) {
           hash.startsWith('$2') ? bcrypt.compare(password, hash) : verifyPassword({ hash, password }),
       },
       sendResetPassword: async ({ user, url }) => {
-        await sendEmail(env, user.email, 'Redefinição de senha — Fin', `Para redefinir sua senha, acesse:\n${url}`)
+        const lang = resolveRequestLanguage(request)
+        const subject =
+          lang === 'en'
+            ? 'Password reset — Fin'
+            : lang === 'es'
+              ? 'Restablecer contraseña — Fin'
+              : 'Redefinição de senha — Fin'
+        const text =
+          lang === 'en'
+            ? `To reset your password, open the link below:\n${url}`
+            : lang === 'es'
+              ? `Para restablecer tu contraseña, abre el siguiente enlace:\n${url}`
+              : `Para redefinir sua senha, acesse:\n${url}`
+        await sendEmail(env, user.email, subject, text)
       },
     },
     user: { fields: {} },

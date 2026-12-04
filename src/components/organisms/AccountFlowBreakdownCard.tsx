@@ -1,5 +1,7 @@
 // src/components/organisms/AccountFlowBreakdownCard.tsx — Fluxo Detalhado por Conta (No Orçamento, Fora do Orçamento e Cobranças)
 import { useState, useMemo } from 'react'
+import type { TFunction } from 'i18next'
+import { useTranslation } from 'react-i18next'
 import { ArrowLeftRight, ChevronRight, Layers } from 'lucide-react'
 import { parseISO, startOfMonth, endOfMonth } from 'date-fns'
 import type { Account, DebtAccount, DebtItem, InstallmentGroup, Transaction } from '@/types'
@@ -51,27 +53,30 @@ function round2(v: number): number {
   return Math.abs(r) < 0.005 ? 0 : r
 }
 
-function getAccountTypeBadge(type: Account['type'] | 'debt'): { label: string; className: string } {
+function getAccountTypeBadge(
+  type: Account['type'] | 'debt',
+  t: TFunction
+): { label: string; className: string } {
   if (type === 'debt') {
     return {
-      label: 'Cobrança',
+      label: t('reports.accountFlow.badgeDebt'),
       className: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
     }
   }
   if (type === 'off_budget') {
     return {
-      label: 'Fora Orçamento',
+      label: t('reports.accountFlow.badgeOffBudget'),
       className: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30',
     }
   }
   if (type === 'credit_card') {
     return {
-      label: 'Cartão',
+      label: t('reports.accountFlow.badgeCard'),
       className: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
     }
   }
   return {
-    label: 'Corrente',
+    label: t('reports.accountFlow.badgeChecking'),
     className: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30',
   }
 }
@@ -89,6 +94,7 @@ export default function AccountFlowBreakdownCard({
   onSelectAccount,
   onSelectDebtAccount,
 }: AccountFlowBreakdownCardProps) {
+  const { t, i18n } = useTranslation()
   const [scopeFilter, setScopeFilter] = useState<ScopeFilter>('all')
   const accountingStartStr = useAccountingStartDate()
 
@@ -112,7 +118,7 @@ export default function AccountFlowBreakdownCard({
       periodEnd: end,
       periodLabel: formatMonthLabel(month),
     }
-  }, [month, accountingStartStr])
+  }, [month, accountingStartStr, i18n.language])
 
   const { rows, summary, maxAbsNet } = useMemo(() => {
     const activeAccounts = accounts.filter(a => a.isActive !== false && a.id)
@@ -282,7 +288,7 @@ export default function AccountFlowBreakdownCard({
             <ArrowLeftRight className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <h3 className="text-sm font-semibold text-slate-100 leading-tight">Fluxo Detalhado por Conta</h3>
+            <h3 className="text-sm font-semibold text-slate-100 leading-tight">{t('reports.accountFlow.title')}</h3>
             {periodLabel && !onChangeMonth && <p className="text-[11px] text-slate-500 truncate">{periodLabel}</p>}
           </div>
         </div>
@@ -293,7 +299,7 @@ export default function AccountFlowBreakdownCard({
             onChangeMonth={onChangeMonth}
             minMonth={minMonth}
             maxMonth={maxMonth}
-            nextDisabledTitle="Não é possível visualizar meses futuros nos relatórios"
+            nextDisabledTitle={t('reports.page.futureDisabledTitle')}
           />
         )}
       </div>
@@ -302,9 +308,9 @@ export default function AccountFlowBreakdownCard({
       <div className="flex flex-col gap-2">
         <div className="grid grid-cols-3 gap-1 w-full bg-slate-950 p-1 rounded-xl border border-slate-800">
           {([
-            { id: 'all', label: 'Todas as Contas' },
-            { id: 'on_budget', label: 'No Orçamento' },
-            { id: 'off_budget', label: 'Fora Orçamento' },
+            { id: 'all', label: t('reports.accountFlow.scopeAll') },
+            { id: 'on_budget', label: t('reports.accountFlow.scopeOnBudget') },
+            { id: 'off_budget', label: t('reports.accountFlow.scopeOffBudget') },
           ] as const).map(opt => (
             <button
               key={opt.id}
@@ -325,19 +331,19 @@ export default function AccountFlowBreakdownCard({
 
         <div className="grid grid-cols-3 gap-2 bg-slate-950 p-2.5 rounded-xl border border-slate-800">
           <div className="px-1">
-            <p className="text-[10px] uppercase font-semibold text-slate-500">Entradas</p>
+            <p className="text-[10px] uppercase font-semibold text-slate-500">{t('reports.accountFlow.inflowLabel')}</p>
             <p className="text-xs sm:text-sm font-bold text-emerald-400 tabular-nums truncate">
               +{formatCurrency(summary.inflow)}
             </p>
           </div>
           <div className="px-1">
-            <p className="text-[10px] uppercase font-semibold text-slate-500">Saídas</p>
+            <p className="text-[10px] uppercase font-semibold text-slate-500">{t('reports.accountFlow.outflowLabel')}</p>
             <p className="text-xs sm:text-sm font-bold text-rose-400 tabular-nums truncate">
               -{formatCurrency(summary.outflow)}
             </p>
           </div>
           <div className="px-1">
-            <p className="text-[10px] uppercase font-semibold text-slate-500">Variação Líq.</p>
+            <p className="text-[10px] uppercase font-semibold text-slate-500">{t('reports.accountFlow.netChangeLabel')}</p>
             <p
               className={`text-xs sm:text-sm font-extrabold tabular-nums truncate ${
                 summary.net >= 0 ? 'text-emerald-300' : 'text-rose-300'
@@ -354,18 +360,18 @@ export default function AccountFlowBreakdownCard({
       {rows.length === 0 ? (
         <div className="py-12 flex flex-col items-center justify-center text-slate-500 text-xs">
           <Layers className="w-8 h-8 text-slate-700 mb-2" />
-          <p>Nenhuma movimentação registrada em {periodLabel}</p>
+          <p>{t('reports.accountFlow.emptyPeriod', { period: periodLabel })}</p>
         </div>
       ) : (
         <div className="space-y-2.5">
           {/* Legenda da barra divergente */}
           <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-500 px-1">
-            <span>← Redução de saldo</span>
-            <span>Aumento de saldo →</span>
+            <span>{t('reports.accountFlow.decreaseLegend')}</span>
+            <span>{t('reports.accountFlow.increaseLegend')}</span>
           </div>
 
           {rows.map(row => {
-            const badge = getAccountTypeBadge(row.accountType)
+            const badge = getAccountTypeBadge(row.accountType, t)
             const barPct = maxAbsNet > 0 ? Math.min(100, (Math.abs(row.netChange) / maxAbsNet) * 100) : 0
             const isPositive = row.netChange >= 0
             const handleRowClick = () => {

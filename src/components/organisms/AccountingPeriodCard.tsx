@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
+import { useTranslation, Trans } from 'react-i18next'
 import {
   CalendarRange,
   CalendarCheck,
@@ -9,7 +10,7 @@ import {
 } from 'lucide-react'
 import { useFinancialData } from '@/context/FinancialDataContext'
 import { useAccountingPeriod } from '@/utils/accountingPeriod'
-import { formatDate } from '@/utils/format'
+import { formatYmd } from '@/utils/format'
 
 type PeriodMode = 'all' | 'custom'
 
@@ -25,19 +26,13 @@ function toLocalYmd(date: Date | string): string {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
 }
 
-/** Formata YYYY-MM-DD para dd/MM/yyyy sem sofrer deslocamento de fuso UTC */
-function formatYmdBR(ymd: string): string {
-  const parts = ymd.split('-').map(Number)
-  if (parts.length !== 3 || parts.some(Number.isNaN)) return ymd
-  return formatDate(new Date(parts[0], parts[1] - 1, parts[2]))
-}
-
 function getCurrentMonthStart(): string {
   const now = new Date()
   return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-01`
 }
 
 export default function AccountingPeriodCard() {
+  const { t } = useTranslation()
   const { transactions, refetch } = useFinancialData()
   const { startDate, setStartDate } = useAccountingPeriod()
 
@@ -99,8 +94,8 @@ export default function AccountingPeriodCard() {
     setFeedback({
       previousDate,
       message: targetDate
-        ? `Data de início definida para ${formatYmdBR(targetDate)}.`
-        : 'Todo o histórico financeiro foi reativado.',
+        ? t('settings.reportPeriod.feedbackSet', { date: formatYmd(targetDate) })
+        : t('settings.reportPeriod.feedbackAll'),
     })
   }
 
@@ -128,9 +123,9 @@ export default function AccountingPeriodCard() {
             <CalendarRange className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="text-sm font-semibold text-slate-200">Início dos Relatórios</h2>
+            <h2 className="text-sm font-semibold text-slate-200">{t('settings.reportPeriod.title')}</h2>
             <p className="text-xs text-slate-500">
-              Define a partir de quando relatórios e gráficos consideram o seu histórico
+              {t('settings.reportPeriod.subtitle')}
             </p>
           </div>
         </div>
@@ -139,11 +134,11 @@ export default function AccountingPeriodCard() {
           {startDate ? (
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-950 text-indigo-300 border border-indigo-700/60">
               <span className="w-1.5 h-1.5 rounded-full bg-indigo-400" />
-              Desde {formatYmdBR(startDate)}
+              {t('settings.reportPeriod.sinceBadge', { date: formatYmd(startDate) })}
             </span>
           ) : (
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700">
-              Todo o histórico
+              {t('settings.reportPeriod.allHistoryBadge')}
             </span>
           )}
         </div>
@@ -162,7 +157,7 @@ export default function AccountingPeriodCard() {
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-emerald-100 font-semibold text-[11px] flex-shrink-0 transition-colors"
           >
             <RotateCcw className="w-3 h-3" />
-            <span>Desfazer</span>
+            <span>{t('common.actions.undo')}</span>
           </button>
         </div>
       )}
@@ -170,7 +165,7 @@ export default function AccountingPeriodCard() {
       {/* Seletor de Modo */}
       <div
         role="radiogroup"
-        aria-label="Modo de período de controle"
+        aria-label={t('settings.reportPeriod.modeAria')}
         className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-950 border border-slate-800"
       >
         <button
@@ -184,7 +179,7 @@ export default function AccountingPeriodCard() {
               : 'text-slate-400 hover:text-slate-200'
           }`}
         >
-          Todo o histórico
+          {t('settings.reportPeriod.modeAll')}
         </button>
         <button
           type="button"
@@ -197,7 +192,7 @@ export default function AccountingPeriodCard() {
               : 'text-slate-400 hover:text-slate-200'
           }`}
         >
-          A partir de uma data
+          {t('settings.reportPeriod.modeCustom')}
         </button>
       </div>
 
@@ -205,7 +200,7 @@ export default function AccountingPeriodCard() {
       {mode === 'custom' && (
         <div className="space-y-1.5">
           <label htmlFor="accounting-start-date" className="label text-[11px]">
-            Data de início
+            {t('settings.reportPeriod.startDateLabel')}
           </label>
           <input
             id="accounting-start-date"
@@ -222,7 +217,10 @@ export default function AccountingPeriodCard() {
             <p className="text-[11px] text-slate-400 flex items-center gap-1.5 pt-0.5">
               <Sparkles className="w-3.5 h-3.5 text-indigo-400 flex-shrink-0" />
               <span>
-                Dica: escolher o <strong className="text-slate-300">dia 1º do mês</strong> mantém os relatórios e gráficos alinhados por mês cheio.
+                <Trans
+                  i18nKey="settings.reportPeriod.midMonthTip"
+                  components={{ 1: <strong className="text-slate-300" /> }}
+                />
               </span>
             </p>
           )}
@@ -237,33 +235,48 @@ export default function AccountingPeriodCard() {
             {mode === 'custom' && inputDate ? (
               impact.total === 0 ? (
                 <span>
-                  Nenhuma transação registrada ainda. Apenas lançamentos a partir de{' '}
-                  <strong className="text-slate-100">{formatYmdBR(inputDate)}</strong> aparecerão nos relatórios.
+                  <Trans
+                    i18nKey="settings.reportPeriod.noTxYet"
+                    values={{ date: formatYmd(inputDate) }}
+                    components={{ 1: <strong className="text-slate-100" /> }}
+                  />
                 </span>
               ) : impact.excluded === 0 ? (
                 <span>
-                  Todas as suas <strong className="text-slate-100">{impact.total} transações</strong> são a partir de{' '}
-                  <strong className="text-slate-100">{formatYmdBR(inputDate)}</strong> — nenhuma ficará de fora dos relatórios.
+                  <Trans
+                    i18nKey="settings.reportPeriod.allIncluded"
+                    values={{ count: impact.total, date: formatYmd(inputDate) }}
+                    components={{
+                      1: <strong className="text-slate-100" />,
+                      3: <strong className="text-slate-100" />,
+                    }}
+                  />
                 </span>
               ) : (
                 <span>
-                  Com <strong className="text-slate-100">{formatYmdBR(inputDate)}</strong>,{' '}
-                  <strong className="text-slate-100">
-                    {impact.excluded} {impact.excluded === 1 ? 'transação anterior' : 'transações anteriores'}
-                  </strong>{' '}
-                  {impact.excluded === 1 ? 'ficará' : 'ficarão'} fora dos relatórios e gráficos (
-                  <strong className="text-slate-100">{impact.included}</strong>{' '}
-                  {impact.included === 1 ? 'incluída' : 'incluídas'}).
+                  <Trans
+                    i18nKey="settings.reportPeriod.partialImpact"
+                    count={impact.excluded}
+                    values={{ date: formatYmd(inputDate), included: impact.included }}
+                    components={{
+                      1: <strong className="text-slate-100" />,
+                      3: <strong className="text-slate-100" />,
+                      5: <strong className="text-slate-100" />,
+                    }}
+                  />
                 </span>
               )
             ) : startDate ? (
               <span>
-                Ao salvar, todas as <strong className="text-slate-100">{impact.total} transações</strong> do seu histórico voltarão a aparecer nos relatórios e gráficos.
+                <Trans
+                  i18nKey="settings.reportPeriod.restoreAllNotice"
+                  values={{ count: impact.total }}
+                  components={{ 1: <strong className="text-slate-100" /> }}
+                />
               </span>
             ) : (
               <span>
-                Todo o seu histórico ({impact.total}{' '}
-                {impact.total === 1 ? 'transação' : 'transações'}) está ativo nos relatórios e gráficos.
+                {t('settings.reportPeriod.allActiveNotice', { count: impact.total })}
               </span>
             )}
           </div>
@@ -271,10 +284,12 @@ export default function AccountingPeriodCard() {
 
         <div className="pl-6 text-[11px] text-slate-500 space-y-0.5">
           <p>
-            <strong className="text-slate-400">O que muda:</strong> relatórios, evolução mensal, fluxo por conta e histórico de patrimônio passam a considerar esse recorte.
+            <strong className="text-slate-400">{t('settings.reportPeriod.whatChangesLabel')}</strong>{' '}
+            {t('settings.reportPeriod.whatChangesDesc')}
           </p>
           <p>
-            <strong className="text-slate-400">O que não muda:</strong> saldos das contas, faturas, orçamento e Disponível a Orçar continuam sempre com o histórico completo.
+            <strong className="text-slate-400">{t('settings.reportPeriod.whatStaysLabel')}</strong>{' '}
+            {t('settings.reportPeriod.whatStaysDesc')}
           </p>
         </div>
       </div>
@@ -287,7 +302,7 @@ export default function AccountingPeriodCard() {
             onClick={handleCancelDraft}
             className="btn-ghost py-2 px-3 text-xs text-slate-400 hover:text-slate-200 border border-slate-800"
           >
-            Cancelar
+            {t('common.actions.cancel')}
           </button>
           <button
             type="button"
@@ -296,7 +311,7 @@ export default function AccountingPeriodCard() {
             className="btn-primary py-2 px-4 text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <CalendarCheck className="w-3.5 h-3.5" />
-            <span>{mode === 'all' ? 'Usar todo o histórico' : 'Aplicar data'}</span>
+            <span>{mode === 'all' ? t('settings.reportPeriod.applyAll') : t('settings.reportPeriod.applyDate')}</span>
           </button>
         </div>
       )}

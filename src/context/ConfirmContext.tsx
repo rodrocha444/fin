@@ -1,5 +1,6 @@
 // src/context/ConfirmContext.tsx — Contexto global para Diálogos de Confirmação e Alertas Personalizados
 import React, { createContext, useContext, useState, useCallback, useRef, useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Info, CheckCircle2, Trash2, Copy, Check } from 'lucide-react'
 import { copyToClipboard } from '@/utils/clipboard'
 import Modal from '@/components/atoms/Modal'
@@ -51,6 +52,7 @@ function extractTextFromNode(node: React.ReactNode): string {
 }
 
 export function ConfirmProvider({ children }: { children: React.ReactNode }) {
+  const { t } = useTranslation()
   const [isOpen, setIsOpen] = useState(false)
   const [isAlert, setIsAlert] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -59,10 +61,10 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
   const messageContainerRef = useRef<HTMLDivElement>(null)
 
   const [options, setOptions] = useState<ConfirmOptions>({
-    title: 'Confirmação',
+    title: '',
     message: '',
-    confirmText: 'Confirmar',
-    cancelText: 'Cancelar',
+    confirmText: '',
+    cancelText: '',
     variant: 'danger',
   })
   const [resolver, setResolver] = useState<((value: boolean) => void) | null>(null)
@@ -89,18 +91,18 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
       const parsedOpts: ConfirmOptions =
         typeof opts === 'string'
           ? {
-              title: 'Confirmar Ação',
+              title: t('common.dialog.confirmDefaultTitle'),
               message: opts,
-              confirmText: 'Confirmar',
-              cancelText: 'Cancelar',
+              confirmText: t('common.actions.confirm'),
+              cancelText: t('common.actions.cancel'),
               variant: 'danger',
             }
           : {
-              title: opts.title ?? 'Confirmar Ação',
+              title: opts.title ?? t('common.dialog.confirmDefaultTitle'),
               message: opts.message,
               details: opts.details,
-              confirmText: opts.confirmText ?? 'Confirmar',
-              cancelText: opts.cancelText ?? 'Cancelar',
+              confirmText: opts.confirmText ?? t('common.actions.confirm'),
+              cancelText: opts.cancelText ?? t('common.actions.cancel'),
               variant: opts.variant ?? 'danger',
               countdownSeconds: opts.countdownSeconds,
               requireTextMatch: opts.requireTextMatch,
@@ -116,23 +118,23 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
       setResolver(() => resolve)
       setIsOpen(true)
     })
-  }, [])
+  }, [t])
 
   const showAlert = useCallback((opts: AlertOptions | string): Promise<void> => {
     return new Promise(resolve => {
       const parsedOpts: ConfirmOptions =
         typeof opts === 'string'
           ? {
-              title: 'Aviso',
+              title: t('common.dialog.alertDefaultTitle'),
               message: opts,
-              confirmText: 'OK',
+              confirmText: t('common.actions.ok'),
               variant: 'info',
             }
           : {
-              title: opts.title ?? 'Aviso',
+              title: opts.title ?? t('common.dialog.alertDefaultTitle'),
               message: opts.message,
               details: opts.details,
-              confirmText: opts.buttonText ?? 'OK',
+              confirmText: opts.buttonText ?? t('common.actions.ok'),
               variant: opts.variant ?? 'info',
             }
 
@@ -144,7 +146,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
       setResolver(() => () => resolve())
       setIsOpen(true)
     })
-  }, [])
+  }, [t])
 
   const requiredText = options.requireTextMatch?.trim() ?? ''
   const isTextMatchRequired = !isAlert && requiredText.length > 0
@@ -175,7 +177,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
     
     const parts = [baseText]
     if (options.details && !baseText.includes(options.details.trim())) {
-      parts.push(`Detalhes: ${options.details.trim()}`)
+      parts.push(`${t('common.dialog.detailsPrefix')}: ${options.details.trim()}`)
     }
 
     const fullText = parts.filter(Boolean).join('\n\n').trim()
@@ -270,17 +272,17 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
                   ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300 shadow-sm shadow-emerald-950/20'
                   : 'bg-slate-800/80 hover:bg-slate-800 border-slate-700/80 text-slate-300 active:bg-slate-700'
               }`}
-              title="Copiar mensagem para a área de transferência"
+              title={t('common.dialog.copyTooltip')}
             >
               {copied ? (
                 <>
                   <Check className="w-4 h-4 text-emerald-400" />
-                  <span className="text-emerald-300 font-semibold">Copiado para a área de transferência!</span>
+                  <span className="text-emerald-300 font-semibold">{t('common.dialog.copiedClipboard')}</span>
                 </>
               ) : (
                 <>
                   <Copy className="w-4 h-4 text-slate-400" />
-                  <span>{isErrorOrWarning ? 'Copiar descrição de erro' : 'Copiar mensagem'}</span>
+                  <span>{isErrorOrWarning ? t('common.dialog.copyError') : t('common.dialog.copyMessage')}</span>
                 </>
               )}
             </button>
@@ -290,7 +292,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
           {isTextMatchRequired && (
             <div className="space-y-2 pt-1">
               <label className="block text-xs text-slate-300 leading-relaxed">
-                {options.requireTextLabel || 'Para confirmar, digite:'}{' '}
+                {options.requireTextLabel || t('common.dialog.typeToConfirm')}{' '}
                 <span className="font-mono font-semibold text-rose-300 bg-rose-950/50 border border-rose-500/30 px-1.5 py-0.5 rounded select-all">
                   {requiredText}
                 </span>
@@ -326,10 +328,10 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
               <div className="flex items-center justify-between text-[11px] text-slate-400">
                 <span className="flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-                  Tempo de segurança para confirmação
+                  {t('common.dialog.safetyTimer')}
                 </span>
                 <span className="font-mono font-bold text-amber-400">
-                  {countdown > 0 ? `${countdown}s restantes` : 'Liberado para confirmar'}
+                  {countdown > 0 ? t('common.dialog.secondsRemaining', { count: countdown }) : t('common.dialog.readyToConfirm')}
                 </span>
               </div>
               <div className="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
@@ -350,7 +352,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
                 onClick={handleCancel}
                 className="btn-secondary flex-1 py-2.5 text-xs sm:text-sm font-medium"
               >
-                {options.cancelText || 'Cancelar'}
+                {options.cancelText || t('common.actions.cancel')}
               </button>
             )}
 
@@ -366,8 +368,8 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
               }`}
             >
               {countdown > 0
-                ? `${options.confirmText || 'Confirmar'} (${countdown}s)`
-                : (options.confirmText || 'Confirmar')}
+                ? `${options.confirmText || t('common.actions.confirm')} (${countdown}s)`
+                : (options.confirmText || t('common.actions.confirm'))}
             </button>
           </div>
         </div>

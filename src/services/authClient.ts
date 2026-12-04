@@ -6,6 +6,7 @@ import {
   isNativeApp,
   setMobileAuthToken,
 } from '@/utils/platform'
+import { getAppLanguage } from '@/utils/localePreferences'
 
 function resolveAuthBaseUrl(): string | undefined {
   const apiBase = getApiBaseUrl()
@@ -21,6 +22,9 @@ export const authClient = createAuthClient({
     auth: {
       type: 'Bearer',
       token: () => getMobileAuthToken() ?? undefined,
+    },
+    onRequest: (ctx) => {
+      ctx.headers.set('X-App-Language', getAppLanguage())
     },
     onSuccess: (ctx) => {
       if (isNativeApp()) {

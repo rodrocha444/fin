@@ -1,5 +1,6 @@
 import { toMonthKey, calculateActivityByCategory } from './budget'
-import { isInitialSetupCategory, formatCurrency } from '@/utils/format'
+import { isInitialSetupCategory, formatCurrency, formatDate } from '@/utils/format'
+import i18n from '@/i18n'
 import type { AccountingRegime } from '@/utils/accountingRegime'
 import type {
   Transaction,
@@ -47,14 +48,20 @@ export function computeUncategorizedIssue(
   return {
     id: 'uncategorized_txs',
     ruleId: 'uncategorized_transactions',
-    title: `${uncategorized.length} ${uncategorized.length === 1 ? 'transação sem categoria' : 'transações sem categoria'}`,
-    description: 'Defina a categoria para manter seus relatórios e orçamento precisos.',
+    title: i18n.t('budget.issues.uncategorizedTitle', { count: uncategorized.length }),
+    description: i18n.t('budget.issues.uncategorizedDesc'),
     severity: 'warning',
     count: uncategorized.length,
     items: uncategorized.map(t => ({
       id: t.id!,
-      title: t.payee || (t.type === 'transfer' ? 'Transferência' : t.type === 'income' ? 'Renda' : 'Despesa'),
-      subtitle: new Date(t.date).toLocaleDateString('pt-BR'),
+      title:
+        t.payee ||
+        (t.type === 'transfer'
+          ? i18n.t('budget.issues.fallbackTransfer')
+          : t.type === 'income'
+            ? i18n.t('budget.issues.fallbackIncome')
+            : i18n.t('budget.issues.fallbackExpense')),
+      subtitle: formatDate(t.date),
       amount: t.amount,
       type: t.type,
       data: t,
@@ -99,7 +106,11 @@ export function computeOverspentIssue(
       overspent.push({
         id: catId,
         title: cat.name,
-        subtitle: `Orçado: ${formatCurrency(budgeted)} | Gasto: ${formatCurrency(spent)} (Falta cobrir ${formatCurrency(excess)})`,
+        subtitle: i18n.t('budget.issues.overspentItemSubtitle', {
+          budgeted: formatCurrency(budgeted),
+          spent: formatCurrency(spent),
+          excess: formatCurrency(excess),
+        }),
         amount: excess,
       })
     }
@@ -110,8 +121,13 @@ export function computeOverspentIssue(
   return {
     id: 'overspent_categories',
     ruleId: 'overspent_categories',
-    title: `${overspent.length} ${overspent.length === 1 ? 'categoria estourada' : 'categorias estouradas'} neste mês`,
-    description: `Os gastos da fatura/mês ultrapassaram o valor orçado (${regime === 'accrual' ? 'Competência' : 'Faturas/Caixa'}).`,
+    title: i18n.t('budget.issues.overspentTitle', { count: overspent.length }),
+    description: i18n.t('budget.issues.overspentDesc', {
+      regime:
+        regime === 'accrual'
+          ? i18n.t('budget.regime.accrualLabel')
+          : i18n.t('budget.regime.cashLabel'),
+    }),
     severity: 'error',
     count: overspent.length,
     items: overspent,

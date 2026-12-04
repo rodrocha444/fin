@@ -2,6 +2,8 @@ import { useState, useEffect, useMemo } from 'react'
 import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
+import type { TFunction } from 'i18next'
+import { useTranslation } from 'react-i18next'
 import { Split, Plus, Trash2, CheckCircle2, CreditCard, ArrowLeftRight, Info } from 'lucide-react'
 import { format } from 'date-fns'
 import { useFinancialData } from '@/context/FinancialDataContext'
@@ -37,23 +39,30 @@ interface SplitRow {
   notes: string
 }
 
-const schema = z.object({
-  date: z.string().min(1, 'Data obrigatória'),
-  payee: z.string().optional(),
-  amount: z.coerce.number().positive('Valor deve ser positivo'),
-  accountId: z.string().min(1, 'Conta obrigatória'),
-  categoryId: z.string().optional(),
-  notes: z.string().optional(),
-  transferAccountId: z.string().optional(),
-  installmentCount: z.coerce.number().int('Quantidade de parcelas deve ser um número inteiro').min(2, 'Mínimo de 2 parcelas').max(120, 'Máximo de 120 parcelas').optional(),
-})
+function createTransactionSchema(t: TFunction) {
+  return z.object({
+    date: z.string().min(1, t('transactions.form.validationDateRequired')),
+    payee: z.string().optional(),
+    amount: z.coerce.number().positive(t('transactions.form.validationAmountPositive')),
+    accountId: z.string().min(1, t('transactions.form.validationAccountRequired')),
+    categoryId: z.string().optional(),
+    notes: z.string().optional(),
+    transferAccountId: z.string().optional(),
+    installmentCount: z.coerce
+      .number()
+      .int(t('transactions.form.validationInstallmentInt'))
+      .min(2, t('transactions.form.validationInstallmentMin'))
+      .max(120, t('transactions.form.validationInstallmentMax'))
+      .optional(),
+  })
+}
 
-type FormData = z.infer<typeof schema>
+type FormData = z.infer<ReturnType<typeof createTransactionSchema>>
 
-const MODE_CONFIG: Record<TxMode, { label: string; color: string; activeBg: string }> = {
-  expense:     { label: 'Despesa',       color: 'text-rose-300',    activeBg: 'border-rose-600/40 bg-rose-600/20' },
-  income:      { label: 'Renda',         color: 'text-emerald-300', activeBg: 'border-emerald-600/40 bg-emerald-600/20' },
-  transfer:    { label: 'Transferência', color: 'text-sky-300',     activeBg: 'border-sky-600/40 bg-sky-600/20' },
+const MODE_STYLE: Record<TxMode, { color: string; activeBg: string }> = {
+  expense:  { color: 'text-rose-300',    activeBg: 'border-rose-600/40 bg-rose-600/20' },
+  income:   { color: 'text-emerald-300', activeBg: 'border-emerald-600/40 bg-emerald-600/20' },
+  transfer: { color: 'text-sky-300',     activeBg: 'border-sky-600/40 bg-sky-600/20' },
 }
 
 interface TransactionFormProps {
@@ -105,6 +114,8 @@ export default function TransactionForm({
   defaultPayee,
   defaultNotes,
 }: TransactionFormProps) {
+  const { t } = useTranslation()
+  const schema = useMemo(() => createTransactionSchema(t), [t])
   const isEdit = !!transaction
   const isExistingInstallment = !!transaction?.installmentGroupId
   // Uma transação que faz parte de um split nunca pode ser editada isoladamente
@@ -323,13 +334,13 @@ export default function TransactionForm({
     if (offBudgetAccs.length > 0) {
       return {
         groups: [
-          { label: 'No Orçamento', options: onBudgetAccs.map(a => ({ value: a.id ?? '', label: a.name })) },
-          { label: 'Fora do Orçamento', options: offBudgetAccs.map(a => ({ value: a.id ?? '', label: a.name })) },
+          { label: t('transactions.form.groupOnBudget'), options: onBudgetAccs.map(a => ({ value: a.id ?? '', label: a.name })) },
+          { label: t('transactions.form.groupOffBudget'), options: offBudgetAccs.map(a => ({ value: a.id ?? '', label: a.name })) },
         ].filter(g => g.options.length > 0),
       }
     }
     return { options: accounts.map(a => ({ value: a.id ?? '', label: a.name })) }
-  }, [accounts])
+  }, [accounts, t])
 
   const isInstallment = (mode === 'expense' && expensePaymentType === 'installment') || isExistingInstallment
 
@@ -393,7 +404,14 @@ export default function TransactionForm({
       const txDate = new Date(data.date + 'T12:00:00')
       const isOffBudgetAccount = fromAccount?.type === 'off_budget'
       const selectedCat = categories?.find(c => c.id === data.categoryId)
-      const finalPayee = data.payee?.trim() || selectedCat?.name || (mode === 'transfer' ? 'Transferência' : mode === 'income' ? 'Renda' : 'Despesa')
+      const finalPayee =
+        data.payee?.trim() ||
+        selectedCat?.name ||
+        (mode === 'transfer'
+          ? t('transactions.modes.transfer')
+          : mode === 'income'
+            ? t('transactions.modes.income')
+            : t('transactions.modes.expense'))
       const catId = (mode !== 'transfer' && isOffBudgetAccount)
         ? undefined
         : (data.categoryId && data.categoryId.trim() !== '' ? data.categoryId : undefined)
@@ -407,8 +425,8 @@ export default function TransactionForm({
         // Validação de divisões no modo rateio
         if (validSplits.length < 2) {
           await showAlert({
-            title: 'Divisão de Categorias',
-            message: 'Adicione pelo menos 2 categorias com valores maiores que zero para dividir a transação.',
+            title: t('transactions.form.alertSplitMinTitle'),
+            message: t('transactions.form.alertSplitMinMsg'),
             variant: 'warning',
           })
           return
@@ -418,8 +436,12 @@ export default function TransactionForm({
         const diff = Math.abs(sumSplits - effectiveTotal)
         if (diff >= 0.01) {
           await showAlert({
-            title: 'Divergência nos Valores',
-            message: `A soma das divisões (${formatCurrency(sumSplits)}) deve ser exatamente igual ao valor total (${formatCurrency(effectiveTotal)}).\n\nDiferença: ${formatCurrency(remainingToDistribute)}`,
+            title: t('transactions.form.alertSplitDiffTitle'),
+            message: t('transactions.form.alertSplitDiffMsg', {
+              sum: formatCurrency(sumSplits),
+              total: formatCurrency(effectiveTotal),
+              diff: formatCurrency(remainingToDistribute),
+            }),
             variant: 'warning',
           })
           return
@@ -510,16 +532,16 @@ export default function TransactionForm({
       } else if (mode === 'transfer') {
         if (!data.transferAccountId) {
           await showAlert({
-            title: 'Conta destino obrigatória',
-            message: 'Selecione a conta de destino da transferência.',
+            title: t('transactions.form.alertDestRequiredTitle'),
+            message: t('transactions.form.alertDestRequiredMsg'),
             variant: 'warning',
           })
           return
         }
         if (data.accountId === data.transferAccountId) {
           await showAlert({
-            title: 'Contas iguais',
-            message: 'A conta de origem e a conta de destino não podem ser a mesma.',
+            title: t('transactions.form.alertSameAccountTitle'),
+            message: t('transactions.form.alertSameAccountMsg'),
             variant: 'warning',
           })
           return
@@ -527,8 +549,8 @@ export default function TransactionForm({
 
         if (isOffBudgetOutflow && !catId) {
           await showAlert({
-            title: 'Categoria obrigatória',
-            message: 'Transferências para contas fora do orçamento retiram dinheiro do orçamento e exigem uma categoria de despesa.',
+            title: t('transactions.form.alertCategoryRequiredTitle'),
+            message: t('transactions.form.alertOutflowCatMsg'),
             variant: 'warning',
           })
           return
@@ -536,8 +558,8 @@ export default function TransactionForm({
 
         if (isOffBudgetInflow && !catId) {
           await showAlert({
-            title: 'Categoria obrigatória',
-            message: 'Transferências vindas de contas fora do orçamento adicionam dinheiro ao orçamento e exigem uma categoria de renda.',
+            title: t('transactions.form.alertCategoryRequiredTitle'),
+            message: t('transactions.form.alertInflowCatMsg'),
             variant: 'warning',
           })
           return
@@ -616,8 +638,8 @@ export default function TransactionForm({
     } catch (err: any) {
       console.error('Erro ao salvar transação:', err)
       await showAlert({
-        title: 'Erro ao Salvar',
-        message: err.message || 'Ocorreu um erro ao salvar a transação.',
+        title: t('transactions.form.saveErrorTitle'),
+        message: err.message || t('transactions.form.saveErrorFallback'),
         variant: 'danger',
       })
     }
@@ -632,26 +654,29 @@ export default function TransactionForm({
         <div>
           <h2 className="font-semibold text-slate-100 text-base sm:text-lg">
             {isExistingInstallment
-              ? `Editar Parcela ${transaction.installmentNumber} de ${transaction.installmentTotal}`
+              ? t('transactions.form.titleEditInstallment', {
+                  num: transaction.installmentNumber,
+                  total: transaction.installmentTotal,
+                })
               : isExistingSplit || isExistingGroupSplit
-                ? 'Editar transação dividida'
+                ? t('transactions.form.titleEditSplit')
                 : isSplit
-                  ? (isInstallment ? 'Nova compra parcelada dividida' : 'Nova transação dividida')
+                  ? (isInstallment ? t('transactions.form.titleNewInstallmentSplit') : t('transactions.form.titleNewSplit'))
                   : isEdit
-                    ? 'Editar transação'
-                    : 'Nova transação'}
+                    ? t('transactions.form.titleEdit')
+                    : t('transactions.form.titleNew')}
           </h2>
           {isExistingInstallment && (
             <p className="text-xs text-violet-400 mt-0.5 font-normal">
-              Compra parcelada no cartão
+              {t('transactions.form.subtitleInstallmentCard')}
             </p>
           )}
           {isSplit && (
             <p className="text-xs text-indigo-400 mt-0.5 flex items-center gap-1 font-normal">
               <Split className="w-3 h-3" />
               {isExistingSplit || isExistingGroupSplit
-                ? `Todas as ${splits.length} partes do rateio`
-                : `Rateio entre ${splits.length} categorias`}
+                ? t('transactions.form.subtitleEditSplits', { count: splits.length })
+                : t('transactions.form.subtitleNewSplits', { count: splits.length })}
             </p>
           )}
         </div>
@@ -662,7 +687,7 @@ export default function TransactionForm({
         {/* Seletor de tipo principal */}
         <div className="px-5 pt-4 pb-1 space-y-2 flex-shrink-0">
           <div className="flex gap-1.5">
-            {(Object.entries(MODE_CONFIG) as [TxMode, typeof MODE_CONFIG[TxMode]][]).map(([m, cfg]) => (
+            {(Object.entries(MODE_STYLE) as [TxMode, typeof MODE_STYLE[TxMode]][]).map(([m, cfg]) => (
               <button
                 key={m}
                 type="button"
@@ -675,7 +700,7 @@ export default function TransactionForm({
                   mode === m ? `${cfg.activeBg} ${cfg.color}` : 'border-slate-700 text-slate-500 hover:border-slate-600 disabled:opacity-40'
                 }`}
               >
-                {cfg.label}
+                {t(`transactions.modes.${m}`)}
               </button>
             ))}
           </div>
@@ -693,7 +718,7 @@ export default function TransactionForm({
                     : 'text-slate-400 hover:text-slate-200 disabled:opacity-40 disabled:hover:text-slate-400'
                 }`}
               >
-                À vista
+                {t('transactions.form.singlePayment')}
               </button>
               <button
                 type="button"
@@ -707,7 +732,7 @@ export default function TransactionForm({
                     : 'text-slate-400 hover:text-slate-200 disabled:opacity-40 disabled:hover:text-slate-400'
                 }`}
               >
-                Parcelado
+                {t('transactions.form.installmentPayment')}
               </button>
             </div>
           )}
@@ -720,7 +745,7 @@ export default function TransactionForm({
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label className="label mb-0">
-                {isInstallment ? 'Data da compra (1ª parcela)' : 'Data'}
+                {isInstallment ? t('transactions.form.dateInstallmentLabel') : t('transactions.form.dateLabel')}
               </label>
               {selectedDate !== todayStr && (
                 <button
@@ -731,7 +756,7 @@ export default function TransactionForm({
                   }}
                   className="text-[11px] text-indigo-400 hover:text-indigo-300 font-medium transition-colors cursor-pointer"
                 >
-                  Usar hoje
+                  {t('transactions.form.useToday')}
                 </button>
               )}
             </div>
@@ -754,10 +779,12 @@ export default function TransactionForm({
             <div className="flex items-center justify-between mb-1.5">
               <label className="label !mb-0">
                 {isInstallment
-                  ? (installmentAmountType === 'total' ? 'Valor total da compra' : 'Valor por parcela')
+                  ? (installmentAmountType === 'total'
+                      ? t('transactions.form.amountTotalPurchase')
+                      : t('transactions.form.amountPerInstallment'))
                   : isSplit
-                    ? 'Valor total da transação'
-                    : 'Valor'}
+                    ? t('transactions.form.amountTotalTx')
+                    : t('transactions.form.amountLabel')}
               </label>
 
               {/* Seletor de Tipo de Valor para Parcelamento */}
@@ -772,7 +799,7 @@ export default function TransactionForm({
                         : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    Valor total
+                    {t('transactions.form.toggleTotal')}
                   </button>
                   <button
                     type="button"
@@ -783,7 +810,7 @@ export default function TransactionForm({
                         : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    Por parcela
+                    {t('transactions.form.togglePerParcel')}
                   </button>
                 </div>
               )}
@@ -806,12 +833,21 @@ export default function TransactionForm({
             {isInstallment && watchAmount > 0 && watchInstallmentCount && watchInstallmentCount >= 2 && (
               <div className="mt-1.5 p-2.5 bg-violet-950/30 border border-violet-800/40 rounded-xl flex items-center justify-between text-xs">
                 <span className="text-violet-300 font-medium">
-                  {installmentAmountType === 'total' ? 'Divisão das parcelas:' : 'Total calculado da compra:'}
+                  {installmentAmountType === 'total'
+                    ? t('transactions.form.installmentBreakdownLabel')
+                    : t('transactions.form.installmentTotalCalcLabel')}
                 </span>
                 <span className="text-violet-200 font-bold tabular-nums">
                   {installmentAmountType === 'total'
-                    ? `${watchInstallmentCount}x de ${formatCurrency(watchAmount / watchInstallmentCount)}`
-                    : `${watchInstallmentCount}x de ${formatCurrency(watchAmount)} = ${formatCurrency(watchAmount * watchInstallmentCount)}`}
+                    ? t('transactions.form.installmentBreakdownValue', {
+                        count: watchInstallmentCount,
+                        amount: formatCurrency(watchAmount / watchInstallmentCount),
+                      })
+                    : t('transactions.form.installmentTotalValue', {
+                        count: watchInstallmentCount,
+                        parcel: formatCurrency(watchAmount),
+                        total: formatCurrency(watchAmount * watchInstallmentCount),
+                      })}
                 </span>
               </div>
             )}
@@ -823,22 +859,22 @@ export default function TransactionForm({
           <div>
             <label className="label">
               {mode === 'transfer'
-                ? 'Descrição da transferência'
+                ? t('transactions.form.descTransferLabel')
                 : isInstallment
-                  ? 'Descrição da compra'
-                  : 'Descrição'}
+                  ? t('transactions.form.descPurchaseLabel')
+                  : t('transactions.form.descLabel')}
             </label>
             <input
               {...register('payee')}
               className="input-base"
               placeholder={
                 mode === 'transfer'
-                  ? 'Ex: Pagamento de fatura, TED, Pix…'
+                  ? t('transactions.form.placeholderTransfer')
                   : isInstallment
-                    ? 'Ex: Notebook, Smartphone, Geladeira…'
+                    ? t('transactions.form.placeholderInstallment')
                     : mode === 'income'
-                      ? 'Ex: Salário, Freelance, Rendimentos…'
-                      : 'Ex: Supermercado, Restaurante, Combustível…'
+                      ? t('transactions.form.placeholderIncome')
+                      : t('transactions.form.placeholderExpense')
               }
               autoComplete="off"
             />
@@ -847,7 +883,9 @@ export default function TransactionForm({
 
           {/* Conta */}
           <div>
-            <label className="label">{mode === 'transfer' ? 'Conta origem' : 'Conta'}</label>
+            <label className="label">
+              {mode === 'transfer' ? t('transactions.form.sourceAccountLabel') : t('transactions.form.accountLabel')}
+            </label>
             <Controller
               name="accountId"
               control={control}
@@ -856,7 +894,7 @@ export default function TransactionForm({
                   value={field.value ?? ''}
                   onChange={val => field.onChange(val)}
                   onBlur={field.onBlur}
-                  placeholder="Selecione…"
+                  placeholder={t('common.actions.select')}
                   options={accountSelectData.options}
                   groups={accountSelectData.groups}
                 />
@@ -868,7 +906,7 @@ export default function TransactionForm({
           {/* Conta destino */}
           {mode === 'transfer' && (
             <div>
-              <label className="label">Conta destino</label>
+              <label className="label">{t('transactions.form.destAccountLabel')}</label>
               <Controller
                 name="transferAccountId"
                 control={control}
@@ -877,7 +915,7 @@ export default function TransactionForm({
                     value={field.value ?? ''}
                     onChange={val => field.onChange(val || undefined)}
                     onBlur={field.onBlur}
-                    placeholder="Selecione…"
+                    placeholder={t('common.actions.select')}
                     options={accountSelectData.options}
                     groups={accountSelectData.groups}
                   />
@@ -889,14 +927,14 @@ export default function TransactionForm({
           {/* Parcelas */}
           {isInstallment && (
             <div>
-              <label className="label">Quantidade de parcelas</label>
+              <label className="label">{t('transactions.form.installmentCountLabel')}</label>
               <input
                 {...register('installmentCount')}
                 type="number"
                 step="1"
                 min="2"
                 max="120"
-                placeholder="Ex: 2, 3, 6, 12…"
+                placeholder={t('transactions.form.installmentCountPlaceholder')}
                 className="input-base"
               />
               {errors.installmentCount && (
@@ -910,16 +948,16 @@ export default function TransactionForm({
             fromAccount?.type === 'off_budget' ? (
               <div className="p-3 bg-slate-900/50 rounded-xl border border-slate-800 text-xs text-slate-400 space-y-1">
                 <p className="font-medium text-slate-300">
-                  Conta Fora do Orçamento
+                  {t('transactions.form.offBudgetCardTitle')}
                 </p>
                 <p className="text-[11px] text-slate-500 leading-relaxed">
-                  Esta conta é de rastreamento patrimonial. Lançamentos aqui ajustam diretamente o saldo da conta e não utilizam categorias do orçamento operacional.
+                  {t('transactions.form.offBudgetCardDesc')}
                 </p>
               </div>
             ) : (
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <label className="label mb-0">Categoria</label>
+                  <label className="label mb-0">{t('transactions.form.categoryLabel')}</label>
                   <button
                     type="button"
                     onClick={handleToggleSplit}
@@ -930,7 +968,7 @@ export default function TransactionForm({
                     }`}
                   >
                     <Split className="w-3.5 h-3.5" />
-                    {isSplit ? 'Dividindo em categorias' : 'Dividir em categorias'}
+                    {isSplit ? t('transactions.form.splittingActive') : t('transactions.form.splitButton')}
                   </button>
                 </div>
 
@@ -943,7 +981,7 @@ export default function TransactionForm({
                       value={field.value ?? ''}
                       onChange={val => field.onChange(val || undefined)}
                       onBlur={field.onBlur}
-                      emptyOptionLabel="Sem categoria"
+                      emptyOptionLabel={t('transactions.form.uncategorizedOption')}
                       groups={categorySelectGroups}
                     />
                   )}
@@ -954,14 +992,14 @@ export default function TransactionForm({
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-indigo-300 flex items-center gap-1.5">
                       <Split className="w-4 h-4" />
-                      Divisões ({splits.length})
+                      {t('transactions.form.splitsTitle', { count: splits.length })}
                     </span>
                     <button
                       type="button"
                       onClick={handleAddSplit}
                       className="text-xs text-indigo-400 hover:text-indigo-200 font-semibold flex items-center gap-1 bg-indigo-950/60 border border-indigo-800/60 px-2 py-1 rounded-lg active:scale-95 transition-all"
                     >
-                      <Plus className="w-3.5 h-3.5" /> Adicionar Categoria
+                      <Plus className="w-3.5 h-3.5" /> {t('transactions.form.addSplitCategory')}
                     </button>
                   </div>
 
@@ -970,14 +1008,14 @@ export default function TransactionForm({
                       <div key={split.id} className="p-3 rounded-xl bg-slate-900/90 border border-slate-800/90 space-y-2">
                         <div className="flex items-center justify-between">
                           <span className="text-[11px] font-semibold text-slate-400">
-                            Divisão #{idx + 1}
+                            {t('transactions.form.splitRowTitle', { index: idx + 1 })}
                           </span>
                           {splits.length > 2 && (
                             <button
                               type="button"
                               onClick={() => handleRemoveSplit(split.id)}
                               className="text-slate-500 hover:text-rose-400 p-1 rounded-lg hover:bg-rose-950/30 transition-colors"
-                              title="Remover esta categoria"
+                              title={t('transactions.form.removeSplitTitle')}
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -988,7 +1026,7 @@ export default function TransactionForm({
                           <Select
                             value={split.categoryId}
                             onChange={val => handleUpdateSplit(split.id, { categoryId: val })}
-                            emptyOptionLabel="Sem categoria"
+                            emptyOptionLabel={t('transactions.form.uncategorizedOption')}
                             groups={categorySelectGroups}
                             size="sm"
                             triggerClassName="min-h-[44px]"
@@ -997,14 +1035,16 @@ export default function TransactionForm({
                           <PriceInput
                             value={split.amount}
                             onChange={val => handleUpdateSplit(split.id, { amount: val })}
-                            placeholder="R$ 0,00"
                           />
                         </div>
 
                         {/* Dica da parcela correspondente */}
                         {isInstallment && watchInstallmentCount && watchInstallmentCount >= 2 && split.amount > 0 && (
                           <p className="text-[10px] text-violet-300/80 font-medium">
-                            {watchInstallmentCount}x de ~{formatCurrency(split.amount / watchInstallmentCount)}/mês
+                            {t('transactions.form.splitInstallmentHint', {
+                              count: watchInstallmentCount,
+                              amount: formatCurrency(split.amount / watchInstallmentCount),
+                            })}
                           </p>
                         )}
 
@@ -1012,7 +1052,7 @@ export default function TransactionForm({
                           type="text"
                           value={split.notes}
                           onChange={e => handleUpdateSplit(split.id, { notes: e.target.value })}
-                          placeholder="Nota específica para esta divisão (opcional)"
+                          placeholder={t('transactions.form.splitNotePlaceholder')}
                           className="input-base text-[11px] py-1.5"
                           autoComplete="off"
                         />
@@ -1023,7 +1063,7 @@ export default function TransactionForm({
                   {/* Painel de conferência de saldo restante */}
                   <div className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 text-xs">
                     <div className="flex items-center gap-2">
-                      <span className="text-slate-400">Distribuído:</span>
+                      <span className="text-slate-400">{t('transactions.form.distributedLabel')}</span>
                       <strong className="text-slate-200 tabular-nums">{formatCurrency(sumSplits)}</strong>
                       <span className="text-slate-600">/ {formatCurrency(effectiveTotalAmount)}</span>
                     </div>
@@ -1031,21 +1071,24 @@ export default function TransactionForm({
                     <div className="flex items-center justify-between sm:justify-end gap-2">
                       {Math.abs(remainingToDistribute) < 0.009 ? (
                         <span className="text-emerald-400 font-semibold flex items-center gap-1">
-                          <CheckCircle2 className="w-3.5 h-3.5" /> 100% Distribuído
+                          <CheckCircle2 className="w-3.5 h-3.5" /> {t('transactions.form.distributedComplete')}
                         </span>
                       ) : (
                         <div className="flex items-center gap-2">
                           <span className={`font-semibold tabular-nums ${remainingToDistribute > 0 ? 'text-amber-400' : 'text-rose-400'}`}>
-                            {remainingToDistribute > 0 ? 'Falta:' : 'Excedeu:'} {formatCurrency(Math.abs(remainingToDistribute))}
+                            {remainingToDistribute > 0
+                              ? t('transactions.form.remainingShort')
+                              : t('transactions.form.exceededShort')}{' '}
+                            {formatCurrency(Math.abs(remainingToDistribute))}
                           </span>
                           {remainingToDistribute > 0 && (
                             <button
                               type="button"
                               onClick={() => handleFillRemaining()}
                               className="px-2 py-1 rounded-md bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-bold shadow-sm transition-all active:scale-95"
-                              title="Preencher restante na última divisão"
+                              title={t('transactions.form.fillRemainingTitle')}
                             >
-                              Preencher restante
+                              {t('transactions.form.fillRemainingBtn')}
                             </button>
                           )}
                         </div>
@@ -1061,9 +1104,9 @@ export default function TransactionForm({
               <div className="flex items-center justify-between">
                 <label className="label !mb-0 flex items-center gap-1.5 font-semibold text-slate-200 text-xs">
                   <Info className="w-3.5 h-3.5 text-sky-400" />
-                  <span>Categoria do Orçamento</span>
+                  <span>{t('transactions.form.budgetCategoryLabel')}</span>
                   <span className="text-[10px] font-bold text-amber-300 px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/30">
-                    Obrigatória
+                    {t('transactions.form.requiredBadge')}
                   </span>
                 </label>
                 <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
@@ -1071,14 +1114,12 @@ export default function TransactionForm({
                     ? 'text-rose-400 bg-rose-950/40 border-rose-800/40'
                     : 'text-emerald-400 bg-emerald-950/40 border-emerald-800/40'
                 }`}>
-                  {isOffBudgetOutflow ? 'Saída do Orçamento' : 'Entrada no Orçamento'}
+                  {isOffBudgetOutflow ? t('transactions.form.outflowBadge') : t('transactions.form.inflowBadge')}
                 </span>
               </div>
 
               <p className="text-[11px] text-slate-300 leading-relaxed bg-slate-900/60 p-2.5 rounded-xl border border-slate-800">
-                {isOffBudgetOutflow
-                  ? '💡 Como você está enviando dinheiro para uma conta fora do orçamento (ex: investimentos ou patrimônio), escolha o envelope de despesa correspondente (ex: Aporte ou Investimentos).'
-                  : '💡 Como este recurso está vindo de fora do orçamento para sua conta do dia a dia, escolha a categoria de renda para somá-lo ao seu Disponível a Orçar.'}
+                {isOffBudgetOutflow ? t('transactions.form.outflowHint') : t('transactions.form.inflowHint')}
               </p>
 
               <Controller
@@ -1089,7 +1130,7 @@ export default function TransactionForm({
                     value={field.value ?? ''}
                     onChange={val => field.onChange(val || undefined)}
                     onBlur={field.onBlur}
-                    placeholder="Selecione uma categoria…"
+                    placeholder={t('transactions.form.selectCategoryPlaceholder')}
                     groups={categorySelectGroups}
                   />
                 )}
@@ -1107,32 +1148,32 @@ export default function TransactionForm({
                 {toAccount?.type === 'credit_card' ? (
                   <>
                     <CreditCard className="w-4 h-4 text-indigo-400 flex-shrink-0" />
-                    <span className="text-slate-100">Pagamento de Fatura de Cartão</span>
+                    <span className="text-slate-100">{t('transactions.form.cardPaymentTitle')}</span>
                   </>
                 ) : fromAccount?.type === 'credit_card' ? (
                   <>
                     <CreditCard className="w-4 h-4 text-amber-400 flex-shrink-0" />
-                    <span className="text-slate-100">Saque / Movimentação do Cartão</span>
+                    <span className="text-slate-100">{t('transactions.form.cardAdvanceTitle')}</span>
                   </>
                 ) : fromAccount?.type === 'off_budget' && toAccount?.type === 'off_budget' ? (
                   <>
                     <ArrowLeftRight className="w-4 h-4 text-slate-400 flex-shrink-0" />
-                    <span className="text-slate-100">Transferência Externa</span>
+                    <span className="text-slate-100">{t('transactions.form.externalTransferTitle')}</span>
                   </>
                 ) : (
                   <>
                     <ArrowLeftRight className="w-4 h-4 text-indigo-400 flex-shrink-0" />
-                    <span className="text-slate-100">Transferência Interna entre Contas</span>
+                    <span className="text-slate-100">{t('transactions.form.internalTransferTitle')}</span>
                   </>
                 )}
               </div>
 
               <p className="text-[11px] text-slate-400 leading-relaxed">
                 {toAccount?.type === 'credit_card'
-                  ? 'Esta transferência quita a fatura do cartão com o saldo da sua conta corrente. Não requer categoria nem consome envelopes, pois suas compras já foram orçadas no momento da compra.'
+                  ? t('transactions.form.cardPaymentDesc')
                   : fromAccount?.type === 'off_budget' && toAccount?.type === 'off_budget'
-                  ? 'Movimentação entre contas externas ao orçamento. Não altera o saldo do dia a dia e não requer categoria.'
-                  : 'O dinheiro permanece dentro das suas contas operacionais. Não altera o total global do orçamento e não requer categoria.'}
+                  ? t('transactions.form.externalTransferDesc')
+                  : t('transactions.form.internalTransferDesc')}
               </p>
             </div>
           )}
@@ -1141,20 +1182,20 @@ export default function TransactionForm({
           <div className="space-y-2.5 pt-2">
             <div className="flex gap-2.5">
               <button type="button" onClick={onClose} disabled={isSubmitting || isDeleting} className="btn-secondary flex-1 py-3">
-                Cancelar
+                {t('common.actions.cancel')}
               </button>
               <button type="submit" disabled={isSubmitting || isDeleting} className="btn-primary flex-1 py-3 font-semibold shadow-md">
                 {isSubmitting
-                  ? 'Salvando…'
+                  ? t('common.actions.saving')
                   : isExistingInstallment
-                    ? 'Salvar compra parcelada'
+                    ? t('transactions.form.saveInstallmentBtn')
                     : isExistingSplit
-                      ? 'Salvar transação dividida'
+                      ? t('transactions.form.saveSplitBtn')
                       : isSplit
-                        ? 'Salvar transação dividida'
+                        ? t('transactions.form.saveSplitBtn')
                         : isEdit
-                          ? 'Salvar alterações'
-                          : 'Salvar'}
+                          ? t('transactions.form.saveChangesBtn')
+                          : t('common.actions.save')}
               </button>
             </div>
             {isEdit && transaction && (
@@ -1166,9 +1207,12 @@ export default function TransactionForm({
                     if (transaction.installmentGroupId) {
                       const count = group?.installmentCount ?? transaction.installmentTotal
                       const ok = await confirm({
-                        title: 'Excluir compra parcelada?',
-                        message: `Excluir a compra parcelada "${transaction.payee}"${count ? ` (${count} parcelas)` : ''}? Todas as parcelas serão removidas.`,
-                        confirmText: 'Excluir compra',
+                        title: t('transactions.form.deleteInstallmentTitle'),
+                        message: t('transactions.form.deleteInstallmentMsg', {
+                          payee: transaction.payee,
+                          suffix: count ? t('transactions.form.deleteInstallmentSuffix', { count }) : '',
+                        }),
+                        confirmText: t('transactions.form.deleteInstallmentConfirm'),
                         variant: 'danger',
                       })
                       if (!ok) return
@@ -1177,9 +1221,12 @@ export default function TransactionForm({
                     } else if (transaction.splitGroupId) {
                       const count = splitSiblings.length
                       const ok = await confirm({
-                        title: 'Excluir transação dividida?',
-                        message: `Excluir a transação dividida "${transaction.payee}"${count ? ` e todas as suas ${count} partes` : ''}?`,
-                        confirmText: 'Excluir todas',
+                        title: t('transactions.form.deleteSplitTitle'),
+                        message: t('transactions.form.deleteSplitMsg', {
+                          payee: transaction.payee,
+                          suffix: count ? t('transactions.form.deleteSplitSuffix', { count }) : '',
+                        }),
+                        confirmText: t('transactions.form.deleteSplitConfirm'),
                         variant: 'danger',
                       })
                       if (!ok) return
@@ -1187,9 +1234,9 @@ export default function TransactionForm({
                       await deleteSplitTransaction(transaction.splitGroupId)
                     } else if (transaction.id) {
                       const ok = await confirm({
-                        title: 'Excluir transação?',
-                        message: `Deseja realmente excluir a transação "${transaction.payee}"?`,
-                        confirmText: 'Excluir',
+                        title: t('transactions.form.deleteTxTitle'),
+                        message: t('transactions.form.deleteTxMsg', { payee: transaction.payee }),
+                        confirmText: t('common.actions.delete'),
                         variant: 'danger',
                       })
                       if (!ok) return
@@ -1202,8 +1249,8 @@ export default function TransactionForm({
                     onClose()
                   } catch (e: any) {
                     await showAlert({
-                      title: 'Erro ao Excluir',
-                      message: e?.message || 'Não foi possível excluir a transação.',
+                      title: t('transactions.form.deleteErrorTitle'),
+                      message: e?.message || t('transactions.form.deleteErrorFallback'),
                       variant: 'danger',
                     })
                   } finally {
@@ -1215,12 +1262,12 @@ export default function TransactionForm({
                 <Trash2 className="w-4 h-4" />
                 <span>
                   {isDeleting
-                    ? 'Excluindo…'
+                    ? t('transactions.form.deletingLabel')
                     : isExistingInstallment
-                      ? 'Excluir compra parcelada'
+                      ? t('transactions.form.deleteInstallmentBtn')
                       : isExistingSplit
-                        ? 'Excluir transação dividida'
-                        : 'Excluir transação'}
+                        ? t('transactions.form.deleteSplitBtn')
+                        : t('transactions.form.deleteTxBtn')}
                 </span>
               </button>
             )}

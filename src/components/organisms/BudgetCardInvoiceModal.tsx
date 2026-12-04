@@ -1,6 +1,7 @@
 // src/components/organisms/BudgetCardInvoiceModal.tsx — Modal de detalhes e pagamento rápido de fatura a partir do Orçamento
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useTranslation, Trans } from 'react-i18next'
 import {
   CreditCard,
   Receipt,
@@ -15,6 +16,7 @@ import {
   formatMonthLabel,
   compareTransactionsByDate,
 } from '@/utils/format'
+import { getAppLanguage } from '@/utils/localePreferences'
 import { getInvoiceDueMonth } from '@/utils/invoices'
 import Modal from '@/components/atoms/Modal'
 import TransactionForm from '@/components/organisms/TransactionForm'
@@ -40,6 +42,7 @@ export default function BudgetCardInvoiceModal({
   invoice,
   onClose,
 }: BudgetCardInvoiceModalProps) {
+  const { t } = useTranslation()
   const [editingTx, setEditingTx] = useState<Transaction | null>(null)
   const [showPayForm, setShowPayForm] = useState(false)
 
@@ -81,7 +84,7 @@ export default function BudgetCardInvoiceModal({
         title={
           <div className="flex items-center gap-2 flex-wrap">
             <span className="font-semibold text-slate-100 text-base">
-              Fatura · {invoice.accountName}
+              {t('budget.invoiceModal.title', { name: invoice.accountName })}
             </span>
             <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-950 text-amber-300 border border-amber-700/50">
               {formatMonthLabel(month)}
@@ -91,14 +94,14 @@ export default function BudgetCardInvoiceModal({
         description={
           [
             invoice.statementClosingDay
-              ? `Fecha dia ${invoice.statementClosingDay}`
+              ? t('budget.invoiceModal.closesDay', { day: invoice.statementClosingDay })
               : null,
             invoice.paymentDueDay
-              ? `Vence dia ${invoice.paymentDueDay}`
+              ? t('budget.invoiceModal.dueDay', { day: invoice.paymentDueDay })
               : null,
           ]
             .filter(Boolean)
-            .join(' · ') || 'Reserva automática para pagamento da fatura'
+            .join(' · ') || t('budget.invoiceModal.defaultDesc')
         }
         icon={
           <div
@@ -120,7 +123,7 @@ export default function BudgetCardInvoiceModal({
               className="btn-primary py-1.5 px-3 text-xs font-semibold flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 mr-1"
             >
               <ArrowDownLeft className="w-3.5 h-3.5" />
-              <span>Pagar Fatura</span>
+              <span>{t('budget.invoiceModal.payButton')}</span>
             </button>
           ) : undefined
         }
@@ -130,26 +133,26 @@ export default function BudgetCardInvoiceModal({
           <div className="px-4 py-3 sm:px-5 border-b border-slate-800/70 space-y-2.5">
             <div className="grid grid-cols-3 gap-2 sm:gap-3 p-3 bg-[#0e0e11] rounded-xl border border-slate-800">
               <div>
-                <p className="text-[10px] text-slate-500 font-medium">Compras no Ciclo</p>
+                <p className="text-[10px] text-slate-500 font-medium">{t('budget.invoiceModal.chargesInCycle')}</p>
                 <p className="text-xs sm:text-base font-bold text-slate-200 tabular-nums">
                   {formatCurrency(invoice.monthCharges)}
                 </p>
                 {unpaidPrior > 0.005 && (
                   <p className="text-[10px] text-amber-400 tabular-nums mt-0.5">
-                    +{formatCurrency(unpaidPrior)} anterior
+                    {t('budget.invoiceModal.priorUnpaid', { amount: formatCurrency(unpaidPrior) })}
                   </p>
                 )}
               </div>
 
               <div>
-                <p className="text-[10px] text-slate-500 font-medium">Pago no Mês</p>
+                <p className="text-[10px] text-slate-500 font-medium">{t('budget.invoiceModal.paidInMonth')}</p>
                 <p className="text-xs sm:text-base font-bold text-emerald-400 tabular-nums">
                   {formatCurrency(invoice.monthPayments)}
                 </p>
               </div>
 
               <div>
-                <p className="text-[10px] text-slate-500 font-medium">Reservado p/ Pagar</p>
+                <p className="text-[10px] text-slate-500 font-medium">{t('budget.invoiceModal.reservedToPay')}</p>
                 <p
                   className={`text-xs sm:text-base font-bold tabular-nums ${
                     invoice.remainingDue > 0.005 ? 'text-amber-300' : 'text-emerald-400'
@@ -163,7 +166,10 @@ export default function BudgetCardInvoiceModal({
             <div className="flex items-start gap-2 p-2.5 rounded-xl bg-[#0e0e11] border border-amber-500/25 text-[11px] text-slate-300 leading-relaxed">
               <Info className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
               <span>
-                As compras abaixo já abateram os envelopes das categorias na coluna <strong>Gasto</strong>. Este saldo fica retido na conta corrente até o pagamento da fatura.
+                <Trans
+                  i18nKey="budget.invoiceModal.explanation"
+                  components={{ 1: <strong /> }}
+                />
               </span>
             </div>
 
@@ -173,23 +179,23 @@ export default function BudgetCardInvoiceModal({
                 onClick={onClose}
                 className="inline-flex items-center gap-1 text-xs font-medium text-indigo-400 hover:text-indigo-300 transition-colors"
               >
-                <span>Abrir conta do cartão</span>
+                <span>{t('budget.invoiceModal.openCardAccount')}</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </Link>
             </div>
           </div>
 
-          {/* Lista de lançamentos que compõem a fatura */}
+          {/* Lista de transações que compõem a fatura */}
           <div className="divide-y divide-slate-800/60">
             {invoiceTxs.length === 0 ? (
               <div className="py-12 px-4 text-center text-slate-500 text-xs">
                 <Receipt className="w-8 h-8 text-slate-700 mx-auto mb-2" />
                 <p className="font-medium text-slate-400">
-                  Nenhum lançamento direto neste ciclo
+                  {t('budget.invoiceModal.emptyTitle')}
                 </p>
                 {unpaidPrior > 0.005 && (
                   <p className="text-[11px] text-slate-500 mt-1">
-                    O saldo reservado refere-se a faturas anteriores em aberto ({formatCurrency(unpaidPrior)}).
+                    {t('budget.invoiceModal.emptyPriorNote', { amount: formatCurrency(unpaidPrior) })}
                   </p>
                 )}
               </div>
@@ -210,7 +216,7 @@ export default function BudgetCardInvoiceModal({
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 min-w-0">
                         <span className="text-[11px] text-slate-500 tabular-nums flex-shrink-0">
-                          {format(new Date(tx.date), 'dd/MM')}
+                          {format(new Date(tx.date), getAppLanguage() === 'en' ? 'MM/dd' : 'dd/MM')}
                         </span>
                         <span className="text-xs sm:text-sm font-medium text-slate-200 truncate">
                           {tx.payee}
@@ -218,8 +224,8 @@ export default function BudgetCardInvoiceModal({
                       </div>
                       <span className="text-[10px] sm:text-[11px] text-slate-500 block mt-0.5 truncate">
                         {isIncomingPayment
-                          ? 'Pagamento de fatura'
-                          : catName || 'Sem categoria'}
+                          ? t('budget.invoiceModal.invoicePaymentLabel')
+                          : catName || t('budget.invoiceModal.uncategorizedLabel')}
                       </span>
                     </div>
 
@@ -251,7 +257,7 @@ export default function BudgetCardInvoiceModal({
           defaultMode="transfer"
           defaultTransferAccountId={invoice.accountId}
           defaultAmount={invoice.remainingDue > 0.005 ? invoice.remainingDue : undefined}
-          defaultPayee={`Pagamento ${invoice.accountName}`}
+          defaultPayee={t('budget.invoiceModal.defaultPaymentPayee', { name: invoice.accountName })}
           onClose={() => setShowPayForm(false)}
         />
       )}

@@ -1,6 +1,9 @@
+import { useMemo } from 'react'
 import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
+import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { Lock, Landmark, CreditCard, HandCoins, TrendingUp } from 'lucide-react'
 import { createAccount, updateAccount } from '@/services/api/accounts'
 import { createDebtAccount, updateDebtAccount } from '@/services/api/debts'
@@ -15,29 +18,32 @@ const optionalNumber = z.preprocess(
   z.number().optional()
 )
 
-const optionalDay = z.preprocess(
-  v => (v === '' || v === null || v === undefined || (typeof v === 'number' && isNaN(v)) ? undefined : Number(v)),
-  z.number().min(1, 'Dia deve ser entre 1 e 31').max(31, 'Dia deve ser entre 1 e 31').optional()
-)
+function createAccountSchema(t: TFunction) {
+  const dayRangeMsg = t('accounts.form.validationDayRange')
+  const optionalDay = z.preprocess(
+    v => (v === '' || v === null || v === undefined || (typeof v === 'number' && isNaN(v)) ? undefined : Number(v)),
+    z.number().min(1, dayRangeMsg).max(31, dayRangeMsg).optional()
+  )
 
-const schema = z.object({
-  categoryGroup: z.enum(['on_budget', 'off_budget']),
-  name: z.string().min(1, 'Nome obrigatório'),
-  type: z.enum(['checking', 'credit_card', 'off_budget', 'debt']),
-  phone: z.string().optional(),
-  notes: z.string().optional(),
-  initialBalance: z.preprocess(
-    v => (v === '' || v === null || v === undefined || (typeof v === 'number' && isNaN(v)) ? 0 : Number(v)),
-    z.number().default(0)
-  ),
-  creditLimit: optionalNumber,
-  statementClosingDay: optionalDay,
-  paymentDueDay: optionalDay,
-  color: z.string().default('#6366f1'),
-  icon: z.string().default('bank'),
-})
+  return z.object({
+    categoryGroup: z.enum(['on_budget', 'off_budget']),
+    name: z.string().min(1, t('accounts.form.validationNameRequired')),
+    type: z.enum(['checking', 'credit_card', 'off_budget', 'debt']),
+    phone: z.string().optional(),
+    notes: z.string().optional(),
+    initialBalance: z.preprocess(
+      v => (v === '' || v === null || v === undefined || (typeof v === 'number' && isNaN(v)) ? 0 : Number(v)),
+      z.number().default(0)
+    ),
+    creditLimit: optionalNumber,
+    statementClosingDay: optionalDay,
+    paymentDueDay: optionalDay,
+    color: z.string().default('#6366f1'),
+    icon: z.string().default('bank'),
+  })
+}
 
-type FormValues = z.infer<typeof schema>
+type FormValues = z.infer<ReturnType<typeof createAccountSchema>>
 
 interface Props {
   account?: Account
@@ -54,6 +60,8 @@ export default function AccountForm({
   onClose,
   onSuccess,
 }: Props) {
+  const { t } = useTranslation()
+  const schema = useMemo(() => createAccountSchema(t), [t])
   const isEditAccount = !!account
   const isEditDebt = !!debtAccount
   const isEdit = isEditAccount || isEditDebt
@@ -183,7 +191,7 @@ export default function AccountForm({
       }
       onClose()
     } catch (err: any) {
-      setError('name', { type: 'manual', message: err.message || 'Já existe uma conta com este nome.' })
+      setError('name', { type: 'manual', message: err.message || t('accounts.form.duplicateError') })
     }
   }
 
@@ -192,13 +200,13 @@ export default function AccountForm({
       isOpen={true}
       onClose={onClose}
       size="md"
-      title={isEdit ? 'Editar conta' : 'Nova conta'}
+      title={isEdit ? t('accounts.form.titleEdit') : t('accounts.form.titleNew')}
     >
       <form onSubmit={handleSubmit(onSubmit)} className="p-5 space-y-4">
           {/* Seletor de Grupo: No Orçamento vs Fora do Orçamento */}
           {!isEdit && (
             <div>
-              <label className="label mb-1.5">Classificação da Conta</label>
+              <label className="label mb-1.5">{t('accounts.form.classificationLabel')}</label>
               <div className="grid grid-cols-2 gap-2 bg-slate-950/60 p-1 rounded-xl border border-slate-800">
                 <button
                   type="button"
@@ -210,7 +218,7 @@ export default function AccountForm({
                   }`}
                 >
                   <Landmark className="w-3.5 h-3.5" />
-                  <span>No Orçamento</span>
+                  <span>{t('accounts.form.onBudgetTab')}</span>
                 </button>
                 <button
                   type="button"
@@ -222,7 +230,7 @@ export default function AccountForm({
                   }`}
                 >
                   <HandCoins className="w-3.5 h-3.5" />
-                  <span>Fora do Orçamento</span>
+                  <span>{t('accounts.form.offBudgetTab')}</span>
                 </button>
               </div>
             </div>
@@ -232,20 +240,20 @@ export default function AccountForm({
           <div>
             <label className="label">
               {type === 'debt'
-                ? 'Nome do Contato ou Entidade'
+                ? t('accounts.form.nameLabelContact')
                 : categoryGroup === 'off_budget'
-                ? 'Nome da Dívida ou Investimento'
-                : 'Nome da Conta'}
+                ? t('accounts.form.nameLabelOffBudget')
+                : t('accounts.form.nameLabelAccount')}
             </label>
             <input
               {...register('name')}
               className="input-base"
               placeholder={
                 type === 'debt'
-                  ? 'Ex: João Silva, Mãe, Empresa X…'
+                  ? t('accounts.form.namePlaceholderContact')
                   : categoryGroup === 'off_budget'
-                  ? 'Ex: Financiamento Imobiliário, Tesouro Direto, CDB, Empréstimo…'
-                  : 'Ex: Nubank, Itaú CC…'
+                  ? t('accounts.form.namePlaceholderOffBudget')
+                  : t('accounts.form.namePlaceholderAccount')
               }
               autoComplete="off"
               autoFocus
@@ -257,23 +265,26 @@ export default function AccountForm({
           {categoryGroup === 'on_budget' && (
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="label mb-0">Tipo de Conta</label>
+                <label className="label mb-0">{t('accounts.form.typeLabel')}</label>
                 {hasTransactions && (
                   <span className="text-[11px] text-slate-500 flex items-center gap-1">
-                    <Lock className="w-3 h-3 text-slate-500" /> Tipo fixo
+                    <Lock className="w-3 h-3 text-slate-500" /> {t('accounts.form.typeFixed')}
                   </span>
                 )}
               </div>
               <div className="grid grid-cols-2 gap-2">
-                {(['checking', 'credit_card'] as const).map(t => {
-                  const labels = { checking: 'Conta Corrente', credit_card: 'Cartão de Crédito' }
-                  const isSelected = type === t
+                {(['checking', 'credit_card'] as const).map(tKey => {
+                  const labels = {
+                    checking: t('accounts.form.typeChecking'),
+                    credit_card: t('accounts.form.typeCreditCard'),
+                  }
+                  const isSelected = type === tKey
                   return (
                     <button
-                      key={t}
+                      key={tKey}
                       type="button"
                       disabled={hasTransactions && !isSelected}
-                      onClick={() => !hasTransactions && setValue('type', t)}
+                      onClick={() => !hasTransactions && setValue('type', tKey)}
                       className={`py-2.5 px-2 rounded-xl border text-xs font-medium flex items-center justify-center gap-1.5 transition-all ${
                         isSelected
                           ? 'border-indigo-500 bg-indigo-600/20 text-indigo-300 shadow-sm'
@@ -282,8 +293,8 @@ export default function AccountForm({
                           : 'border-slate-700 text-slate-400 hover:border-slate-500 active:scale-95'
                       }`}
                     >
-                      {t === 'credit_card' ? <CreditCard className="w-3.5 h-3.5" /> : <Landmark className="w-3.5 h-3.5" />}
-                      <span>{labels[t]}</span>
+                      {tKey === 'credit_card' ? <CreditCard className="w-3.5 h-3.5" /> : <Landmark className="w-3.5 h-3.5" />}
+                      <span>{labels[tKey]}</span>
                     </button>
                   )
                 })}
@@ -295,10 +306,10 @@ export default function AccountForm({
           {categoryGroup === 'off_budget' && (
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="label mb-0">Tipo Fora do Orçamento</label>
+                <label className="label mb-0">{t('accounts.form.offBudgetTypeLabel')}</label>
                 {hasTransactions && (
                   <span className="text-[11px] text-slate-500 flex items-center gap-1">
-                    <Lock className="w-3 h-3 text-slate-500" /> Tipo fixo
+                    <Lock className="w-3 h-3 text-slate-500" /> {t('accounts.form.typeFixed')}
                   </span>
                 )}
               </div>
@@ -316,7 +327,7 @@ export default function AccountForm({
                   }`}
                 >
                   <TrendingUp className="w-3.5 h-3.5" />
-                  <span>Dívida / Investimento</span>
+                  <span>{t('accounts.form.typeInvestmentDebt')}</span>
                 </button>
                 <button
                   type="button"
@@ -331,7 +342,7 @@ export default function AccountForm({
                   }`}
                 >
                   <HandCoins className="w-3.5 h-3.5" />
-                  <span>Contas a Receber / Pagar</span>
+                  <span>{t('accounts.form.typeReceivablePayable')}</span>
                 </button>
               </div>
             </div>
@@ -341,22 +352,22 @@ export default function AccountForm({
           {type === 'debt' && (
             <>
               <div>
-                <label className="label">Telefone / WhatsApp (opcional)</label>
+                <label className="label">{t('accounts.form.phoneLabel')}</label>
                 <input
                   {...register('phone')}
                   className="input-base"
-                  placeholder="Ex: (11) 99999-9999"
+                  placeholder={t('accounts.form.phonePlaceholder')}
                   autoComplete="off"
                 />
               </div>
 
               <div>
-                <label className="label">Observações (opcional)</label>
+                <label className="label">{t('accounts.form.notesLabel')}</label>
                 <textarea
                   {...register('notes')}
                   rows={2}
                   className="input-base py-2.5 resize-none"
-                  placeholder="Ex: Empréstimos, compras divididas, pendências…"
+                  placeholder={t('accounts.form.notesPlaceholder')}
                 />
               </div>
             </>
@@ -374,11 +385,11 @@ export default function AccountForm({
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <label className="label mb-0">
-                  {type === 'credit_card' ? 'Saldo Devedor Inicial' : 'Saldo inicial'}
+                  {type === 'credit_card' ? t('accounts.form.initialBalanceCard') : t('accounts.form.initialBalanceAccount')}
                 </label>
                 {hasTransactions && (
                   <span className="text-[11px] text-amber-400/90 flex items-center gap-1 font-medium">
-                    <Lock className="w-3 h-3 text-amber-400" /> Bloqueado para edição
+                    <Lock className="w-3 h-3 text-amber-400" /> {t('accounts.form.lockedForEdit')}
                   </span>
                 )}
               </div>
@@ -398,20 +409,20 @@ export default function AccountForm({
               />
               {type === 'credit_card' ? (
                 <p className="text-[10px] text-slate-500 mt-1">
-                  Informe o saldo devedor inicial do cartão de crédito (opcional).
+                  {t('accounts.form.hintCard')}
                 </p>
               ) : type === 'off_budget' ? (
                 <p className="text-[10px] text-slate-500 mt-1">
-                  Valores positivos representam aplicações/investimentos. Valores negativos representam dívidas, financiamentos ou saldos devedores.
+                  {t('accounts.form.hintOffBudget')}
                 </p>
               ) : (
                 <p className="text-[10px] text-slate-500 mt-1">
-                  Use positivo para saldo credor ou negativo para cheque especial / saldo devedor.
+                  {t('accounts.form.hintChecking')}
                 </p>
               )}
               {hasTransactions && (
                 <p className="text-[11px] text-slate-400 mt-2 flex items-start gap-1.5 bg-slate-800/50 p-2.5 rounded-xl border border-slate-700/60 leading-relaxed">
-                  <span>Não é possível alterar o saldo inicial porque esta conta já possui transações cadastradas. Para corrigir o saldo atual, lance uma transação de ajuste.</span>
+                  <span>{t('accounts.form.lockedHint')}</span>
                 </p>
               )}
             </div>
@@ -421,12 +432,12 @@ export default function AccountForm({
           {type === 'credit_card' && (
             <div className="space-y-3 p-3 bg-slate-800/40 rounded-xl border border-slate-700/50">
               <div className="flex items-center justify-between">
-                <p className="text-xs font-semibold text-slate-300 uppercase tracking-wider">Cartão de Crédito</p>
-                <span className="text-[11px] text-slate-500 font-normal">Opcional</span>
+                <p className="text-xs font-semibold text-slate-300 uppercase tracking-wider">{t('accounts.form.creditCardSection')}</p>
+                <span className="text-[11px] text-slate-500 font-normal">{t('common.status.optionalCap')}</span>
               </div>
               <div>
                 <label className="label">
-                  Limite de crédito <span className="text-slate-500 font-normal text-xs">(opcional)</span>
+                  {t('accounts.form.creditLimitLabel')} <span className="text-slate-500 font-normal text-xs">({t('common.status.optional')})</span>
                 </label>
                 <Controller
                   name="creditLimit"
@@ -447,9 +458,9 @@ export default function AccountForm({
 
           {/* Actions */}
           <div className="flex gap-2.5 pt-2">
-            <button type="button" onClick={onClose} className="btn-secondary flex-1 py-3">Cancelar</button>
+            <button type="button" onClick={onClose} className="btn-secondary flex-1 py-3">{t('common.actions.cancel')}</button>
             <button type="submit" disabled={isSubmitting} className="btn-primary flex-1 py-3 font-semibold shadow-md">
-              {isSubmitting ? 'Salvando…' : isEdit ? 'Salvar' : 'Criar conta'}
+              {isSubmitting ? t('common.actions.saving') : isEdit ? t('common.actions.save') : t('accounts.form.createButton')}
             </button>
           </div>
         </form>

@@ -1,4 +1,5 @@
 // src/components/organisms/DebtSettleConfirmModal.tsx — Modal de confirmação para quitação de pendência / parcela
+import { useTranslation, Trans } from 'react-i18next'
 import { CheckCircle2, RotateCcw } from 'lucide-react'
 import { formatCurrency, formatDate } from '@/utils/format'
 import Modal from '@/components/atoms/Modal'
@@ -18,6 +19,7 @@ export default function DebtSettleConfirmModal({
   onClose,
   onConfirm,
 }: DebtSettleConfirmModalProps) {
+  const { t } = useTranslation()
   const isSettling = item.status === 'pending'
   const isReceivable = item.type === 'receivable'
 
@@ -37,7 +39,7 @@ export default function DebtSettleConfirmModal({
           </div>
         )
       }
-      title={isSettling ? 'Confirmar Quitação' : 'Reabrir Pendência'}
+      title={isSettling ? t('debts.settleModal.titleSettle') : t('debts.settleModal.titleReopen')}
       description={accountName}
     >
       <div className="p-5 space-y-4">
@@ -57,14 +59,14 @@ export default function DebtSettleConfirmModal({
                     : 'bg-rose-950/80 text-rose-400 border border-rose-800/50'
                 }`}
               >
-                {isReceivable ? 'A Receber' : 'A Pagar'}
+                {isReceivable ? t('debts.page.receivableLabel') : t('debts.page.payableLabel')}
               </span>
             </div>
             {item.notes && <p className="text-xs text-slate-500 mt-1 italic">{item.notes}</p>}
           </div>
 
           <div className="flex items-center justify-between pt-2 border-t border-slate-800/80 text-xs">
-            <span className="text-slate-400">Valor da parcela/item:</span>
+            <span className="text-slate-400">{t('debts.settleModal.itemAmountLabel')}</span>
             <span
               className={`text-base font-bold tabular-nums ${
                 isReceivable ? 'text-emerald-400' : 'text-rose-400'
@@ -76,7 +78,7 @@ export default function DebtSettleConfirmModal({
 
           {item.totalAmount && item.installmentTotal && item.installmentTotal > 1 && (
             <div className="flex items-center justify-between text-xs text-slate-500">
-              <span>Total parcelado ({item.installmentTotal}x):</span>
+              <span>{t('debts.settleModal.totalInstallmentsLabel', { count: item.installmentTotal })}</span>
               <span className="font-medium text-slate-400 tabular-nums">
                 {formatCurrency(item.totalAmount)}
               </span>
@@ -85,7 +87,7 @@ export default function DebtSettleConfirmModal({
 
           {item.dueDate && (
             <div className="flex items-center justify-between text-xs text-slate-500">
-              <span>Vencimento:</span>
+              <span>{t('debts.settleModal.dueDateLabel')}</span>
               <span className="font-medium text-slate-300">{formatDate(item.dueDate)}</span>
             </div>
           )}
@@ -93,22 +95,24 @@ export default function DebtSettleConfirmModal({
 
         <p className="text-xs text-slate-400 leading-relaxed">
           {isSettling ? (
-            <>
-              Confirmar que este valor de{' '}
-              <strong className="text-slate-200 font-semibold">{formatCurrency(item.amount)}</strong> foi{' '}
-              {isReceivable ? 'recebido' : 'pago'}? A pendência sairá do saldo em aberto.
-            </>
+            <Trans
+              i18nKey={
+                isReceivable
+                  ? 'debts.settleModal.confirmSettleReceivable'
+                  : 'debts.settleModal.confirmSettlePayable'
+              }
+              values={{ amount: formatCurrency(item.amount) }}
+              components={{ 1: <strong className="text-slate-200 font-semibold" /> }}
+            />
           ) : (
-            <>
-              Deseja reabrir esta pendência? Ela voltará para a lista de itens pendentes e somará novamente no saldo.
-            </>
+            t('debts.settleModal.confirmReopen')
           )}
         </p>
 
         {/* Botões */}
         <div className="flex gap-2.5 pt-2">
           <button type="button" onClick={onClose} className="btn-secondary flex-1 py-3 text-xs font-semibold">
-            Cancelar
+            {t('common.actions.cancel')}
           </button>
           <button
             type="button"
@@ -125,12 +129,12 @@ export default function DebtSettleConfirmModal({
             {isSettling ? (
               <>
                 <CheckCircle2 className="w-4 h-4" />
-                <span>Confirmar Quitação</span>
+                <span>{t('debts.settleModal.confirmSettleBtn')}</span>
               </>
             ) : (
               <>
                 <RotateCcw className="w-4 h-4" />
-                <span>Reabrir Pendência</span>
+                <span>{t('debts.settleModal.confirmReopenBtn')}</span>
               </>
             )}
           </button>

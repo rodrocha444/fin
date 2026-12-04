@@ -1,7 +1,9 @@
 // src/components/atoms/PriceInput.tsx — Input de valor monetário formatado para BRL com Calculadora integrada
 import { useState, useEffect, forwardRef } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Calculator } from 'lucide-react'
 import { formatCurrency } from '@/utils/format'
+import { useLocalePreferences } from '@/utils/localePreferences'
 import CalculatorModal from '@/components/atoms/CalculatorModal'
 
 interface PriceInputProps {
@@ -40,7 +42,7 @@ const PriceInput = forwardRef<HTMLInputElement, PriceInputProps>(function PriceI
     onChange,
     onBlur,
     onKeyDown,
-    placeholder = 'R$ 0,00',
+    placeholder,
     className = 'input-base text-right font-mono text-base font-semibold',
     autoFocus = false,
     disabled = false,
@@ -49,6 +51,9 @@ const PriceInput = forwardRef<HTMLInputElement, PriceInputProps>(function PriceI
   },
   ref
 ) {
+  const { t } = useTranslation()
+  useLocalePreferences()
+  const resolvedPlaceholder = placeholder ?? formatCurrency(0)
   const [centsStr, setCentsStr] = useState<string>(() => formatValueToCentsStr(value))
   const [isNegative, setIsNegative] = useState<boolean>(() => (value ?? 0) < 0)
   const [isCalcOpen, setIsCalcOpen] = useState<boolean>(false)
@@ -144,7 +149,7 @@ const PriceInput = forwardRef<HTMLInputElement, PriceInputProps>(function PriceI
                   ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 shadow-sm'
                   : 'text-slate-500 hover:text-slate-300'
               } ${disabled ? 'opacity-50 cursor-not-allowed' : 'active:scale-95'}`}
-              title="Saldo Positivo (+)"
+              title={t('common.priceInput.positiveTitle')}
             >
               +
             </button>
@@ -157,7 +162,7 @@ const PriceInput = forwardRef<HTMLInputElement, PriceInputProps>(function PriceI
                   ? 'bg-rose-500/20 text-rose-400 border border-rose-500/40 shadow-sm'
                   : 'text-slate-500 hover:text-slate-300'
               } ${disabled ? 'opacity-50 cursor-not-allowed' : 'active:scale-95'}`}
-              title="Saldo Negativo / Devedor (−)"
+              title={t('common.priceInput.negativeTitle')}
             >
               −
             </button>
@@ -174,8 +179,8 @@ const PriceInput = forwardRef<HTMLInputElement, PriceInputProps>(function PriceI
                   e.stopPropagation()
                   setIsCalcOpen(true)
                 }}
-                title="Abrir calculadora"
-                aria-label="Abrir calculadora"
+                title={t('common.priceInput.openCalculator')}
+                aria-label={t('common.priceInput.openCalculator')}
                 className="absolute left-1.5 sm:left-2 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-lg text-slate-400 hover:text-indigo-400 hover:bg-slate-800/80 active:scale-95 transition-all disabled:opacity-40 disabled:pointer-events-none cursor-pointer flex items-center justify-center group"
               >
                 <Calculator className="w-4 h-4 text-slate-400 group-hover:text-indigo-400 transition-colors" />
@@ -186,7 +191,7 @@ const PriceInput = forwardRef<HTMLInputElement, PriceInputProps>(function PriceI
               type="text"
               inputMode="numeric"
               value={displayStr}
-              placeholder={placeholder}
+              placeholder={resolvedPlaceholder}
               onKeyDown={handleKeyDown}
               onBlur={onBlur}
               onChange={() => {}}

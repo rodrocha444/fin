@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { useTranslation, Trans } from 'react-i18next'
 import { useConfirm, useAlert } from '@/context/ConfirmContext'
 import { deleteAccount, getAccountTransactionCount } from '@/services/api/accounts'
 import type { Account } from '@/types'
@@ -11,6 +12,7 @@ import type { Account } from '@/types'
  *   2) Caso escolha apagar conta com transações, exige confirmação final digitando o nome da conta.
  */
 export function useDeleteAccount() {
+  const { t } = useTranslation()
   const confirm = useConfirm()
   const showAlert = useAlert()
 
@@ -23,8 +25,8 @@ export function useDeleteAccount() {
         txCount = await getAccountTransactionCount(account.id)
       } catch (err: any) {
         await showAlert({
-          title: 'Erro ao Verificar Conta',
-          message: err?.message || 'Não foi possível verificar as transações vinculadas à conta.',
+          title: t('accounts.deleteFlow.checkErrorTitle'),
+          message: err?.message || t('accounts.deleteFlow.checkErrorFallback'),
           variant: 'danger',
         })
         return false
@@ -32,65 +34,76 @@ export function useDeleteAccount() {
 
       if (txCount === 0) {
         const ok = await confirm({
-          title: 'Excluir Conta?',
-          message: `Deseja realmente excluir a conta "${account.name}"? Esta ação não poderá ser desfeita.`,
-          confirmText: 'Excluir Conta',
-          cancelText: 'Cancelar',
+          title: t('accounts.deleteFlow.simpleTitle'),
+          message: t('accounts.deleteFlow.simpleMessage', { name: account.name }),
+          confirmText: t('accounts.deleteFlow.simpleConfirm'),
+          cancelText: t('common.actions.cancel'),
           variant: 'danger',
         })
         if (!ok) return false
       } else {
-        const txLabel = txCount === 1 ? '1 transação vinculada' : `${txCount} transações vinculadas`
+        const txLabel = t('accounts.deleteFlow.linkedCount', { count: txCount })
 
         // Etapa 1: verificação maior alertando sobre as transações vinculadas
         const proceedWithTransactions = await confirm({
-          title: 'Conta com Transações Vinculadas',
+          title: t('accounts.deleteFlow.linkedTitle'),
           message: (
             <div className="space-y-2.5">
               <p>
-                A conta <strong className="text-slate-100">"{account.name}"</strong> possui{' '}
-                <strong className="text-amber-300">{txLabel}</strong>.
+                <Trans
+                  i18nKey="accounts.deleteFlow.linkedP1"
+                  values={{ name: account.name, txLabel }}
+                  components={{
+                    1: <strong className="text-slate-100" />,
+                    3: <strong className="text-amber-300" />,
+                  }}
+                />
               </p>
               <p className="text-slate-300">
-                Ao apagar esta conta, <strong className="text-rose-300">todas as transações vinculadas</strong>{' '}
-                (incluindo transferências e parcelamentos) serão removidas permanentemente, podendo alterar saldos de
-                outras contas e o histórico do seu orçamento.
+                <Trans
+                  i18nKey="accounts.deleteFlow.linkedP2"
+                  components={{ 1: <strong className="text-rose-300" /> }}
+                />
               </p>
               <p className="text-xs text-slate-400">
-                Se optar por apagar a conta com transações, uma última confirmação será exigida.
+                {t('accounts.deleteFlow.linkedP3')}
               </p>
             </div>
           ),
-          confirmText: 'Apagar conta com transações',
-          cancelText: 'Cancelar',
+          confirmText: t('accounts.deleteFlow.linkedConfirm'),
+          cancelText: t('common.actions.cancel'),
           variant: 'warning',
           countdownSeconds: 5,
         })
         if (!proceedWithTransactions) return false
 
+        const txCountLabel = t('accounts.deleteFlow.finalTxCount', { count: txCount })
+
         // Etapa 2: verificação final irreversível exigindo digitar o nome da conta
         const finalConfirm = await confirm({
-          title: 'Confirmação Final — Exclusão Irreversível',
+          title: t('accounts.deleteFlow.finalTitle'),
           message: (
             <div className="space-y-2.5">
               <p>
-                Você escolheu apagar permanentemente a conta{' '}
-                <strong className="text-slate-100">"{account.name}"</strong> junto com{' '}
-                <strong className="text-rose-300">
-                  {txCount === 1 ? '1 transação' : `todas as ${txCount} transações`}
-                </strong>
-                .
+                <Trans
+                  i18nKey="accounts.deleteFlow.finalP1"
+                  values={{ name: account.name, txCountLabel }}
+                  components={{
+                    1: <strong className="text-slate-100" />,
+                    3: <strong className="text-rose-300" />,
+                  }}
+                />
               </p>
               <p className="text-xs text-rose-300/90 font-medium">
-                Esta operação é definitiva e os dados apagados não poderão ser recuperados.
+                {t('accounts.deleteFlow.finalP2')}
               </p>
             </div>
           ),
-          confirmText: 'Excluir Tudo Permanentemente',
-          cancelText: 'Manter Conta',
+          confirmText: t('accounts.deleteFlow.finalConfirm'),
+          cancelText: t('accounts.deleteFlow.keepAccount'),
           variant: 'danger',
           requireTextMatch: account.name,
-          requireTextLabel: 'Para confirmar a exclusão definitiva, digite o nome exato da conta:',
+          requireTextLabel: t('accounts.deleteFlow.typeNameLabel'),
           requireTextPlaceholder: account.name,
         })
         if (!finalConfirm) return false
@@ -102,13 +115,13 @@ export function useDeleteAccount() {
         return true
       } catch (err: any) {
         await showAlert({
-          title: 'Erro ao Excluir Conta',
-          message: err?.message || 'Não foi possível excluir a conta.',
+          title: t('accounts.deleteFlow.deleteErrorTitle'),
+          message: err?.message || t('accounts.deleteFlow.deleteErrorFallback'),
           variant: 'danger',
         })
         return false
       }
     },
-    [confirm, showAlert]
+    [confirm, showAlert, t]
   )
 }

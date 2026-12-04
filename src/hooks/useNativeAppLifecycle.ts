@@ -29,7 +29,7 @@ export function useNativeAppLifecycle(): void {
         return
       }
 
-      const hash = window.location.hash || ''
+      const [hash] = window.location.hash.split('?')
       const isRootRoute = hash === '' || hash === '#' || hash === '#/' || hash === '#/budget'
 
       if (!isRootRoute && canGoBack) {

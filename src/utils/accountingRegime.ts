@@ -3,6 +3,8 @@ import type { Transaction, InstallmentGroup, CategoryGroup, Category, Account } 
 import { toMonthKey } from '@/services/api/budget'
 import { isInitialSetupCategory } from '@/utils/format'
 import { getDbClient } from '@/services/db'
+import i18n from '@/i18n'
+import { getIntlLocale } from '@/utils/localePreferences'
 import type { CategoryPieItem } from '@/components/molecules/CategoryPieCard'
 
 export type AccountingRegime = 'accrual' | 'cash'
@@ -437,8 +439,8 @@ export function buildExpensePieItems(
   if (uncategorizedAmount > 0) {
     list.push({
       id: 'uncategorized_expense',
-      name: 'Sem Categoria',
-      groupName: 'Diversos',
+      name: i18n.t('reports.page.uncategorized'),
+      groupName: i18n.t('reports.page.miscGroup'),
       amount: uncategorizedAmount,
     })
   }
@@ -451,8 +453,8 @@ export function buildExpensePieItems(
       const grp = cat ? groupMap.get(cat.groupId) : undefined
       list.push({
         id: catId,
-        name: cat?.name || 'Categoria Diversa',
-        groupName: grp?.name || 'Geral',
+        name: cat?.name || i18n.t('reports.page.miscCategory'),
+        groupName: grp?.name || i18n.t('reports.page.generalGroup'),
         amount,
       })
     }
@@ -497,12 +499,12 @@ export function buildIncomePieItems(
     if (!list.some(item => item.id === catKey) && amount > 0) {
       const cat = catMap.get(catKey)
       const grp = cat ? groupMap.get(cat.groupId) : undefined
-      const cleanName = cat?.name || catKey.replace(/^payee_/, '') || 'Renda Diversa'
+      const cleanName = cat?.name || catKey.replace(/^payee_/, '') || i18n.t('reports.page.miscIncome')
 
       list.push({
         id: catKey,
         name: cleanName,
-        groupName: grp?.name || 'Renda',
+        groupName: grp?.name || i18n.t('reports.page.incomeGroupFallback'),
         amount,
       })
     }
@@ -746,7 +748,7 @@ export function calculateMonthlyEvolution(
       const catId = tx.categoryId || 'uncategorized_expense'
       const cat = catMap.get(catId)
       const grp = cat?.groupId ? grpMap.get(cat.groupId) : undefined
-      const label = cat?.name || (catId === 'uncategorized_expense' ? 'Sem Categoria' : catId)
+      const label = cat?.name || (catId === 'uncategorized_expense' ? i18n.t('reports.page.uncategorized') : catId)
       const sublabel = grp?.name
       const color = getDeterministicColor(catId, DEFAULT_EXPENSE_PALETTE)
 
@@ -773,7 +775,7 @@ export function calculateMonthlyEvolution(
       const catId = tx.categoryId || (tx.payee ? `payee_${tx.payee}` : 'uncategorized_income')
       const cat = catMap.get(catId)
       const grp = cat?.groupId ? grpMap.get(cat.groupId) : undefined
-      const label = cat?.name || (catId.startsWith('payee_') ? catId.replace(/^payee_/, '') : catId === 'uncategorized_income' ? 'Sem Categoria' : catId)
+      const label = cat?.name || (catId.startsWith('payee_') ? catId.replace(/^payee_/, '') : catId === 'uncategorized_income' ? i18n.t('reports.page.uncategorized') : catId)
       const sublabel = grp?.name
       const color = getDeterministicColor(catId, DEFAULT_INCOME_PALETTE)
 
@@ -796,9 +798,10 @@ export function calculateMonthlyEvolution(
 
     const [yearStr, monthStr] = m.split('-')
     const date = new Date(Number(yearStr), Number(monthStr) - 1, 1)
-    const rawLabel = date.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '')
+    const intlLocale = getIntlLocale()
+    const rawLabel = date.toLocaleDateString(intlLocale, { month: 'short' }).replace('.', '')
     const label = rawLabel.charAt(0).toUpperCase() + rawLabel.slice(1)
-    const rawFullLabel = date.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
+    const rawFullLabel = date.toLocaleDateString(intlLocale, { month: 'long', year: 'numeric' })
     const fullLabel = rawFullLabel.charAt(0).toUpperCase() + rawFullLabel.slice(1)
 
     let expenseChangePercent: number | undefined = undefined

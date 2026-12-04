@@ -1,15 +1,11 @@
 ---
 name: fin-ui-conventions
-description: Padrões de UI e componentes do projeto fin. Use ao criar ou editar componentes, páginas, modais ou hooks.
+description: Criar ou editar componentes, páginas, modais e hooks React para web e Android.
 ---
 
-# Padrões de UI e Código
+# Interface
 
-- **Tema:** escuro OLED/Preto — `bg-slate-950`/`bg-slate-900` com fundo `#000000`, `border-slate-800`.
-- **Paridade Web + Nativo (Capacitor/Android):** proibido usar `backdrop-filter` (`backdrop-blur-*`), `filter` CSS (`drop-shadow-*`, `blur-*`, `filter: ...`) e superfícies translúcidas em cards/containers sobre scroll (usar fundos sólidos como `bg-slate-900`/`bg-slate-950`). Evita artefatos/corrupção de GPU em WebViews Android e garante visual idêntico entre Web e app nativo. Não criar regras CSS exclusivas para `html.native`.
-- **Modais:** exclusivamente `useConfirm()` e `useAlert()` de `@/context/ConfirmContext`. Nunca `window.confirm`/`alert`.
-- **Componentes:** Atomic Design em `src/components/` (`atoms/`, `molecules/`, `organisms/`, `templates/`, `pages/`).
-- **Dados:** hooks TanStack Query v5 em `src/hooks/`; contexto em `src/context/`.
-- **Formatação:** moeda/datas via `src/utils/format.ts`.
-- **Tipos:** compartilhados em `src/types/index.ts`.
-- **Docs de libs:** em caso de dúvida sobre APIs de TanStack Query v5, React Hook Form, Tailwind ou Recharts, consultar via MCP `context7` (`resolve-library-id` → `query-docs`).
+- Siga o Atomic Design em `src/components/`. Use `atoms/Modal` para formulários em diálogo e `@/context/ConfirmContext` para confirmações e alertas.
+- Tema OLED com fundo preto, superfícies sólidas `bg-slate-950` ou `bg-slate-900` e `border-slate-800`. Sobre rolagem, use containers opacos. Para paridade com Android WebView, não use `filter`, `backdrop-filter`, utilitários equivalentes ou estilos exclusivos de `html.native`.
+- Reutilize hooks TanStack Query v5 em `src/hooks/`, contextos em `src/context/` e tipos em `src/types/index.ts`.
+- Traduza textos em `src/i18n/locales/` (pt-BR, en, es). Formate moeda e datas com `src/utils/format.ts`.

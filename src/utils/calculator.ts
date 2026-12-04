@@ -182,18 +182,20 @@ export function toggleSign(expr: string): string {
  * Ex: "200 - 15%" => "200 - 30"
  * Ex: "50%" => "0,5"
  */
-export function applyPercentage(expr: string): string {
+export function applyPercentage(expr: string, decimalSep: ',' | '.' = ','): string {
   const range = getLastNumberRange(expr)
   if (!range) return expr
 
   const currentNumber = parseFloat(range.text.replace(',', '.'))
   if (isNaN(currentNumber)) return expr
 
+  const formatNum = (n: number) => (decimalSep === ',' ? n.toString().replace('.', ',') : n.toString())
+
   const prefix = expr.slice(0, range.start).trim()
   if (!prefix) {
     // Apenas um número: divide por 100
     const pct = currentNumber / 100
-    return pct.toString().replace('.', ',')
+    return formatNum(pct)
   }
 
   // Verifica o operador anterior
@@ -204,12 +206,12 @@ export function applyPercentage(expr: string): string {
   if (prevVal !== null && (lastChar === '+' || lastChar === '−' || lastChar === '-')) {
     const pctVal = (prevVal * currentNumber) / 100
     const rounded = Math.round(pctVal * 100) / 100
-    return expr.slice(0, range.start) + rounded.toString().replace('.', ',')
+    return expr.slice(0, range.start) + formatNum(rounded)
   }
 
   // Operação de multiplicação ou divisão
   const pct = currentNumber / 100
-  return expr.slice(0, range.start) + pct.toString().replace('.', ',')
+  return expr.slice(0, range.start) + formatNum(pct)
 }
 
 /**
@@ -225,24 +227,24 @@ export function appendDigit(expr: string, digit: string, isNewEntry: boolean): s
 /**
  * Adiciona separador decimal (vírgula) à expressão
  */
-export function appendDecimal(expr: string, isNewEntry: boolean): string {
+export function appendDecimal(expr: string, isNewEntry: boolean, decimalSep: ',' | '.' = ','): string {
   if (isNewEntry || expr === '') {
-    return '0,'
+    return `0${decimalSep}`
   }
 
   const range = getLastNumberRange(expr)
   if (!range) {
     if (expr.endsWith(' ')) {
-      return expr + '0,'
+      return `${expr}0${decimalSep}`
     }
-    return expr + '0,'
+    return `${expr}0${decimalSep}`
   }
 
   if (range.text.includes(',') || range.text.includes('.')) {
-    return expr // Já possui vírgula
+    return expr // Já possui separador decimal
   }
 
-  return expr + ','
+  return expr + decimalSep
 }
 
 /**
@@ -259,8 +261,8 @@ export function appendOperator(expr: string, op: MathOperator): string {
     return expr.replace(/\s[+−×÷]\s$/, ` ${op} `)
   }
 
-  // Se termina com vírgula, remove a vírgula antes de adicionar o operador
-  if (expr.endsWith(',')) {
+  // Se termina com separador decimal, remove antes de adicionar o operador
+  if (expr.endsWith(',') || expr.endsWith('.')) {
     return `${expr.slice(0, -1)} ${op} `
   }
 

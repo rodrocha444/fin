@@ -1,21 +1,26 @@
 // src/components/organisms/DebtAccountForm.tsx — Modal para criar/editar conta de cobrança / devedor
+import { useMemo } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
+import type { TFunction } from 'i18next'
+import { useTranslation } from 'react-i18next'
 import { UserPlus, Pencil } from 'lucide-react'
 import { createDebtAccount, updateDebtAccount } from '@/services/api/debts'
 import Modal from '@/components/atoms/Modal'
 import ColorPicker from '@/components/atoms/ColorPicker'
 import type { DebtAccount } from '@/types'
 
-const schema = z.object({
-  name: z.string().min(1, 'Nome do contato/conta é obrigatório'),
-  phone: z.string().optional(),
-  notes: z.string().optional(),
-  color: z.string(),
-})
+function createDebtAccountSchema(t: TFunction) {
+  return z.object({
+    name: z.string().min(1, t('debts.accountForm.validationNameRequired')),
+    phone: z.string().optional(),
+    notes: z.string().optional(),
+    color: z.string(),
+  })
+}
 
-type FormData = z.infer<typeof schema>
+type FormData = z.infer<ReturnType<typeof createDebtAccountSchema>>
 
 interface DebtAccountFormProps {
   account?: DebtAccount
@@ -28,6 +33,8 @@ export default function DebtAccountForm({
   onClose,
   onSuccess,
 }: DebtAccountFormProps) {
+  const { t } = useTranslation()
+  const schema = useMemo(() => createDebtAccountSchema(t), [t])
   const isEdit = !!account
 
   const {
@@ -81,7 +88,7 @@ export default function DebtAccountForm({
       }
       onClose()
     } catch (err: any) {
-      setError('name', { type: 'manual', message: err.message || 'Erro ao salvar contato.' })
+      setError('name', { type: 'manual', message: err.message || t('debts.accountForm.saveErrorFallback') })
     }
   }
 
@@ -91,16 +98,16 @@ export default function DebtAccountForm({
       onClose={onClose}
       size="md"
       icon={isEdit ? <Pencil className="w-5 h-5 text-indigo-400" /> : <UserPlus className="w-5 h-5 text-indigo-400" />}
-      title={isEdit ? 'Editar Contato / Conta' : 'Novo Contato / Conta'}
+      title={isEdit ? t('debts.accountForm.titleEdit') : t('debts.accountForm.titleNew')}
     >
       <form onSubmit={handleSubmit(onSubmit)} className="p-5 space-y-4">
         {/* Nome */}
         <div>
-          <label className="label">Nome da pessoa ou entidade</label>
+          <label className="label">{t('debts.accountForm.nameLabel')}</label>
           <input
             {...register('name')}
             className="input-base"
-            placeholder="Ex: João Silva, Mãe, Empresa X…"
+            placeholder={t('debts.accountForm.namePlaceholder')}
             autoComplete="off"
             autoFocus
           />
@@ -109,11 +116,11 @@ export default function DebtAccountForm({
 
         {/* Telefone / Contato */}
         <div>
-          <label className="label">Telefone / WhatsApp (opcional)</label>
+          <label className="label">{t('debts.accountForm.phoneLabel')}</label>
           <input
             {...register('phone')}
             className="input-base"
-            placeholder="Ex: (11) 99999-9999"
+            placeholder={t('debts.accountForm.phonePlaceholder')}
             autoComplete="off"
           />
         </div>
@@ -127,22 +134,26 @@ export default function DebtAccountForm({
 
         {/* Notas */}
         <div>
-          <label className="label">Observações adicionais (opcional)</label>
+          <label className="label">{t('debts.accountForm.notesLabel')}</label>
           <textarea
             {...register('notes')}
             rows={2}
             className="input-base py-2.5 resize-none"
-            placeholder="Ex: Colega de trabalho, divisão de despesas do apartamento…"
+            placeholder={t('debts.accountForm.notesPlaceholder')}
           />
         </div>
 
         {/* Actions */}
         <div className="flex gap-2.5 pt-2">
           <button type="button" onClick={onClose} className="btn-secondary flex-1 py-3">
-            Cancelar
+            {t('common.actions.cancel')}
           </button>
           <button type="submit" disabled={isSubmitting} className="btn-primary flex-1 py-3 font-semibold shadow-md">
-            {isSubmitting ? 'Salvando…' : isEdit ? 'Salvar alterações' : 'Criar contato'}
+            {isSubmitting
+              ? t('common.actions.saving')
+              : isEdit
+                ? t('debts.accountForm.saveChanges')
+                : t('debts.accountForm.createContact')}
           </button>
         </div>
       </form>

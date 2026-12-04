@@ -1,5 +1,6 @@
 // src/components/organisms/CreditCardInvoicesCard.tsx — Fatura atual e modal de faturas futuras do cartão de crédito
 import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   Receipt,
   CalendarClock,
@@ -14,6 +15,7 @@ import {
   formatMonthLabel,
   compareTransactionsByDate,
 } from '@/utils/format'
+import { getAppLanguage } from '@/utils/localePreferences'
 import Modal from '@/components/atoms/Modal'
 import type {
   Account,
@@ -37,6 +39,7 @@ export default function CreditCardInvoicesCard({
   categoryMap,
   onEditTransaction,
 }: CreditCardInvoicesCardProps) {
+  const { t } = useTranslation()
   const [showCurrentModal, setShowCurrentModal] = useState(false)
   const [showFutureModal, setShowFutureModal] = useState(false)
   const [expandedFutureMonth, setExpandedFutureMonth] = useState<string | null>(null)
@@ -76,7 +79,7 @@ export default function CreditCardInvoicesCard({
     if (txs.length === 0) {
       return (
         <p className="text-xs text-slate-500 py-3 px-3 text-center">
-          Nenhum lançamento nesta fatura.
+          {t('accounts.invoicesCard.emptyInvoice')}
         </p>
       )
     }
@@ -99,7 +102,7 @@ export default function CreditCardInvoicesCard({
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="text-[11px] text-slate-500 tabular-nums flex-shrink-0">
-                    {format(new Date(tx.date), 'dd/MM')}
+                    {format(new Date(tx.date), getAppLanguage() === 'en' ? 'MM/dd' : 'dd/MM')}
                   </span>
                   <span className="text-xs font-medium text-slate-200 truncate">
                     {tx.payee}
@@ -137,20 +140,20 @@ export default function CreditCardInvoicesCard({
               <Receipt className="w-3.5 h-3.5" />
             </div>
             <p className="text-xs font-semibold text-slate-300 uppercase tracking-wider truncate">
-              Fatura Atual
+              {t('accounts.invoicesCard.currentTitle')}
             </p>
             {isCurrentOpen ? (
               <span className="badge bg-rose-950 text-rose-300 border border-rose-500/30 text-[10px] flex-shrink-0">
-                Em aberto
+                {t('accounts.invoicesCard.statusOpen')}
               </span>
             ) : isCurrentPaid ? (
               <span className="badge bg-emerald-950 text-emerald-300 border border-emerald-500/30 text-[10px] flex items-center gap-1 flex-shrink-0">
                 <CheckCircle2 className="w-3 h-3" />
-                Paga
+                {t('accounts.invoicesCard.statusPaid')}
               </span>
             ) : (
               <span className="badge bg-slate-800 text-slate-400 border border-slate-700 text-[10px] flex-shrink-0">
-                Zerada
+                {t('accounts.invoicesCard.statusZero')}
               </span>
             )}
           </div>
@@ -172,7 +175,7 @@ export default function CreditCardInvoicesCard({
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400 tabular-nums">
             {current.previousBalance > 0.005 && (
               <span>
-                Anterior:{' '}
+                {t('accounts.invoicesCard.priorLabel')}{' '}
                 <strong className="font-semibold text-amber-400">
                   {formatCurrency(current.previousBalance)}
                 </strong>
@@ -180,7 +183,7 @@ export default function CreditCardInvoicesCard({
             )}
             {current.monthPayments > 0.005 && (
               <span>
-                Pago:{' '}
+                {t('accounts.invoicesCard.paidLabel')}{' '}
                 <strong className="font-semibold text-emerald-400">
                   {formatCurrency(current.monthPayments)}
                 </strong>
@@ -196,7 +199,7 @@ export default function CreditCardInvoicesCard({
             className="btn-secondary w-full py-1.5 px-2.5 text-xs inline-flex items-center justify-center gap-1.5"
           >
             <List className="w-3.5 h-3.5 text-indigo-400 flex-shrink-0" />
-            <span>Lançamentos</span>
+            <span>{t('accounts.invoicesCard.transactionsBtn')}</span>
           </button>
 
           <button
@@ -205,17 +208,17 @@ export default function CreditCardInvoicesCard({
             className="btn-secondary w-full py-1.5 px-2.5 text-xs inline-flex items-center justify-center gap-1.5"
           >
             <CalendarClock className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
-            <span>Faturas futuras</span>
+            <span>{t('accounts.invoicesCard.futureInvoicesBtn')}</span>
           </button>
         </div>
       </div>
 
-      {/* Modal de Lançamentos da Fatura Atual */}
+      {/* Modal de Transações da Fatura Atual */}
       <Modal
         isOpen={showCurrentModal}
         onClose={() => setShowCurrentModal(false)}
         size="lg"
-        title="Lançamentos da Fatura Atual"
+        title={t('accounts.invoicesCard.currentModalTitle')}
         description={`${account.name} · ${formatMonthLabel(referenceMonth)}`}
         icon={
           <div className="w-9 h-9 rounded-xl bg-indigo-950 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
@@ -244,13 +247,11 @@ export default function CreditCardInvoicesCard({
         isOpen={showFutureModal}
         onClose={handleCloseFutureModal}
         size="lg"
-        title="Faturas Futuras"
+        title={t('accounts.invoicesCard.futureModalTitle')}
         description={
           futureMonths.length > 0
-            ? `${account.name} · ${futureMonths.length} ${
-                futureMonths.length === 1 ? 'fatura prevista' : 'faturas previstas'
-              }`
-            : `${account.name} · Sem lançamentos futuros`
+            ? t('accounts.invoicesCard.futureModalDesc', { name: account.name, count: futureMonths.length })
+            : t('accounts.invoicesCard.futureModalDescEmpty', { name: account.name })
         }
         icon={
           <div className="w-9 h-9 rounded-xl bg-amber-950 border border-amber-500/30 flex items-center justify-center text-amber-400">
@@ -269,10 +270,10 @@ export default function CreditCardInvoicesCard({
           <div className="flex flex-col items-center justify-center py-12 px-4 text-center gap-2">
             <CalendarClock className="w-9 h-9 text-slate-700" />
             <p className="text-sm font-medium text-slate-300">
-              Nenhuma fatura futura prevista
+              {t('accounts.invoicesCard.emptyFutureTitle')}
             </p>
             <p className="text-xs text-slate-500 max-w-xs">
-              Parcelas e compras agendadas para os próximos meses aparecerão aqui.
+              {t('accounts.invoicesCard.emptyFutureDesc')}
             </p>
           </div>
         ) : (
@@ -297,9 +298,9 @@ export default function CreditCardInvoicesCard({
                           {formatMonthLabel(fm.month)}
                         </p>
                         <p className="text-[11px] text-slate-500">
-                          {fm.itemCount} {fm.itemCount === 1 ? 'lançamento' : 'lançamentos'}
-                          {account.paymentDueDay ? ` · Vence dia ${account.paymentDueDay}` : ''}
-                          {fm.payments > 0.005 ? ` · Pago ${formatCurrency(fm.payments)}` : ''}
+                          {t('accounts.invoicesCard.txCount', { count: fm.itemCount })}
+                          {account.paymentDueDay ? t('accounts.invoicesCard.dueDaySuffix', { day: account.paymentDueDay }) : ''}
+                          {fm.payments > 0.005 ? t('accounts.invoicesCard.paidSuffix', { amount: formatCurrency(fm.payments) }) : ''}
                         </p>
                       </div>
                     </div>

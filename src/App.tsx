@@ -1,6 +1,7 @@
 // src/App.tsx — Aplicação Principal com Code-Splitting e TanStack Query
 import { lazy, Suspense } from 'react'
-import { HashRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { HashRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import Layout from '@/components/templates/Layout'
 import { AuthProvider, useAuth } from '@/context/AuthContext'
 import { FinancialDataProvider } from '@/context/FinancialDataContext'
@@ -10,6 +11,7 @@ import { useNativeAppLifecycle } from '@/hooks/useNativeAppLifecycle'
 // Code-splitting das páginas para redução do bundle inicial
 const LoginPage = lazy(() => import('@/components/pages/LoginPage'))
 const BudgetPage = lazy(() => import('@/components/pages/BudgetPage'))
+const SpendingPage = lazy(() => import('@/components/pages/SpendingPage'))
 const CategoriesPage = lazy(() => import('@/components/pages/CategoriesPage'))
 const AccountsPage = lazy(() => import('@/components/pages/AccountsPage'))
 const AccountDetailPage = lazy(() => import('@/components/pages/AccountDetailPage'))
@@ -21,14 +23,20 @@ import PasswordRecoveryModal from '@/components/organisms/PasswordRecoveryModal'
 import SyncConflictModal from '@/components/organisms/SyncConflictModal'
 
 function PageFallback() {
+  const { t } = useTranslation()
   return (
     <div className="flex-1 flex items-center justify-center min-h-[50vh]">
       <div className="flex flex-col items-center gap-3 text-slate-400">
         <div className="w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
-        <span className="text-xs font-medium tracking-wide">Carregando...</span>
+        <span className="text-xs font-medium tracking-wide">{t('common.status.loading')}</span>
       </div>
     </div>
   )
+}
+
+function SpendingRedirect() {
+  const { search } = useLocation()
+  return <Navigate to={{ pathname: '/spending', search }} replace />
 }
 
 function AppRouter() {
@@ -51,7 +59,9 @@ function AppRouter() {
           <Route path="/" element={<Layout />}>
             <Route index element={<Navigate to="/budget" replace />} />
             <Route path="budget" element={<BudgetPage />} />
+            <Route path="budget/accrual" element={<SpendingRedirect />} />
             <Route path="budget/categories" element={<CategoriesPage />} />
+            <Route path="spending" element={<SpendingPage />} />
             <Route path="accounts" element={<AccountsPage />} />
             <Route path="accounts/:id" element={<AccountDetailPage />} />
             <Route path="accounts/debt/:id" element={<DebtAccountPage />} />

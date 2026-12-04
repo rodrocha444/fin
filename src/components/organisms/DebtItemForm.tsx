@@ -1,24 +1,28 @@
 // src/components/organisms/DebtItemForm.tsx — Modal para lançar/editar pendência de cobrança
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
+import type { TFunction } from 'i18next'
+import { useTranslation, Trans } from 'react-i18next'
 import { ArrowDownLeft, ArrowUpRight, Plus, Pencil, Layers, History, TrendingUp, TrendingDown } from 'lucide-react'
 import { format } from 'date-fns'
 import { createDebtItem, updateDebtItem, createDebtInstallments } from '@/services/api/debts'
-import { formatCurrency } from '@/utils/format'
+import { formatCurrency, formatDateTime } from '@/utils/format'
 import Modal from '@/components/atoms/Modal'
 import PriceInput from '@/components/atoms/PriceInput'
 import type { DebtItem, DebtType } from '@/types'
 
-const schema = z.object({
-  description: z.string().min(1, 'Descrição da pendência é obrigatória'),
-  amount: z.coerce.number().positive('Valor deve ser maior que zero'),
-  dueDate: z.string().optional(),
-  notes: z.string().optional(),
-})
+function createDebtItemSchema(t: TFunction) {
+  return z.object({
+    description: z.string().min(1, t('debts.itemForm.validationDescRequired')),
+    amount: z.coerce.number().positive(t('debts.itemForm.validationAmountPositive')),
+    dueDate: z.string().optional(),
+    notes: z.string().optional(),
+  })
+}
 
-type FormData = z.infer<typeof schema>
+type FormData = z.infer<ReturnType<typeof createDebtItemSchema>>
 
 interface DebtItemFormProps {
   debtAccountId: string
@@ -37,6 +41,8 @@ export default function DebtItemForm({
   onClose,
   onSuccess,
 }: DebtItemFormProps) {
+  const { t } = useTranslation()
+  const schema = useMemo(() => createDebtItemSchema(t), [t])
   const isEdit = !!item
   const [type, setType] = useState<DebtType>(item?.type || defaultType)
   const [installmentCount, setInstallmentCount] = useState<number>(item?.installmentTotal || 1)
@@ -114,13 +120,13 @@ export default function DebtItemForm({
       onClose={onClose}
       size="md"
       icon={isEdit ? <Pencil className="w-5 h-5 text-indigo-400" /> : <Plus className="w-5 h-5 text-indigo-400" />}
-      title={isEdit ? 'Editar Pendência' : 'Nova Pendência'}
-      description={`Para: ${accountName}`}
+      title={isEdit ? t('debts.itemForm.titleEdit') : t('debts.itemForm.titleNew')}
+      description={t('debts.itemForm.forAccount', { name: accountName })}
     >
       <form onSubmit={handleSubmit(onSubmit)} className="p-5 space-y-4">
         {/* Seletor de Tipo: A Receber vs A Pagar */}
         <div>
-          <label className="label">Tipo de pendência</label>
+          <label className="label">{t('debts.itemForm.typeLabel')}</label>
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -132,7 +138,7 @@ export default function DebtItemForm({
               }`}
             >
               <ArrowDownLeft className="w-4 h-4 text-emerald-400" />
-              <span>A Receber</span>
+              <span>{t('debts.page.receivableLabel')}</span>
             </button>
 
             <button
@@ -145,20 +151,20 @@ export default function DebtItemForm({
               }`}
             >
               <ArrowUpRight className="w-4 h-4 text-rose-400" />
-              <span>A Pagar</span>
+              <span>{t('debts.page.payableLabel')}</span>
             </button>
           </div>
           <p className="text-[11px] text-slate-500 mt-1">
             {type === 'receivable'
-              ? `Você pagou ou emprestou para ${accountName} e deve receber.`
-              : `${accountName} pagou algo para você e você deve reembolsar.`}
+              ? t('debts.itemForm.receivableHint', { name: accountName })
+              : t('debts.itemForm.payableHint', { name: accountName })}
           </p>
         </div>
 
         {/* Valor */}
         <div>
           <label className="label">
-            {!isEdit && installmentCount > 1 ? 'Valor Total Parcelado' : 'Valor da pendência'}
+            {!isEdit && installmentCount > 1 ? t('debts.itemForm.totalInstallmentLabel') : t('debts.itemForm.amountLabel')}
           </label>
           <Controller
             name="amount"
@@ -180,12 +186,21 @@ export default function DebtItemForm({
               <History className="w-4 h-4 text-indigo-400 flex-shrink-0 mt-0.5" />
               <div className="space-y-0.5">
                 <p className="font-semibold text-indigo-200">
-                  Alteração de valor detectada
+                  {t('debts.itemForm.changeDetectedTitle')}
                 </p>
                 <p className="text-slate-400 text-[11px] leading-relaxed">
-                  Valor anterior: <span className="font-semibold text-slate-300">{formatCurrency(item.amount)}</span> ➔ Novo valor: <span className="font-semibold text-indigo-300">{formatCurrency(currentAmount)}</span>
-                  {' '}({currentAmount > item.amount ? '+' : ''}{formatCurrency(currentAmount - item.amount)}).
-                  Essa alteração será registrada no histórico hoje, atualizando a evolução patrimonial nos relatórios.
+                  <Trans
+                    i18nKey="debts.itemForm.changeDetectedDesc"
+                    values={{
+                      oldAmount: formatCurrency(item.amount),
+                      newAmount: formatCurrency(currentAmount),
+                      diff: `${currentAmount > item.amount ? '+' : ''}${formatCurrency(currentAmount - item.amount)}`,
+                    }}
+                    components={{
+                      1: <span className="font-semibold text-slate-300" />,
+                      3: <span className="font-semibold text-indigo-300" />,
+                    }}
+                  />
                 </p>
               </div>
             </div>
@@ -198,11 +213,14 @@ export default function DebtItemForm({
             <div className="flex items-center justify-between mb-1.5">
               <label className="label !mb-0 flex items-center gap-1.5">
                 <Layers className="w-3.5 h-3.5 text-indigo-400" />
-                <span>Parcelas (1 = à vista)</span>
+                <span>{t('debts.itemForm.installmentsLabel')}</span>
               </label>
               {installmentCount > 1 && currentAmount > 0 && (
                 <span className="text-xs text-indigo-400 font-semibold tabular-nums">
-                  {installmentCount}x de {formatCurrency(Math.round((currentAmount / installmentCount) * 100) / 100)}
+                  {t('debts.itemForm.installmentsBreakdown', {
+                    count: installmentCount,
+                    amount: formatCurrency(Math.round((currentAmount / installmentCount) * 100) / 100),
+                  })}
                 </span>
               )}
             </div>
@@ -214,18 +232,18 @@ export default function DebtItemForm({
               value={installmentCount}
               onChange={e => setInstallmentCount(Math.max(1, Math.floor(Number(e.target.value) || 1)))}
               className="input-base"
-              placeholder="1 (à vista) ou quantidade de parcelas"
+              placeholder={t('debts.itemForm.installmentsPlaceholder')}
             />
           </div>
         )}
 
         {/* Descrição */}
         <div>
-          <label className="label">Descrição do item / motivo</label>
+          <label className="label">{t('debts.itemForm.descLabel')}</label>
           <input
             {...register('description')}
             className="input-base"
-            placeholder="Ex: Tênis comprado no meu cartão, Almoço de domingo…"
+            placeholder={t('debts.itemForm.descPlaceholder')}
             autoComplete="off"
             autoFocus
           />
@@ -235,7 +253,7 @@ export default function DebtItemForm({
         {/* Prazo / Data de Vencimento */}
         <div>
           <label className="label">
-            {!isEdit && installmentCount > 1 ? 'Vencimento da 1ª Parcela (opcional)' : 'Data limite / Prazo de acerto (opcional)'}
+            {!isEdit && installmentCount > 1 ? t('debts.itemForm.dueDateInstallmentLabel') : t('debts.itemForm.dueDateLabel')}
           </label>
           <input
             {...register('dueDate')}
@@ -246,11 +264,11 @@ export default function DebtItemForm({
 
         {/* Notas */}
         <div>
-          <label className="label">Observações adicionais (opcional)</label>
+          <label className="label">{t('debts.itemForm.notesLabel')}</label>
           <input
             {...register('notes')}
             className="input-base"
-            placeholder="Ex: Pagará no dia 10 junto com a fatura…"
+            placeholder={t('debts.itemForm.notesPlaceholder')}
             autoComplete="off"
           />
         </div>
@@ -260,7 +278,7 @@ export default function DebtItemForm({
           <div className="pt-2 border-t border-slate-800/80 space-y-2">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-300">
               <History className="w-3.5 h-3.5 text-indigo-400" />
-              <span>Histórico de Alterações ({item.changes.length})</span>
+              <span>{t('debts.itemForm.historyTitle', { count: item.changes.length })}</span>
             </div>
             <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
               {[...item.changes]
@@ -277,7 +295,7 @@ export default function DebtItemForm({
                           <span className="font-bold text-slate-100">{formatCurrency(ch.newAmount)}</span>
                         </p>
                         <p className="text-[10px] text-slate-500 mt-0.5">
-                          {format(new Date(ch.changedAt), 'dd/MM/yyyy HH:mm')}
+                          {formatDateTime(ch.changedAt)}
                         </p>
                       </div>
                       <span className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold ${
@@ -296,10 +314,14 @@ export default function DebtItemForm({
         {/* Actions */}
         <div className="flex gap-2.5 pt-2">
           <button type="button" onClick={onClose} className="btn-secondary flex-1 py-3">
-            Cancelar
+            {t('common.actions.cancel')}
           </button>
           <button type="submit" disabled={isSubmitting} className="btn-primary flex-1 py-3 font-semibold shadow-md">
-            {isSubmitting ? 'Salvando…' : isEdit ? 'Salvar alterações' : 'Lançar pendência'}
+            {isSubmitting
+              ? t('common.actions.saving')
+              : isEdit
+                ? t('debts.itemForm.saveChanges')
+                : t('debts.itemForm.createItem')}
           </button>
         </div>
       </form>

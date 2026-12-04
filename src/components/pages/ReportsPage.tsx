@@ -1,6 +1,7 @@
 // src/components/pages/ReportsPage.tsx — Página de Relatórios Financeiros com Evolução Temporal, Detalhamento e Ocultação de Categorias
 import { useState, useMemo, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import {
   TrendingUp,
   TrendingDown,
@@ -44,6 +45,7 @@ interface TransactionsModalState {
 }
 
 export default function ReportsPage() {
+  const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const { canAccessReports } = usePlan()
   const todayMonth = currentMonth()
@@ -135,7 +137,7 @@ export default function ReportsPage() {
     setModalState({
       isOpen: true,
       title: row.name,
-      description: `Movimentações em ${row.name} (${periodLabel})`,
+      description: t('reports.page.accountFlowDesc', { name: row.name, period: periodLabel }),
       month,
       transactions: row.transactions,
       isIncome: row.netChange >= 0,
@@ -160,7 +162,7 @@ export default function ReportsPage() {
       accounts
     )
     return buildExpensePieItems(expenseMap, categoryGroups, categories)
-  }, [transactions, installmentGroups, month, hiddenCategoryIds, categoryGroups, categories, accounts])
+  }, [transactions, installmentGroups, month, hiddenCategoryIds, categoryGroups, categories, accounts, i18n.language])
 
   // ── 2. Itens de Receita do Mês para o Gráfico de Pizza/Barras ────────────────
   const incomePieItems: CategoryPieItem[] = useMemo(() => {
@@ -173,7 +175,7 @@ export default function ReportsPage() {
       accounts
     )
     return buildIncomePieItems(incomeMap, categoryGroups, categories)
-  }, [transactions, installmentGroups, month, hiddenCategoryIds, categoryGroups, categories, accounts])
+  }, [transactions, installmentGroups, month, hiddenCategoryIds, categoryGroups, categories, accounts, i18n.language])
 
   // ── 3. Abertura do Modal de Transações por Categoria ─────────────────────────
   const handleCategorySelect = (item: CategoryPieItem, type: 'expense' | 'income') => {
@@ -194,7 +196,7 @@ export default function ReportsPage() {
     setModalState({
       isOpen: true,
       title: item.name,
-      description: `Lançamentos de ${item.name} em ${monthLabel}`,
+      description: t('reports.page.categoryTxsDesc', { name: item.name, month: monthLabel }),
       month,
       transactions: catTxs,
       isIncome: type === 'income',
@@ -233,15 +235,19 @@ export default function ReportsPage() {
         (categoryId.startsWith('payee_')
           ? categoryId.replace(/^payee_/, '')
           : categoryId.startsWith('uncategorized')
-          ? 'Sem Categoria'
+          ? t('reports.page.uncategorized')
           : categoryId)
       title = catName
-      description = `Lançamentos de ${catName} em ${monthLabel}`
+      description = t('reports.page.categoryTxsDesc', { name: catName, month: monthLabel })
     } else {
-      title = type === 'expense' ? `Despesas de ${monthLabel}` : `Receitas de ${monthLabel}`
-      description = `Todas as ${
-        type === 'expense' ? 'despesas' : 'receitas'
-      } de ${monthLabel}`
+      title =
+        type === 'expense'
+          ? t('reports.page.monthExpensesTitle', { month: monthLabel })
+          : t('reports.page.monthIncomeTitle', { month: monthLabel })
+      description =
+        type === 'expense'
+          ? t('reports.page.monthExpensesDesc', { month: monthLabel })
+          : t('reports.page.monthIncomeDesc', { month: monthLabel })
     }
 
     setModalState({
@@ -258,8 +264,8 @@ export default function ReportsPage() {
   if (!canAccessReports) {
     return (
       <ProGateCard
-        title="Relatórios Financeiros Avançados"
-        description="Acompanhe a evolução do seu patrimônio, distribuição de receitas e despesas por categoria e análise detalhada por conta."
+        title={t('reports.proGate.title')}
+        description={t('reports.proGate.description')}
       />
     )
   }
@@ -269,7 +275,7 @@ export default function ReportsPage() {
       {/* ── Header com Filtro de Categorias ────────────────────────────────── */}
       <div className="px-3 sm:px-6 py-2.5 border-b border-slate-800 bg-slate-900 sticky top-0 z-20">
         <div className="flex items-center justify-between gap-2">
-          <h1 className="text-sm sm:text-base font-bold text-slate-100">Relatórios</h1>
+          <h1 className="text-sm sm:text-base font-bold text-slate-100">{t('reports.page.title')}</h1>
 
           {/* Botão de Filtro de Categorias dos Relatórios */}
           <button
@@ -282,13 +288,13 @@ export default function ReportsPage() {
             }`}
             title={
               hiddenCategoryIds.size > 0
-                ? `Filtrar categorias (${hiddenCategoryIds.size} ${hiddenCategoryIds.size === 1 ? 'oculta' : 'ocultas'})`
-                : 'Filtrar categorias dos relatórios'
+                ? t('reports.page.filterCategoriesHiddenTitle', { count: hiddenCategoryIds.size })
+                : t('reports.page.filterCategoriesTitle')
             }
-            aria-label="Filtrar categorias dos relatórios"
+            aria-label={t('reports.page.filterCategoriesTitle')}
           >
             <Filter className="w-3.5 h-3.5" />
-            <span>Categorias</span>
+            <span>{t('reports.page.categoriesBtn')}</span>
             {hiddenCategoryIds.size > 0 && (
               <span className="min-w-[16px] h-4 px-1 flex items-center justify-center text-[10px] font-extrabold rounded-full bg-rose-500 text-white leading-none">
                 {hiddenCategoryIds.size}
@@ -318,7 +324,7 @@ export default function ReportsPage() {
                   )}
                 </div>
                 <span className="text-xs sm:text-sm font-semibold text-slate-200 leading-tight">
-                  Variação de Patrimônio
+                  {t('reports.page.netWorthVariation')}
                 </span>
               </div>
 
@@ -327,7 +333,7 @@ export default function ReportsPage() {
                 onChangeMonth={handleMonthChange}
                 minMonth={startMonth}
                 maxMonth={todayMonth}
-                nextDisabledTitle="Não é possível visualizar meses futuros nos relatórios"
+                nextDisabledTitle={t('reports.page.futureDisabledTitle')}
               />
             </div>
             <div className="flex items-baseline gap-2 flex-wrap">
@@ -355,7 +361,7 @@ export default function ReportsPage() {
               <div className="flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 flex-shrink-0" />
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 truncate">
-                  No Orçamento
+                  {t('reports.page.onBudget')}
                 </span>
               </div>
               <div className="flex items-baseline gap-1.5 flex-wrap">
@@ -382,7 +388,7 @@ export default function ReportsPage() {
               <div className="flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 flex-shrink-0" />
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 truncate">
-                  Fora do Orçamento
+                  {t('reports.page.offBudget')}
                 </span>
               </div>
               <div className="flex items-baseline gap-1.5 flex-wrap">

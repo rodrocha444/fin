@@ -1,5 +1,6 @@
 // src/components/atoms/BarChart.tsx — Gráfico de Barras Responsivo com Suporte a Barras Empilhadas por Categoria e Scroll Horizontal Automático
 import React, { useState, useMemo, useRef, useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
 import { formatCurrency } from '@/utils/format'
 import { TrendingDown, TrendingUp, Sparkles } from 'lucide-react'
 
@@ -48,7 +49,7 @@ export default function BarChart({
   height = 340,
   orientation = 'vertical',
   type = 'generic',
-  emptyMessage = 'Nenhum dado disponível',
+  emptyMessage,
   onBarClick,
   onSegmentClick,
   formatValue = formatCurrency,
@@ -56,6 +57,8 @@ export default function BarChart({
   activeId,
   isStacked = true,
 }: BarChartProps) {
+  const { t } = useTranslation()
+  const resolvedEmptyMessage = emptyMessage ?? t('common.charts.noDataAvailable')
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null)
   const [hoveredSegment, setHoveredSegment] = useState<{
     itemIndex: number
@@ -161,7 +164,7 @@ export default function BarChart({
         className="flex flex-col items-center justify-center rounded-2xl bg-slate-950/30 border border-dashed border-slate-800 p-6 text-center text-slate-500 text-xs"
         style={{ height }}
       >
-        <p className="font-medium text-slate-400">{emptyMessage}</p>
+        <p className="font-medium text-slate-400">{resolvedEmptyMessage}</p>
       </div>
     )
   }
@@ -263,11 +266,11 @@ export default function BarChart({
                   ({currentSegment.sublabel})
                 </span>
               )}
-              <span className="text-slate-500">em</span>
+              <span className="text-slate-500">{t('common.charts.inMonth')}</span>
               <span className="text-indigo-300 font-semibold">{activeItem.label}</span>
               {currentSegment.count !== undefined && (
                 <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-400 font-medium">
-                  {currentSegment.count} {currentSegment.count === 1 ? 'lançamento' : 'lançamentos'}
+                  {t('common.charts.txCount', { count: currentSegment.count })}
                 </span>
               )}
             </div>
@@ -278,7 +281,7 @@ export default function BarChart({
               </span>
               {activeItem.count !== undefined && (
                 <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-400 font-medium">
-                  {activeItem.count} {activeItem.count === 1 ? 'lançamento' : 'lançamentos'}
+                  {t('common.charts.txCount', { count: activeItem.count })}
                 </span>
               )}
             </div>
@@ -287,8 +290,8 @@ export default function BarChart({
               <Sparkles className="w-3 h-3 text-indigo-400 flex-shrink-0" />
               <span>
                 {isScrollable
-                  ? 'Deslize para ver todos os meses · 1º clique destaca a fatia · 2º clique abre transações'
-                  : '1º clique destaca a fatia · 2º clique abre as transações'}
+                  ? t('common.charts.barHintScroll')
+                  : t('common.charts.barHint')}
               </span>
             </span>
           )}
@@ -330,7 +333,7 @@ export default function BarChart({
           ) : (
             showAverageLine && averageValue > 0 && (
               <span className="text-[10px] text-slate-500 tabular-nums">
-                Média: <strong className="text-slate-300">{formatValue(averageValue)}</strong>
+                {t('common.charts.average')}: <strong className="text-slate-300">{formatValue(averageValue)}</strong>
               </span>
             )
           )}
@@ -358,7 +361,7 @@ export default function BarChart({
               }}
             >
               <span className="absolute -top-4 right-1 text-[9px] font-semibold text-slate-400 bg-slate-900/90 px-1 rounded border border-slate-800">
-                Média: {formatValue(averageValue)}
+                {t('common.charts.average')}: {formatValue(averageValue)}
               </span>
             </div>
           )}

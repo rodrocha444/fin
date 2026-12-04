@@ -1,5 +1,6 @@
 // src/components/atoms/BudgetRegimeSelector.tsx — Seletor personalizado de modelo orçamentário (Caixa vs Competência)
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Receipt, CalendarDays, ChevronDown, Check } from 'lucide-react'
 import type { AccountingRegime } from '@/utils/accountingRegime'
 
@@ -8,35 +9,41 @@ interface BudgetRegimeSelectorProps {
   onChangeRegime: (regime: AccountingRegime) => void
 }
 
-const REGIME_OPTIONS = [
-  {
-    id: 'cash' as const,
-    label: 'Por Caixa',
-    badge: 'Faturas',
-    description: 'Parcelas lançadas no mês de vencimento de cada fatura',
-    icon: Receipt,
-    iconColor: 'text-sky-400',
-    iconBg: 'bg-sky-950/80 border-sky-800/60 text-sky-400',
-  },
-  {
-    id: 'accrual' as const,
-    label: 'Por Competência',
-    badge: 'Compra Total',
-    description: 'Planejamento e resultado econômico integral na data da compra',
-    icon: CalendarDays,
-    iconColor: 'text-indigo-400',
-    iconBg: 'bg-indigo-950/80 border-indigo-800/60 text-indigo-400',
-  },
-]
-
 export default function BudgetRegimeSelector({
   regime,
   onChangeRegime,
 }: BudgetRegimeSelectorProps) {
+  const { t } = useTranslation()
   const [isOpen, setIsOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
 
-  const activeOption = REGIME_OPTIONS.find(o => o.id === regime) || REGIME_OPTIONS[0]
+  const regimeOptions = useMemo(
+    () => [
+      {
+        id: 'cash' as const,
+        label: t('budget.regime.cashLabel'),
+        shortLabel: t('budget.regime.cashShort'),
+        badge: t('budget.regime.cashBadge'),
+        description: t('budget.regime.cashDesc'),
+        icon: Receipt,
+        iconColor: 'text-sky-400',
+        iconBg: 'bg-sky-950/80 border-sky-800/60 text-sky-400',
+      },
+      {
+        id: 'accrual' as const,
+        label: t('budget.regime.accrualLabel'),
+        shortLabel: t('budget.regime.accrualShort'),
+        badge: t('budget.regime.accrualBadge'),
+        description: t('budget.regime.accrualDesc'),
+        icon: CalendarDays,
+        iconColor: 'text-indigo-400',
+        iconBg: 'bg-indigo-950/80 border-indigo-800/60 text-indigo-400',
+      },
+    ],
+    [t]
+  )
+
+  const activeOption = regimeOptions.find(o => o.id === regime) || regimeOptions[0]
   const ActiveIcon = activeOption.icon
 
   useEffect(() => {
@@ -64,7 +71,7 @@ export default function BudgetRegimeSelector({
             ? 'bg-slate-800 border-indigo-500/80 text-slate-100 ring-1 ring-indigo-500/30'
             : 'bg-slate-800/70 hover:bg-slate-800 border-slate-700/80 text-slate-200 hover:text-slate-100 hover:border-slate-600'
         }`}
-        title={`Modelo atual: ${activeOption.label} (${activeOption.badge}). Clique para alternar.`}
+        title={t('budget.regime.selectorTooltip', { label: activeOption.label })}
       >
         <div className={`w-5 h-5 rounded-md flex items-center justify-center flex-shrink-0 ${
           regime === 'accrual' ? 'bg-indigo-500/20 text-indigo-300' : 'bg-sky-500/20 text-sky-300'
@@ -74,7 +81,7 @@ export default function BudgetRegimeSelector({
 
         <div className="flex items-center gap-1.5 text-left min-w-0">
           <span className="hidden sm:inline font-semibold">{activeOption.label}</span>
-          <span className="sm:hidden font-semibold truncate">{activeOption.label.replace('Por ', '')}</span>
+          <span className="sm:hidden font-semibold truncate">{activeOption.shortLabel}</span>
           <span className={`hidden sm:inline-block text-[10px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider ${
             regime === 'accrual'
               ? 'bg-indigo-950/90 text-indigo-300 border border-indigo-800/60'
@@ -100,15 +107,15 @@ export default function BudgetRegimeSelector({
           <div className="absolute left-0 sm:left-auto sm:right-0 top-full mt-1.5 w-[270px] sm:w-[300px] bg-slate-900 border border-slate-700 rounded-xl shadow-2xl z-40 p-1.5 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="px-2.5 py-1.5 border-b border-slate-800/80 mb-1">
               <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                Modelo de Orçamento
+                {t('budget.regime.title')}
               </p>
               <p className="text-[11px] text-slate-500">
-                Alterne como as compras parceladas impactam o orçamento
+                {t('budget.regime.subtitle')}
               </p>
             </div>
 
             <div className="space-y-1">
-              {REGIME_OPTIONS.map(opt => {
+              {regimeOptions.map(opt => {
                 const isSelected = opt.id === regime
                 const Icon = opt.icon
 

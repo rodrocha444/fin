@@ -1,56 +1,131 @@
 // src/utils/format.ts
 // ─────────────────────────────────────────────────────────────
-// Utilitários de formatação para BRL e datas
+// Utilitários de formatação dinâmica por idioma e moeda
 // ─────────────────────────────────────────────────────────────
 
 import { format, isToday, isValid, isYesterday } from 'date-fns'
-import { ptBR } from 'date-fns/locale'
+import { enUS, es, ptBR } from 'date-fns/locale'
+import i18n from '@/i18n'
+import { getAppCurrency, getAppLanguage, getIntlLocale } from '@/utils/localePreferences'
 
-const BRL = new Intl.NumberFormat('pt-BR', {
-  style: 'currency',
-  currency: 'BRL',
-  minimumFractionDigits: 2,
-})
+const currencyFormatterCache = new Map<string, Intl.NumberFormat>()
+const compactCurrencyFormatterCache = new Map<string, Intl.NumberFormat>()
 
-/** Formata número como R$ 1.234,56 */
-export function formatCurrency(value: number): string {
-  if (!Number.isFinite(value) || Math.abs(value) < 0.005) {
-    return BRL.format(0)
+function getCurrencyFormatter(): Intl.NumberFormat {
+  const intlLocale = getIntlLocale()
+  const currency = getAppCurrency()
+  const cacheKey = `${intlLocale}:${currency}`
+  let formatter = currencyFormatterCache.get(cacheKey)
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(intlLocale, {
+      style: 'currency',
+      currency,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })
+    currencyFormatterCache.set(cacheKey, formatter)
   }
-  return BRL.format(value)
+  return formatter
 }
 
-/** Formata Date como dd/MM/yyyy */
+function getCompactCurrencyFormatter(): Intl.NumberFormat {
+  const intlLocale = getIntlLocale()
+  const currency = getAppCurrency()
+  const cacheKey = `${intlLocale}:${currency}`
+  let formatter = compactCurrencyFormatterCache.get(cacheKey)
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(intlLocale, {
+      style: 'currency',
+      currency,
+      notation: 'compact',
+      maximumFractionDigits: 1,
+    })
+    compactCurrencyFormatterCache.set(cacheKey, formatter)
+  }
+  return formatter
+}
+
+export function getDateFnsLocale() {
+  const lang = getAppLanguage()
+  return lang === 'en' ? enUS : lang === 'es' ? es : ptBR
+}
+
+/** Separador decimal do idioma ativo (',' em pt-BR, '.' em en) */
+export function getDecimalSeparator(): ',' | '.' {
+  const lang = getAppLanguage()
+  return lang === 'en' || lang === 'es' ? '.' : ','
+}
+
+/** Formata número na moeda e locale configurados pelo usuário */
+export function formatCurrency(value: number): string {
+  const formatter = getCurrencyFormatter()
+  if (!Number.isFinite(value) || Math.abs(value) < 0.005) {
+    return formatter.format(0)
+  }
+  return formatter.format(value)
+}
+
+/** Formata valor monetário de forma compacta para eixos de gráficos (ex: R$ 1,5 mil / $1.5K) */
+export function formatCompactCurrency(value: number): string {
+  const formatter = getCompactCurrencyFormatter()
+  if (!Number.isFinite(value) || Math.abs(value) < 0.5) {
+    return formatter.format(0)
+  }
+  return formatter.format(value)
+}
+
+/** Formata Date como dd/MM/yyyy (pt-BR) ou MM/dd/yyyy (en) */
 export function formatDate(date: Date | string): string {
   const d = typeof date === 'string' ? new Date(date) : date
   if (!isValid(d)) return '—'
-  return format(d, 'dd/MM/yyyy', { locale: ptBR })
+  const pattern = getAppLanguage() === 'en' ? 'MM/dd/yyyy' : 'dd/MM/yyyy'
+  return format(d, pattern, { locale: getDateFnsLocale() })
+}
+
+/** Formata YYYY-MM-DD sem deslocamento de fuso UTC */
+export function formatYmd(ymd: string): string {
+  const parts = ymd.split('-').map(Number)
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return ymd
+  return formatDate(new Date(parts[0], parts[1] - 1, parts[2]))
+}
+
+/** Formata Date com data e hora no locale ativo */
+export function formatDateTime(date: Date | string): string {
+  const d = typeof date === 'string' ? new Date(date) : date
+  if (!isValid(d)) return '—'
+  const pattern = getAppLanguage() === 'en' ? 'MM/dd/yyyy HH:mm' : 'dd/MM/yyyy HH:mm'
+  return format(d, pattern, { locale: getDateFnsLocale() })
 }
 
 /** Formata a hora como HH:mm */
 export function formatTime(date: Date | string): string {
   const d = typeof date === 'string' ? new Date(date) : date
   if (!isValid(d)) return ''
-  return format(d, 'HH:mm', { locale: ptBR })
+  return format(d, 'HH:mm', { locale: getDateFnsLocale() })
 }
 
-/** Formata cabeçalho de agrupamento por dia (ex: "Hoje · 28 de nov", "Sáb · 28 de nov") */
+/** Formata cabeçalho de agrupamento por dia (ex: "Hoje · 28 de nov" / "Today · Nov 28") */
 export function formatDayGroupLabel(date: Date | string): string {
   const d = typeof date === 'string' ? new Date(date) : date
   if (!isValid(d)) return '—'
-  const dayMonth = format(d, "dd 'de' MMM", { locale: ptBR })
-  if (isToday(d)) return `Hoje · ${dayMonth}`
-  if (isYesterday(d)) return `Ontem · ${dayMonth}`
-  const weekday = format(d, 'EEE', { locale: ptBR })
+  const lang = getAppLanguage()
+  const locale = getDateFnsLocale()
+  const dayMonth = lang === 'en'
+    ? format(d, 'MMM dd', { locale })
+    : format(d, "dd 'de' MMM", { locale })
+
+  if (isToday(d)) return `${i18n.t('common.dates.today')} · ${dayMonth}`
+  if (isYesterday(d)) return `${i18n.t('common.dates.yesterday')} · ${dayMonth}`
+  const weekday = format(d, 'EEE', { locale })
   const capitalized = weekday.charAt(0).toUpperCase() + weekday.slice(1).replace(/\.$/, '')
   return `${capitalized} · ${dayMonth}`
 }
 
-/** Formata Date como 'ago 2025' */
+/** Formata 'YYYY-MM' como 'ago 2025' (pt-BR) ou 'Aug 2025' (en) */
 export function formatMonthLabel(month: string): string {
   const [year, mon] = month.split('-').map(Number)
   const d = new Date(year, mon - 1)
-  return format(d, "MMM yyyy", { locale: ptBR })
+  return format(d, 'MMM yyyy', { locale: getDateFnsLocale() })
 }
 
 /** Retorna 'YYYY-MM' do mês atual */
@@ -68,11 +143,11 @@ export function shiftMonth(month: string, delta: number): string {
 /** Frequência agendamento → label legível */
 export function frequencyLabel(freq: string): string {
   const map: Record<string, string> = {
-    once: 'Uma vez',
-    weekly: 'Semanal',
-    biweekly: 'Quinzenal',
-    monthly: 'Mensal',
-    yearly: 'Anual',
+    once: i18n.t('common.frequencies.once'),
+    weekly: i18n.t('common.frequencies.weekly'),
+    biweekly: i18n.t('common.frequencies.biweekly'),
+    monthly: i18n.t('common.frequencies.monthly'),
+    yearly: i18n.t('common.frequencies.yearly'),
   }
   return map[freq] ?? freq
 }
@@ -80,9 +155,10 @@ export function frequencyLabel(freq: string): string {
 /** Tipo de conta → label legível */
 export function accountTypeLabel(type: string): string {
   const map: Record<string, string> = {
-    checking: 'Conta Corrente',
-    credit_card: 'Cartão de Crédito',
-    off_budget: 'Dívida / Investimento',
+    checking: i18n.t('common.accountTypes.checking'),
+    credit_card: i18n.t('common.accountTypes.credit_card'),
+    off_budget: i18n.t('common.accountTypes.off_budget'),
+    debt: i18n.t('common.accountTypes.debt'),
   }
   return map[type] ?? type
 }
@@ -98,6 +174,14 @@ export function isInitialSetupCategory(categoryName?: string, groupName?: string
     'saldo inicial',
     'ajustes de saldo',
     'ajuste de saldo',
+    'initial balances',
+    'initial balance',
+    'starting balance',
+    'starting balances',
+    'balance adjustments',
+    'balance adjustment',
+    'saldos iniciales',
+    'ajustes de saldo',
   ]
 
   return (
@@ -126,4 +210,3 @@ export function compareTransactionsByDate(
 
   return (b.id ?? '').localeCompare(a.id ?? '')
 }
-

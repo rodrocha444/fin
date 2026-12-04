@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Share2, Loader2 } from 'lucide-react'
 import { formatCurrency, formatDate } from '@/utils/format'
 import { exportDebtStatementPdf, preloadDebtPdfLibs, type DebtPdfRow } from '@/utils/debtPdf'
@@ -92,6 +93,7 @@ export default function DebtPrintModal({
   balance,
   onClose,
 }: DebtPrintModalProps) {
+  const { t } = useTranslation()
   const [includeSettled, setIncludeSettled] = useState(false)
   const [detailedInstallments, setDetailedInstallments] = useState(true)
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false)
@@ -174,8 +176,8 @@ export default function DebtPrintModal({
               item.installmentTotal && item.installmentTotal > 1
                 ? `${item.installmentNumber || 1}/${item.installmentTotal}`
                 : '—',
-            date: item.dueDate ? formatDate(item.dueDate) : 'A combinar',
-            typeLabel: item.type === 'receivable' ? 'A Pagar' : 'A Receber',
+            date: item.dueDate ? formatDate(item.dueDate) : t('debts.statement.dateTbd'),
+            typeLabel: item.type === 'receivable' ? t('debts.statement.typeToPay') : t('debts.statement.typeToReceive'),
             isPayable: item.type === 'receivable',
             amount: item.amount,
           }))
@@ -189,8 +191,8 @@ export default function DebtPrintModal({
                   item.installmentTotal && item.installmentTotal > 1
                     ? `${item.installmentNumber || 1}/${item.installmentTotal}`
                     : '—',
-                date: item.dueDate ? formatDate(item.dueDate) : 'A combinar',
-                typeLabel: item.type === 'receivable' ? 'A Pagar' : 'A Receber',
+                date: item.dueDate ? formatDate(item.dueDate) : t('debts.statement.dateTbd'),
+                typeLabel: item.type === 'receivable' ? t('debts.statement.typeToPay') : t('debts.statement.typeToReceive'),
                 isPayable: item.type === 'receivable',
                 amount: item.amount,
               }
@@ -200,13 +202,19 @@ export default function DebtPrintModal({
             const lastNum = pendingNums[pendingNums.length - 1]
             const parcelLabel =
               entry.pendingCount === 1
-                ? `Parc. ${firstNum}/${entry.totalInstallments}`
-                : `${entry.pendingCount}x de ${formatCurrency(entry.perInstallmentAmount)} (${firstNum} a ${lastNum}/${entry.totalInstallments})`
+                ? t('debts.statement.singleParcelLabel', { num: firstNum, total: entry.totalInstallments })
+                : t('debts.statement.rangeParcelLabel', {
+                    count: entry.pendingCount,
+                    amount: formatCurrency(entry.perInstallmentAmount),
+                    first: firstNum,
+                    last: lastNum,
+                    total: entry.totalInstallments,
+                  })
             return {
               description: entry.description,
               installment: parcelLabel,
-              date: entry.nextDueDate ? formatDate(entry.nextDueDate) : 'A combinar',
-              typeLabel: entry.type === 'receivable' ? 'A Pagar' : 'A Receber',
+              date: entry.nextDueDate ? formatDate(entry.nextDueDate) : t('debts.statement.dateTbd'),
+              typeLabel: entry.type === 'receivable' ? t('debts.statement.typeToPay') : t('debts.statement.typeToReceive'),
               isPayable: entry.type === 'receivable',
               amount: entry.pendingAmount,
             }
@@ -224,7 +232,7 @@ export default function DebtPrintModal({
               : item.dueDate
               ? formatDate(item.dueDate)
               : '—',
-            typeLabel: item.type === 'receivable' ? 'Pago' : 'Recebido',
+            typeLabel: item.type === 'receivable' ? t('debts.statement.typePaid') : t('debts.statement.typeReceived'),
             isPayable: item.type === 'receivable',
             amount: item.amount,
           }))
@@ -242,7 +250,7 @@ export default function DebtPrintModal({
                   : item.dueDate
                   ? formatDate(item.dueDate)
                   : '—',
-                typeLabel: item.type === 'receivable' ? 'Pago' : 'Recebido',
+                typeLabel: item.type === 'receivable' ? t('debts.statement.typePaid') : t('debts.statement.typeReceived'),
                 isPayable: item.type === 'receivable',
                 amount: item.amount,
               }
@@ -252,13 +260,19 @@ export default function DebtPrintModal({
             const lastNum = settledNums[settledNums.length - 1]
             const parcelLabel =
               entry.settledCount === 1
-                ? `Parc. ${firstNum}/${entry.totalInstallments}`
-                : `${entry.settledCount}x de ${formatCurrency(entry.perInstallmentAmount)} (${firstNum} a ${lastNum}/${entry.totalInstallments})`
+                ? t('debts.statement.singleParcelLabel', { num: firstNum, total: entry.totalInstallments })
+                : t('debts.statement.rangeParcelLabel', {
+                    count: entry.settledCount,
+                    amount: formatCurrency(entry.perInstallmentAmount),
+                    first: firstNum,
+                    last: lastNum,
+                    total: entry.totalInstallments,
+                  })
             return {
               description: entry.description,
               installment: parcelLabel,
               date: '—',
-              typeLabel: entry.type === 'receivable' ? 'Pago' : 'Recebido',
+              typeLabel: entry.type === 'receivable' ? t('debts.statement.typePaid') : t('debts.statement.typeReceived'),
               isPayable: entry.type === 'receivable',
               amount: entry.settledAmount,
             }
@@ -276,8 +290,8 @@ export default function DebtPrintModal({
       })
     } catch {
       await showAlert({
-        title: 'Erro ao gerar PDF',
-        message: 'Não foi possível gerar o extrato em PDF. Tente novamente.',
+        title: t('debts.statement.pdfErrorTitle'),
+        message: t('debts.statement.pdfErrorMsg'),
         variant: 'danger',
       })
     } finally {
@@ -290,8 +304,8 @@ export default function DebtPrintModal({
       isOpen={true}
       onClose={onClose}
       size="full"
-      title="Extrato de Contas"
-      description="Visualização e compartilhamento em PDF"
+      title={t('debts.statement.modalTitle')}
+      description={t('debts.statement.modalDesc')}
       headerRight={
         <div className="flex items-center gap-3">
           {hasInstallments && (
@@ -302,7 +316,7 @@ export default function DebtPrintModal({
                 onChange={e => setDetailedInstallments(e.target.checked)}
                 className="rounded border-slate-700 bg-slate-800 text-indigo-600 focus:ring-0 focus:ring-offset-0 w-3.5 h-3.5 cursor-pointer"
               />
-              <span>Detalhar parcelas</span>
+              <span>{t('debts.statement.detailedCheckbox')}</span>
             </label>
           )}
           {settledCount > 0 && (
@@ -313,7 +327,7 @@ export default function DebtPrintModal({
                 onChange={e => setIncludeSettled(e.target.checked)}
                 className="rounded border-slate-700 bg-slate-800 text-indigo-600 focus:ring-0 focus:ring-offset-0 w-3.5 h-3.5 cursor-pointer"
               />
-              <span>Incluir quitados ({settledCount})</span>
+              <span>{t('debts.statement.includeSettledCheckbox', { count: settledCount })}</span>
             </label>
           )}
           <button
@@ -328,10 +342,10 @@ export default function DebtPrintModal({
               <Share2 className="w-4 h-4" />
             )}
             <span className="hidden sm:inline">
-              {isGeneratingPdf ? 'Gerando PDF…' : 'Compartilhar PDF'}
+              {isGeneratingPdf ? t('debts.statement.generatingPdf') : t('debts.statement.sharePdfBtn')}
             </span>
             <span className="sm:hidden">
-              {isGeneratingPdf ? 'Gerando…' : 'Compartilhar'}
+              {isGeneratingPdf ? t('debts.statement.generatingShort') : t('debts.statement.shareShortBtn')}
             </span>
           </button>
         </div>
@@ -349,7 +363,7 @@ export default function DebtPrintModal({
                 onChange={e => setDetailedInstallments(e.target.checked)}
                 className="rounded border-slate-700 bg-slate-800 text-indigo-600 w-4 h-4"
               />
-              <span>Detalhar parcelas</span>
+              <span>{t('debts.statement.detailedCheckbox')}</span>
             </label>
           )}
           {settledCount > 0 && (
@@ -360,7 +374,7 @@ export default function DebtPrintModal({
                 onChange={e => setIncludeSettled(e.target.checked)}
                 className="rounded border-slate-700 bg-slate-800 text-indigo-600 w-4 h-4"
               />
-              <span>Incluir quitados ({settledCount})</span>
+              <span>{t('debts.statement.includeSettledCheckbox', { count: settledCount })}</span>
             </label>
           )}
         </div>
@@ -374,17 +388,19 @@ export default function DebtPrintModal({
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-slate-800 print:border-slate-300 pb-4 print:pb-2.5 print-avoid-break">
           <div>
             <h1 className="text-lg sm:text-xl font-bold tracking-tight text-indigo-400 print:text-indigo-900">
-              Contas a Receber e Pagar
+              {t('debts.statement.docTitle')}
             </h1>
             <p className="text-xs text-slate-400 print:text-slate-600 mt-0.5">
-              Emissão: {formatDate(new Date())}
+              {t('debts.statement.issuedAt', { date: formatDate(new Date()) })}
             </p>
           </div>
 
           <div className="text-left sm:text-right">
             <p className="text-base font-bold text-slate-100 print:text-slate-900">{account.name}</p>
             {account.phone && (
-              <p className="text-xs text-slate-400 print:text-slate-600 mt-0.5">Tel: {account.phone}</p>
+              <p className="text-xs text-slate-400 print:text-slate-600 mt-0.5">
+                {t('debts.statement.phonePrefix', { phone: account.phone })}
+              </p>
             )}
           </div>
         </div>
@@ -394,7 +410,7 @@ export default function DebtPrintModal({
           <div className="flex items-center gap-5 flex-wrap">
             {hasToPay && (
               <span className="text-slate-400 print:text-slate-600">
-                A Pagar:{' '}
+                {t('debts.statement.toPayColon')}
                 <strong className="text-rose-400 print:text-rose-700 font-bold tabular-nums">
                   {formatCurrency(receivable)}
                 </strong>
@@ -402,7 +418,7 @@ export default function DebtPrintModal({
             )}
             {hasToReceive && (
               <span className="text-slate-400 print:text-slate-600">
-                A Receber:{' '}
+                {t('debts.statement.toReceiveColon')}
                 <strong className="text-emerald-400 print:text-emerald-700 font-bold tabular-nums">
                   {formatCurrency(payable)}
                 </strong>
@@ -411,7 +427,7 @@ export default function DebtPrintModal({
           </div>
           <div className="text-right">
             <span className="text-slate-400 print:text-slate-600">
-              Saldo:{' '}
+              {t('debts.statement.balanceColon')}
               <strong
                 className={`font-bold tabular-nums ${
                   balance > 0.005
@@ -422,10 +438,10 @@ export default function DebtPrintModal({
                 }`}
               >
                 {balance > 0.005
-                  ? `${formatCurrency(balance)} a pagar`
+                  ? t('debts.statement.balanceToPay', { amount: formatCurrency(balance) })
                   : balance < -0.005
-                  ? `${formatCurrency(Math.abs(balance))} a receber`
-                  : 'Quitado'}
+                  ? t('debts.statement.balanceToReceive', { amount: formatCurrency(Math.abs(balance)) })
+                  : t('debts.statement.balanceSettled')}
               </strong>
             </span>
           </div>
@@ -434,23 +450,25 @@ export default function DebtPrintModal({
         {/* Pendências em Aberto */}
         <div className="space-y-2.5 print:space-y-1.5">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-indigo-400 print:text-indigo-900 print-avoid-break">
-            Pendências em Aberto ({detailedInstallments ? detailedPendingItems.length : pendingGroupedEntries.length})
+            {t('debts.statement.pendingHeading', {
+              count: detailedInstallments ? detailedPendingItems.length : pendingGroupedEntries.length,
+            })}
           </h2>
 
           {(detailedInstallments ? detailedPendingItems.length : pendingGroupedEntries.length) === 0 ? (
             <p className="text-xs text-slate-500 py-3 print:py-1.5 italic">
-              Nenhuma pendência em aberto no momento.
+              {t('debts.statement.emptyPending')}
             </p>
           ) : (
             <div className="overflow-x-auto print:overflow-visible rounded-xl print:rounded-none border border-slate-800 print:border-slate-300">
               <table className="w-full text-xs text-left">
                 <thead className="bg-slate-800/80 print:bg-slate-100 text-slate-400 print:text-slate-700 uppercase font-semibold">
                   <tr>
-                    <th className="py-2.5 px-3 print:py-1.5 print:px-2.5">Descrição</th>
-                    <th className="py-2.5 px-3 print:py-1.5 print:px-2.5">Parcela</th>
-                    <th className="py-2.5 px-3 print:py-1.5 print:px-2.5">Vencimento</th>
-                    <th className="py-2.5 px-3 print:py-1.5 print:px-2.5">Tipo</th>
-                    <th className="py-2.5 px-3 print:py-1.5 print:px-2.5 text-right">Valor</th>
+                    <th className="py-2.5 px-3 print:py-1.5 print:px-2.5">{t('debts.statement.colDesc')}</th>
+                    <th className="py-2.5 px-3 print:py-1.5 print:px-2.5">{t('debts.statement.colInstallment')}</th>
+                    <th className="py-2.5 px-3 print:py-1.5 print:px-2.5">{t('debts.statement.colDue')}</th>
+                    <th className="py-2.5 px-3 print:py-1.5 print:px-2.5">{t('debts.statement.colType')}</th>
+                    <th className="py-2.5 px-3 print:py-1.5 print:px-2.5 text-right">{t('debts.statement.colAmount')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800 print:divide-slate-200">
@@ -475,7 +493,7 @@ export default function DebtPrintModal({
                             )}
                           </td>
                           <td className="py-2 px-3 print:py-1.5 print:px-2.5 text-slate-400 print:text-slate-600 whitespace-nowrap">
-                            {item.dueDate ? formatDate(item.dueDate) : 'A combinar'}
+                            {item.dueDate ? formatDate(item.dueDate) : t('debts.statement.dateTbd')}
                           </td>
                           <td className="py-2 px-3 print:py-1.5 print:px-2.5 whitespace-nowrap">
                             <span
@@ -485,7 +503,7 @@ export default function DebtPrintModal({
                                   : 'bg-emerald-950/60 print:bg-emerald-50 text-emerald-300 print:text-emerald-800 border-emerald-800/40 print:border-emerald-300'
                               }`}
                             >
-                              {item.type === 'receivable' ? 'A Pagar' : 'A Receber'}
+                              {item.type === 'receivable' ? t('debts.statement.typeToPay') : t('debts.statement.typeToReceive')}
                             </span>
                           </td>
                           <td
@@ -522,7 +540,7 @@ export default function DebtPrintModal({
                                 )}
                               </td>
                               <td className="py-2 px-3 print:py-1.5 print:px-2.5 text-slate-400 print:text-slate-600 whitespace-nowrap">
-                                {item.dueDate ? formatDate(item.dueDate) : 'A combinar'}
+                                {item.dueDate ? formatDate(item.dueDate) : t('debts.statement.dateTbd')}
                               </td>
                               <td className="py-2 px-3 print:py-1.5 print:px-2.5 whitespace-nowrap">
                                 <span
@@ -532,7 +550,7 @@ export default function DebtPrintModal({
                                       : 'bg-emerald-950/60 print:bg-emerald-50 text-emerald-300 print:text-emerald-800 border-emerald-800/40 print:border-emerald-300'
                                   }`}
                                 >
-                                  {item.type === 'receivable' ? 'A Pagar' : 'A Receber'}
+                                  {item.type === 'receivable' ? t('debts.statement.typeToPay') : t('debts.statement.typeToReceive')}
                                 </span>
                               </td>
                               <td
@@ -553,8 +571,14 @@ export default function DebtPrintModal({
                         const lastNum = pendingNums[pendingNums.length - 1]
                         const parcelLabel =
                           entry.pendingCount === 1
-                            ? `Parc. ${firstNum}/${entry.totalInstallments}`
-                            : `${entry.pendingCount}x de ${formatCurrency(entry.perInstallmentAmount)} (${firstNum} a ${lastNum}/${entry.totalInstallments})`
+                            ? t('debts.statement.singleParcelLabel', { num: firstNum, total: entry.totalInstallments })
+                            : t('debts.statement.rangeParcelLabel', {
+                                count: entry.pendingCount,
+                                amount: formatCurrency(entry.perInstallmentAmount),
+                                first: firstNum,
+                                last: lastNum,
+                                total: entry.totalInstallments,
+                              })
 
                         return (
                           <tr key={entry.groupId} className="hover:bg-slate-800/30 print:hover:bg-transparent print-avoid-break">
@@ -567,7 +591,7 @@ export default function DebtPrintModal({
                               </span>
                             </td>
                             <td className="py-2 px-3 print:py-1.5 print:px-2.5 text-slate-400 print:text-slate-600 whitespace-nowrap">
-                              {entry.nextDueDate ? formatDate(entry.nextDueDate) : 'A combinar'}
+                              {entry.nextDueDate ? formatDate(entry.nextDueDate) : t('debts.statement.dateTbd')}
                             </td>
                             <td className="py-2 px-3 print:py-1.5 print:px-2.5 whitespace-nowrap">
                               <span
@@ -577,7 +601,7 @@ export default function DebtPrintModal({
                                     : 'bg-emerald-950/60 print:bg-emerald-50 text-emerald-300 print:text-emerald-800 border-emerald-800/40 print:border-emerald-300'
                                 }`}
                               >
-                                {entry.type === 'receivable' ? 'A Pagar' : 'A Receber'}
+                                {entry.type === 'receivable' ? t('debts.statement.typeToPay') : t('debts.statement.typeToReceive')}
                               </span>
                             </td>
                             <td
@@ -602,18 +626,20 @@ export default function DebtPrintModal({
         {includeSettled && settledCount > 0 && (
           <div className="space-y-2.5 print:space-y-1.5 pt-3 print:pt-2 border-t border-slate-800 print:border-slate-300">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400 print:text-slate-700 print-avoid-break">
-              Itens Quitados ({detailedInstallments ? detailedSettledItems.length : settledGroupedEntries.length})
+              {t('debts.statement.settledHeading', {
+                count: detailedInstallments ? detailedSettledItems.length : settledGroupedEntries.length,
+              })}
             </h2>
 
             <div className="overflow-x-auto print:overflow-visible rounded-xl print:rounded-none border border-slate-800 print:border-slate-300">
               <table className="w-full text-xs text-left">
                 <thead className="bg-slate-800/80 print:bg-slate-100 text-slate-400 print:text-slate-700 uppercase font-semibold">
                   <tr>
-                    <th className="py-2.5 px-3 print:py-1.5 print:px-2.5">Descrição</th>
-                    <th className="py-2.5 px-3 print:py-1.5 print:px-2.5">Parcela</th>
-                    <th className="py-2.5 px-3 print:py-1.5 print:px-2.5">Vencimento / Pgto</th>
-                    <th className="py-2.5 px-3 print:py-1.5 print:px-2.5">Tipo</th>
-                    <th className="py-2.5 px-3 print:py-1.5 print:px-2.5 text-right">Valor</th>
+                    <th className="py-2.5 px-3 print:py-1.5 print:px-2.5">{t('debts.statement.colDesc')}</th>
+                    <th className="py-2.5 px-3 print:py-1.5 print:px-2.5">{t('debts.statement.colInstallment')}</th>
+                    <th className="py-2.5 px-3 print:py-1.5 print:px-2.5">{t('debts.statement.colDuePaid')}</th>
+                    <th className="py-2.5 px-3 print:py-1.5 print:px-2.5">{t('debts.statement.colType')}</th>
+                    <th className="py-2.5 px-3 print:py-1.5 print:px-2.5 text-right">{t('debts.statement.colAmount')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800 print:divide-slate-200">
@@ -639,7 +665,7 @@ export default function DebtPrintModal({
                                   : 'bg-emerald-950/40 print:bg-emerald-50/70 text-emerald-400 print:text-emerald-800 border-emerald-800/30 print:border-emerald-200'
                               }`}
                             >
-                              {item.type === 'receivable' ? 'Pago' : 'Recebido'}
+                              {item.type === 'receivable' ? t('debts.statement.typePaid') : t('debts.statement.typeReceived')}
                             </span>
                           </td>
                           <td className="py-2 px-3 print:py-1.5 print:px-2.5 text-right font-medium text-slate-400 print:text-slate-600 tabular-nums whitespace-nowrap">
@@ -671,7 +697,7 @@ export default function DebtPrintModal({
                                       : 'bg-emerald-950/40 print:bg-emerald-50/70 text-emerald-400 print:text-emerald-800 border-emerald-800/30 print:border-emerald-200'
                                   }`}
                                 >
-                                  {item.type === 'receivable' ? 'Pago' : 'Recebido'}
+                                  {item.type === 'receivable' ? t('debts.statement.typePaid') : t('debts.statement.typeReceived')}
                                 </span>
                               </td>
                               <td className="py-2 px-3 print:py-1.5 print:px-2.5 text-right font-medium text-slate-400 print:text-slate-600 tabular-nums whitespace-nowrap">
@@ -686,8 +712,14 @@ export default function DebtPrintModal({
                         const lastNum = settledNums[settledNums.length - 1]
                         const parcelLabel =
                           entry.settledCount === 1
-                            ? `Parc. ${firstNum}/${entry.totalInstallments}`
-                            : `${entry.settledCount}x de ${formatCurrency(entry.perInstallmentAmount)} (${firstNum} a ${lastNum}/${entry.totalInstallments})`
+                            ? t('debts.statement.singleParcelLabel', { num: firstNum, total: entry.totalInstallments })
+                            : t('debts.statement.rangeParcelLabel', {
+                                count: entry.settledCount,
+                                amount: formatCurrency(entry.perInstallmentAmount),
+                                first: firstNum,
+                                last: lastNum,
+                                total: entry.totalInstallments,
+                              })
 
                         return (
                           <tr key={entry.groupId} className="print-avoid-break opacity-75">
@@ -708,7 +740,7 @@ export default function DebtPrintModal({
                                     : 'bg-emerald-950/40 print:bg-emerald-50/70 text-emerald-400 print:text-emerald-800 border-emerald-800/30 print:border-emerald-200'
                                 }`}
                               >
-                                {entry.type === 'receivable' ? 'Pago' : 'Recebido'}
+                                {entry.type === 'receivable' ? t('debts.statement.typePaid') : t('debts.statement.typeReceived')}
                               </span>
                             </td>
                             <td className="py-2 px-3 print:py-1.5 print:px-2.5 text-right font-medium text-slate-400 print:text-slate-600 tabular-nums whitespace-nowrap">
@@ -721,7 +753,7 @@ export default function DebtPrintModal({
                 <tfoot>
                   <tr className="border-t border-slate-700 print:border-slate-300 text-xs font-semibold text-slate-300 print:text-slate-800">
                     <td colSpan={4} className="py-2 px-3 print:py-1.5 print:px-2.5 text-right text-slate-400 print:text-slate-600">
-                      Total Quitado:
+                      {t('debts.statement.totalSettled')}
                     </td>
                     <td className="py-2 px-3 print:py-1.5 print:px-2.5 text-right font-bold tabular-nums text-slate-400 print:text-slate-700">
                       {formatCurrency(settledTotal)}
@@ -735,7 +767,7 @@ export default function DebtPrintModal({
 
         {/* Rodapé */}
         <div className="pt-4 print:pt-2 border-t border-slate-800 print:border-slate-300 flex items-center justify-between text-[11px] text-slate-500 print:text-slate-600 print-avoid-break">
-          <p>Extrato emitido para simples conferência.</p>
+          <p>{t('debts.statement.footerNote')}</p>
           <p className="font-medium">Fin</p>
         </div>
       </div>

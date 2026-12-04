@@ -1,5 +1,6 @@
 // src/components/molecules/CategoryPieCard.tsx — Card de Categorias com Gráficos de Pizza/Barras e Abertura de Transações
 import { useState, useMemo, useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   CheckSquare,
   Square,
@@ -86,11 +87,12 @@ export default function CategoryPieCard({
   onOpenHiddenManager,
   hiddenCount = 0,
 }: CategoryPieCardProps) {
+  const { t } = useTranslation()
   const showAlert = useAlert()
   const [type, setType] = useState<'expense' | 'income'>(defaultType)
   const isExpense = type === 'expense'
   const items = isExpense ? expenseItems : incomeItems
-  const title = isExpense ? 'Despesas por Categoria' : 'Receitas por Categoria'
+  const title = isExpense ? t('reports.pieCard.expensesTitle') : t('reports.pieCard.incomeTitle')
   const defaultPalette = isExpense ? EXPENSE_PALETTE : INCOME_PALETTE
 
   const [chartMode, setChartMode] = useState<'pie' | 'bar'>('pie')
@@ -226,7 +228,7 @@ export default function CategoryPieCard({
               onChangeMonth={onChangeMonth}
               minMonth={minMonth}
               maxMonth={maxMonth}
-              nextDisabledTitle="Não é possível visualizar meses futuros nos relatórios"
+              nextDisabledTitle={t('reports.page.futureDisabledTitle')}
             />
           )}
         </div>
@@ -244,7 +246,7 @@ export default function CategoryPieCard({
               }`}
             >
               <ArrowDownRight className="w-3.5 h-3.5 flex-shrink-0" />
-              <span className="truncate">Despesas</span>
+              <span className="truncate">{t('reports.pieCard.expensesTab')}</span>
             </button>
 
             <button
@@ -257,7 +259,7 @@ export default function CategoryPieCard({
               }`}
             >
               <ArrowUpRight className="w-3.5 h-3.5 flex-shrink-0" />
-              <span className="truncate">Receitas</span>
+              <span className="truncate">{t('reports.pieCard.incomeTab')}</span>
             </button>
           </div>
 
@@ -271,7 +273,7 @@ export default function CategoryPieCard({
                   ? 'bg-slate-800 text-indigo-400 shadow-sm'
                   : 'text-slate-500 hover:text-slate-300'
               }`}
-              title="Visualização em Gráfico de Pizza"
+              title={t('reports.pieCard.pieViewTitle')}
             >
               <PieIcon className="w-3.5 h-3.5" />
             </button>
@@ -283,7 +285,7 @@ export default function CategoryPieCard({
                   ? 'bg-slate-800 text-indigo-400 shadow-sm'
                   : 'text-slate-500 hover:text-slate-300'
               }`}
-              title="Visualização em Gráfico de Barras"
+              title={t('reports.pieCard.barViewTitle')}
             >
               <BarChart2 className="w-3.5 h-3.5" />
             </button>
@@ -299,10 +301,10 @@ export default function CategoryPieCard({
                 ? 'bg-indigo-950 border-indigo-500 text-indigo-200 hover:bg-indigo-900'
                 : 'bg-slate-950 border-slate-800 text-slate-300 hover:text-slate-100 hover:border-slate-700'
             }`}
-            title="Filtrar categorias exibidas no gráfico"
+            title={t('reports.pieCard.filterBtnTitle')}
           >
             <Filter className="w-3.5 h-3.5 flex-shrink-0" />
-            <span className="hidden sm:inline">Filtrar</span>
+            <span className="hidden sm:inline">{t('reports.pieCard.filterBtn')}</span>
             {hasActiveFilter && (
               <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-indigo-500 text-white tabular-nums leading-none">
                 {activeItems.length}/{coloredItems.length}
@@ -316,10 +318,10 @@ export default function CategoryPieCard({
         <div className="py-12 flex flex-col items-center justify-center text-center space-y-2 text-slate-500">
           <PieIcon className="w-10 h-10 text-slate-700 stroke-[1.5]" />
           <p className="text-xs font-medium text-slate-400">
-            Nenhuma {isExpense ? 'despesa' : 'receita'} registrada neste mês
+            {isExpense ? t('reports.pieCard.emptyExpenses') : t('reports.pieCard.emptyIncome')}
           </p>
           <p className="text-[11px] text-slate-600">
-            Lance transações no orçamento ou no extrato para visualizar a distribuição.
+            {t('reports.pieCard.emptyHint')}
           </p>
           {hiddenCount > 0 && onOpenHiddenManager && (
             <button
@@ -328,7 +330,7 @@ export default function CategoryPieCard({
               className="btn-secondary text-[11px] py-1 px-2.5 mt-2 inline-flex items-center gap-1.5"
             >
               <EyeOff className="w-3 h-3 text-rose-400" />
-              <span>Ver {hiddenCount} categorias ocultas nos relatórios</span>
+              <span>{t('reports.pieCard.viewHiddenBtn', { count: hiddenCount })}</span>
             </button>
           )}
         </div>
@@ -340,10 +342,13 @@ export default function CategoryPieCard({
                 data={pieData}
                 size={240}
                 innerRadiusRatio={0.64}
-                centerLabel={isExpense ? 'Despesas' : 'Receitas'}
+                centerLabel={isExpense ? t('reports.pieCard.expensesTab') : t('reports.pieCard.incomeTab')}
                 centerValue={activeTotal}
-                centerSublabel={`${activeItems.length} de ${coloredItems.length} ativas`}
-                emptyMessage="Selecione ao menos uma categoria no filtro"
+                centerSublabel={t('reports.pieCard.activeCountSublabel', {
+                  active: activeItems.length,
+                  total: coloredItems.length,
+                })}
+                emptyMessage={t('reports.pieCard.emptySelectionMsg')}
                 onSliceClick={slice => {
                   const target = coloredItems.find(i => i.id === slice.id)
                   if (target && onSelectCategory) {
@@ -356,15 +361,15 @@ export default function CategoryPieCard({
                   type="button"
                   onClick={() => {
                     void showAlert({
-                      title: 'Dica',
-                      message: '1º clique destaca a fatia do gráfico. 2º clique abre as transações da categoria.',
-                      buttonText: 'Entendi',
+                      title: t('reports.pieCard.tipTitle'),
+                      message: t('reports.pieCard.tipMessage'),
+                      buttonText: t('reports.pieCard.tipBtn'),
                       variant: 'info',
                     })
                   }}
                   className="absolute bottom-0 right-0 h-7 w-7 flex items-center justify-center rounded-lg bg-slate-950 border border-slate-800 text-amber-400 hover:text-amber-300 hover:bg-slate-800 hover:border-slate-700 transition-colors cursor-pointer"
-                  title="Dica de uso do gráfico"
-                  aria-label="Dica de uso do gráfico"
+                  title={t('reports.pieCard.tipIconTitle')}
+                  aria-label={t('reports.pieCard.tipIconTitle')}
                 >
                   <Lightbulb className="w-3.5 h-3.5" />
                 </button>
@@ -376,7 +381,7 @@ export default function CategoryPieCard({
                 items={barData}
                 orientation="horizontal"
                 type={type}
-                emptyMessage="Selecione ao menos uma categoria no filtro"
+                emptyMessage={t('reports.pieCard.emptySelectionMsg')}
                 onBarClick={bar => {
                   const target = coloredItems.find(i => i.id === bar.id)
                   if (target && onSelectCategory) {
@@ -394,10 +399,12 @@ export default function CategoryPieCard({
         isOpen={isFilterModalOpen}
         onClose={handleCloseFilterModal}
         size="md"
-        title={isExpense ? 'Filtrar Despesas por Categoria' : 'Filtrar Receitas por Categoria'}
-        description={`${activeItems.length} de ${coloredItems.length} categorias ativas no gráfico${
-          monthLabel ? ` · ${monthLabel}` : ''
-        }`}
+        title={isExpense ? t('reports.pieCard.filterModalExpensesTitle') : t('reports.pieCard.filterModalIncomeTitle')}
+        description={t('reports.pieCard.filterModalDesc', {
+          active: activeItems.length,
+          total: coloredItems.length,
+          monthSuffix: monthLabel ? ` · ${monthLabel}` : '',
+        })}
         icon={
           <div className="p-2 rounded-xl bg-indigo-950 border border-indigo-800 text-indigo-400">
             <Filter className="w-4 h-4" />
@@ -407,7 +414,7 @@ export default function CategoryPieCard({
         footer={
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <span className="text-[10px] text-slate-400 block">Total no gráfico</span>
+              <span className="text-[10px] text-slate-400 block">{t('reports.pieCard.chartTotalLabel')}</span>
               <span className="text-sm font-bold text-slate-100 tabular-nums">
                 {formatCurrency(activeTotal)}
               </span>
@@ -417,7 +424,7 @@ export default function CategoryPieCard({
               onClick={handleCloseFilterModal}
               className="btn-primary text-xs px-4 py-2"
             >
-              Concluir
+              {t('reports.pieCard.doneBtn')}
             </button>
           </div>
         }
@@ -430,10 +437,10 @@ export default function CategoryPieCard({
                 onClick={handleSelectAll}
                 disabled={allSelected}
                 className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 hover:text-indigo-300 disabled:opacity-40 disabled:hover:text-slate-400 transition-colors"
-                title="Marcar todas as categorias"
+                title={t('reports.pieCard.selectAllTitle')}
               >
                 <CheckSquare className="w-3.5 h-3.5 text-indigo-400" />
-                <span>Marcar todas</span>
+                <span>{t('reports.pieCard.selectAllBtn')}</span>
               </button>
 
               <span className="text-slate-700">·</span>
@@ -443,15 +450,18 @@ export default function CategoryPieCard({
                 onClick={handleDeselectAll}
                 disabled={noneSelected}
                 className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 hover:text-rose-300 disabled:opacity-40 disabled:hover:text-slate-400 transition-colors"
-                title="Desmarcar todas as categorias"
+                title={t('reports.pieCard.deselectAllTitle')}
               >
                 <Square className="w-3.5 h-3.5 text-slate-500" />
-                <span>Desmarcar todas</span>
+                <span>{t('reports.pieCard.deselectAllBtn')}</span>
               </button>
             </div>
 
             <span className="text-[11px] text-slate-500 tabular-nums">
-              {activeItems.length}/{coloredItems.length} ativas
+              {t('reports.pieCard.activeRatio', {
+                active: activeItems.length,
+                total: coloredItems.length,
+              })}
             </span>
           </div>
 
@@ -460,7 +470,7 @@ export default function CategoryPieCard({
               <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                placeholder="Buscar categoria..."
+                placeholder={t('reports.pieCard.searchPlaceholder')}
                 value={search}
                 onChange={e => setSearch(e.target.value)}
                 className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-8 pr-3 py-2 text-xs text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-indigo-500"
@@ -472,7 +482,7 @@ export default function CategoryPieCard({
         <div className="space-y-1.5 select-none">
           {displayItems.length === 0 ? (
             <div className="py-8 text-center text-xs text-slate-500">
-              Nenhuma categoria encontrada para &quot;{search}&quot;
+              {t('reports.pieCard.noCategorySearch', { query: search })}
             </div>
           ) : (
             displayItems.map(item => {
@@ -503,7 +513,7 @@ export default function CategoryPieCard({
                           ? 'bg-indigo-600 border-indigo-500 text-white'
                           : 'border-slate-700 bg-slate-900'
                       }`}
-                      title={isChecked ? 'Remover do gráfico' : 'Incluir no gráfico'}
+                      title={isChecked ? t('reports.pieCard.removeFromChartTitle') : t('reports.pieCard.includeInChartTitle')}
                     >
                       {isChecked && <CheckSquare className="w-3.5 h-3.5" />}
                     </button>
@@ -546,7 +556,7 @@ export default function CategoryPieCard({
                           onSelectCategory(item, type)
                         }}
                         className="p-1 rounded-lg text-slate-500 hover:text-indigo-300 hover:bg-slate-800 transition-colors"
-                        title="Ver transações desta categoria"
+                        title={t('reports.pieCard.viewCategoryTxsTitle')}
                       >
                         <Receipt className="w-3.5 h-3.5" />
                       </button>
@@ -560,7 +570,7 @@ export default function CategoryPieCard({
                           onToggleHideCategory(item.id)
                         }}
                         className="p-1 rounded-lg text-slate-600 hover:text-rose-400 hover:bg-rose-950 transition-colors"
-                        title="Ocultar esta categoria dos relatórios permanentemente"
+                        title={t('reports.pieCard.hideCategoryPermanentlyTitle')}
                       >
                         <EyeOff className="w-3.5 h-3.5" />
                       </button>

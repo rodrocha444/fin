@@ -1,6 +1,7 @@
 // src/components/pages/CategoriesPage.tsx — Página dedicada ao gerenciamento de grupos e categorias
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
+import { useTranslation, Trans } from 'react-i18next'
 import {
   ArrowLeft,
   Plus,
@@ -32,6 +33,8 @@ import Select from '@/components/atoms/Select'
 import type { Category } from '@/types'
 
 export default function CategoriesPage() {
+  const { t } = useTranslation()
+  const { search } = useLocation()
   const { categoryGroups: groups, categories, transactions } = useFinancialData()
   const confirm = useConfirm()
   const showAlert = useAlert()
@@ -79,8 +82,8 @@ export default function CategoriesPage() {
       setNewGroupName('')
     } catch (e: any) {
       await showAlert({
-        title: 'Erro ao Criar Grupo',
-        message: e.message || 'Não foi possível criar o grupo.',
+        title: t('budget.categoriesPage.errCreateGroupTitle'),
+        message: e.message || t('budget.categoriesPage.errCreateGroupFallback'),
         variant: 'danger',
       })
     }
@@ -95,8 +98,8 @@ export default function CategoriesPage() {
       setNewCatGroupId(null)
     } catch (e: any) {
       await showAlert({
-        title: 'Erro ao Criar Categoria',
-        message: e.message || 'Não foi possível criar a categoria.',
+        title: t('budget.categoriesPage.errCreateCatTitle'),
+        message: e.message || t('budget.categoriesPage.errCreateCatFallback'),
         variant: 'danger',
       })
     }
@@ -105,17 +108,17 @@ export default function CategoriesPage() {
   const handleDeleteGroup = async (id: string) => {
     try {
       const ok = await confirm({
-        title: 'Excluir grupo?',
-        message: 'Deseja realmente excluir este grupo e suas categorias?',
-        confirmText: 'Excluir Grupo',
+        title: t('budget.categoriesPage.confirmDeleteGroupTitle'),
+        message: t('budget.categoriesPage.confirmDeleteGroupMsg'),
+        confirmText: t('budget.categoriesPage.confirmDeleteGroupBtn'),
         variant: 'danger',
       })
       if (!ok) return
       await deleteGroup(id)
     } catch (e: any) {
       await showAlert({
-        title: 'Erro ao Excluir Grupo',
-        message: e.message || 'Não foi possível excluir o grupo.',
+        title: t('budget.categoriesPage.errDeleteGroupTitle'),
+        message: e.message || t('budget.categoriesPage.errDeleteGroupFallback'),
         variant: 'danger',
       })
     }
@@ -142,17 +145,17 @@ export default function CategoriesPage() {
     if (linkedTxCount === 0) {
       try {
         const ok = await confirm({
-          title: 'Excluir categoria?',
-          message: `Deseja realmente excluir a categoria "${cat.name}"?`,
-          confirmText: 'Excluir Categoria',
+          title: t('budget.categoriesPage.confirmDeleteCatTitle'),
+          message: t('budget.categoriesPage.confirmDeleteCatMsg', { name: cat.name }),
+          confirmText: t('budget.categoriesPage.deleteCategoryConfirmBtn'),
           variant: 'danger',
         })
         if (!ok) return
         await deleteCategory(cat.id)
       } catch (e: any) {
         await showAlert({
-          title: 'Erro ao Excluir Categoria',
-          message: e.message || 'Não foi possível excluir a categoria.',
+          title: t('budget.categoriesPage.errDeleteCatTitle'),
+          message: e.message || t('budget.categoriesPage.errDeleteCatFallback'),
           variant: 'danger',
         })
       }
@@ -180,8 +183,8 @@ export default function CategoriesPage() {
       setTransferTargetCategoryId('')
     } catch (err: any) {
       await showAlert({
-        title: 'Erro ao Excluir Categoria',
-        message: err.message || 'Não foi possível excluir a categoria.',
+        title: t('budget.categoriesPage.errDeleteCatTitle'),
+        message: err.message || t('budget.categoriesPage.errDeleteCatFallback'),
         variant: 'danger',
       })
     } finally {
@@ -223,8 +226,8 @@ export default function CategoriesPage() {
       setEditingCategory(null)
     } catch (err: any) {
       await showAlert({
-        title: 'Erro ao Atualizar Categoria',
-        message: err.message || 'Não foi possível atualizar a categoria.',
+        title: t('budget.categoriesPage.errUpdateCatTitle'),
+        message: err.message || t('budget.categoriesPage.errUpdateCatFallback'),
         variant: 'danger',
       })
     } finally {
@@ -241,8 +244,8 @@ export default function CategoriesPage() {
       setMovingCategory(null)
     } catch (err: any) {
       await showAlert({
-        title: 'Erro ao Mover Categoria',
-        message: err.message || 'Não foi possível mover a categoria.',
+        title: t('budget.categoriesPage.errMoveCatTitle'),
+        message: err.message || t('budget.categoriesPage.errMoveCatFallback'),
         variant: 'danger',
       })
     } finally {
@@ -267,17 +270,17 @@ export default function CategoriesPage() {
       <div className="px-3 sm:px-6 py-3 border-b border-slate-800 bg-slate-900 sticky top-0 z-10 space-y-2">
         <div className="flex items-center justify-between gap-3">
           <Link
-            to="/budget"
+            to={{ pathname: '/budget', search }}
             className="btn-ghost inline-flex items-center gap-1.5 text-xs text-slate-300 hover:text-slate-100 py-1.5 px-2.5 -ml-2.5 rounded-lg"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Voltar para Orçamento</span>
+            <span>{t('budget.categoriesPage.backToBudget')}</span>
           </Link>
         </div>
         <div>
-          <h1 className="text-lg sm:text-xl font-semibold text-slate-100">Categorias</h1>
+          <h1 className="text-lg sm:text-xl font-semibold text-slate-100">{t('budget.categoriesPage.title')}</h1>
           <p className="text-xs text-slate-500">
-            Grupos e categorias de despesas e receitas do orçamento
+            {t('budget.categoriesPage.subtitle')}
           </p>
         </div>
       </div>
@@ -294,7 +297,7 @@ export default function CategoriesPage() {
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            Categorias de Despesas
+            {t('budget.categoriesPage.tabExpenses')}
           </button>
           <button
             type="button"
@@ -305,19 +308,19 @@ export default function CategoriesPage() {
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            Categorias de Receitas / Renda
+            {t('budget.categoriesPage.tabIncome')}
           </button>
         </div>
 
         {/* Adicionar grupo */}
         <div className="card settings-card space-y-3">
           <h2 className="text-sm font-semibold text-slate-300">
-            Novo grupo de {groupTypeTab === 'income' ? 'Receitas' : 'Despesas'}
+            {groupTypeTab === 'income' ? t('budget.categoriesPage.newGroupIncome') : t('budget.categoriesPage.newGroupExpense')}
           </h2>
           <div className="flex gap-2">
             <input
               className="input-base flex-1"
-              placeholder={`Nome do grupo de ${groupTypeTab === 'income' ? 'receita' : 'despesa'}…`}
+              placeholder={groupTypeTab === 'income' ? t('budget.categoriesPage.newGroupIncomePlaceholder') : t('budget.categoriesPage.newGroupExpensePlaceholder')}
               value={newGroupName}
               onChange={e => setNewGroupName(e.target.value)}
               onKeyDown={e => e.key === 'Enter' && handleAddGroup()}
@@ -328,7 +331,7 @@ export default function CategoriesPage() {
               className="btn-primary flex items-center gap-1.5 flex-shrink-0"
             >
               <Plus className="w-4 h-4" />
-              <span className="hidden sm:inline">Criar</span>
+              <span className="hidden sm:inline">{t('common.actions.create')}</span>
             </button>
           </div>
         </div>
@@ -365,8 +368,8 @@ export default function CategoriesPage() {
                             await updateGroup(group.id, { name: val })
                           } catch (err: any) {
                             await showAlert({
-                              title: 'Erro ao Renomear Grupo',
-                              message: err.message || 'Não foi possível renomear o grupo.',
+                              title: t('budget.categoriesPage.errRenameGroupTitle'),
+                              message: err.message || t('budget.categoriesPage.errRenameGroupFallback'),
                               variant: 'danger',
                             })
                           }
@@ -382,7 +385,7 @@ export default function CategoriesPage() {
                     <span className="flex-1 text-sm font-semibold text-slate-200 truncate">
                       {group.name}
                       {group.isSystem && (
-                        <span className="ml-2 badge bg-slate-700 text-slate-500 text-[10px]">sistema</span>
+                        <span className="ml-2 badge bg-slate-700 text-slate-500 text-[10px]">{t('budget.categoriesPage.systemBadge')}</span>
                       )}
                     </span>
                   )}
@@ -395,8 +398,8 @@ export default function CategoriesPage() {
                       type="button"
                       onClick={() => toggleGroupVisibility(group.id!)}
                       className="p-2 rounded-lg text-slate-600 hover:text-slate-300 active:bg-slate-700 transition-colors"
-                      title={group.isHidden ? 'Mostrar grupo' : 'Ocultar grupo'}
-                      aria-label={group.isHidden ? 'Mostrar grupo' : 'Ocultar grupo'}
+                      title={group.isHidden ? t('budget.categoriesPage.showGroup') : t('budget.categoriesPage.hideGroup')}
+                      aria-label={group.isHidden ? t('budget.categoriesPage.showGroup') : t('budget.categoriesPage.hideGroup')}
                     >
                       {group.isHidden ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -406,8 +409,8 @@ export default function CategoriesPage() {
                           type="button"
                           onClick={() => setEditingGroupId(group.id!)}
                           className="p-2 rounded-lg text-slate-600 hover:text-slate-300 active:bg-slate-700 transition-colors"
-                          title="Renomear grupo"
-                          aria-label="Renomear grupo"
+                          title={t('budget.categoriesPage.renameGroup')}
+                          aria-label={t('budget.categoriesPage.renameGroup')}
                         >
                           <Pencil className="w-4 h-4" />
                         </button>
@@ -415,8 +418,8 @@ export default function CategoriesPage() {
                           type="button"
                           onClick={() => handleDeleteGroup(group.id!)}
                           className="p-2 rounded-lg text-slate-600 hover:text-rose-400 active:bg-rose-900/20 transition-colors"
-                          title="Excluir grupo"
-                          aria-label="Excluir grupo"
+                          title={t('budget.categoriesPage.deleteGroup')}
+                          aria-label={t('budget.categoriesPage.deleteGroup')}
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -444,8 +447,8 @@ export default function CategoriesPage() {
                             type="button"
                             onClick={() => toggleCategoryVisibility(cat.id!)}
                             className="p-2 rounded-lg text-slate-600 hover:text-slate-300 active:bg-slate-700 transition-colors"
-                            title={cat.isHidden ? 'Mostrar categoria' : 'Ocultar categoria'}
-                            aria-label={cat.isHidden ? 'Mostrar categoria' : 'Ocultar categoria'}
+                            title={cat.isHidden ? t('budget.categoriesPage.showCategory') : t('budget.categoriesPage.hideCategory')}
+                            aria-label={cat.isHidden ? t('budget.categoriesPage.showCategory') : t('budget.categoriesPage.hideCategory')}
                           >
                             {cat.isHidden ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                           </button>
@@ -454,8 +457,8 @@ export default function CategoriesPage() {
                               type="button"
                               onClick={() => setMovingCategory(cat)}
                               className="p-2 rounded-lg text-slate-600 hover:text-indigo-400 active:bg-indigo-900/20 transition-colors"
-                              title="Mover para outro grupo"
-                              aria-label="Mover para outro grupo"
+                              title={t('budget.categoriesPage.moveCategory')}
+                              aria-label={t('budget.categoriesPage.moveCategory')}
                             >
                               <FolderInput className="w-3.5 h-3.5" />
                             </button>
@@ -464,8 +467,8 @@ export default function CategoriesPage() {
                             type="button"
                             onClick={() => openEditCategoryModal(cat)}
                             className="p-2 rounded-lg text-slate-600 hover:text-slate-300 active:bg-slate-700 transition-colors"
-                            title="Editar categoria"
-                            aria-label="Editar categoria"
+                            title={t('budget.categoriesPage.editCategory')}
+                            aria-label={t('budget.categoriesPage.editCategory')}
                           >
                             <Pencil className="w-3.5 h-3.5" />
                           </button>
@@ -473,8 +476,8 @@ export default function CategoriesPage() {
                             type="button"
                             onClick={() => handleDeleteCategory(cat)}
                             className="p-2 rounded-lg text-slate-600 hover:text-rose-400 active:bg-rose-900/20 transition-colors"
-                            title="Excluir categoria"
-                            aria-label="Excluir categoria"
+                            title={t('budget.categoriesPage.deleteCategory')}
+                            aria-label={t('budget.categoriesPage.deleteCategory')}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -489,7 +492,7 @@ export default function CategoriesPage() {
                           <input
                             autoFocus
                             className="input-base flex-1 h-8 text-sm py-1"
-                            placeholder="Nome da categoria…"
+                            placeholder={t('budget.categoriesPage.newCategoryPlaceholder')}
                             value={newCatName}
                             onChange={e => setNewCatName(e.target.value)}
                             onKeyDown={e => {
@@ -497,7 +500,7 @@ export default function CategoriesPage() {
                               if (e.key === 'Escape') { setNewCatGroupId(null); setNewCatName('') }
                             }}
                           />
-                          <button type="button" onClick={() => handleAddCategory(group.id!)} className="btn-primary text-xs px-3 py-1">Salvar</button>
+                          <button type="button" onClick={() => handleAddCategory(group.id!)} className="btn-primary text-xs px-3 py-1">{t('common.actions.save')}</button>
                           <button type="button" onClick={() => { setNewCatGroupId(null); setNewCatName('') }} className="btn-ghost text-xs">✕</button>
                         </div>
                       ) : (
@@ -511,7 +514,7 @@ export default function CategoriesPage() {
                           className="flex items-center gap-1.5 text-xs text-slate-600 hover:text-indigo-400 active:text-indigo-300 transition-colors py-1 w-full"
                         >
                           <Plus className="w-3.5 h-3.5" />
-                          Adicionar categoria
+                          {t('budget.categoriesPage.addCategory')}
                         </button>
                       )}
                     </div>
@@ -527,14 +530,14 @@ export default function CategoriesPage() {
       <Modal
         isOpen={!!editingCategory}
         onClose={() => !isSavingCategory && setEditingCategory(null)}
-        title="Editar Categoria"
+        title={t('budget.categoriesPage.editModalTitle')}
         description={editingCategory?.name}
         size="sm"
       >
         <form onSubmit={handleSaveEditCategory} className="p-5 space-y-4">
           <div className="space-y-1.5">
             <label htmlFor="edit-category-name" className="block text-xs font-medium text-slate-400">
-              Nome da categoria
+              {t('budget.categoriesPage.categoryNameLabel')}
             </label>
             <input
               id="edit-category-name"
@@ -542,7 +545,7 @@ export default function CategoriesPage() {
               className="input-base w-full"
               value={editCatName}
               onChange={e => setEditCatName(e.target.value)}
-              placeholder="Nome da categoria…"
+              placeholder={t('budget.categoriesPage.newCategoryPlaceholder')}
               disabled={isSavingCategory}
               required
             />
@@ -553,7 +556,7 @@ export default function CategoriesPage() {
             expenseGroups.length > 1 && (
               <div className="space-y-1.5">
                 <label htmlFor="edit-category-group" className="block text-xs font-medium text-slate-400">
-                  Grupo de despesas
+                  {t('budget.categoriesPage.expenseGroupLabel')}
                 </label>
                 <Select
                   id="edit-category-group"
@@ -572,14 +575,14 @@ export default function CategoriesPage() {
               disabled={isSavingCategory}
               className="btn-secondary text-xs px-3.5 py-2"
             >
-              Cancelar
+              {t('common.actions.cancel')}
             </button>
             <button
               type="submit"
               disabled={isSavingCategory || !editCatName.trim()}
               className="btn-primary text-xs px-4 py-2"
             >
-              {isSavingCategory ? 'Salvando…' : 'Salvar'}
+              {isSavingCategory ? t('common.actions.saving') : t('common.actions.save')}
             </button>
           </div>
         </form>
@@ -591,8 +594,8 @@ export default function CategoriesPage() {
         onClose={() => !isMovingCategory && setMovingCategory(null)}
         closeOnOverlayClick={!isMovingCategory}
         closeOnEsc={!isMovingCategory}
-        title="Mover Categoria"
-        description={movingCategory ? `Selecione o grupo de despesas para "${movingCategory.name}"` : undefined}
+        title={t('budget.categoriesPage.moveModalTitle')}
+        description={movingCategory ? t('budget.categoriesPage.moveModalDesc', { name: movingCategory.name }) : undefined}
         icon={<FolderInput className="w-5 h-5 text-indigo-400" />}
         size="sm"
       >
@@ -620,11 +623,11 @@ export default function CategoriesPage() {
                 {isMovingToThis ? (
                   <span className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-300 flex-shrink-0">
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    Movendo…
+                    {t('budget.categoriesPage.moving')}
                   </span>
                 ) : isCurrent ? (
                   <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 flex-shrink-0">
-                    Atual
+                    {t('budget.categoriesPage.currentBadge')}
                   </span>
                 ) : (
                   <ChevronRight className="w-4 h-4 text-slate-500 flex-shrink-0" />
@@ -639,7 +642,7 @@ export default function CategoriesPage() {
       <Modal
         isOpen={!!deletingCategory}
         onClose={() => !isDeletingCategory && setDeletingCategory(null)}
-        title="Excluir Categoria"
+        title={t('budget.categoriesPage.deleteModalTitle')}
         description={deletingCategory?.name}
         icon={<Trash2 className="w-5 h-5 text-rose-400" />}
         size="sm"
@@ -648,12 +651,11 @@ export default function CategoriesPage() {
           <div className="p-3.5 rounded-xl bg-amber-500/5 border border-amber-500/20 flex items-start gap-2.5 text-xs text-amber-300/90">
             <AlertCircle className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
             <p className="leading-relaxed">
-              Esta categoria possui{' '}
-              <strong className="text-amber-200">
-                {deletingCategoryTxCount}{' '}
-                {deletingCategoryTxCount === 1 ? 'transação vinculada' : 'transações vinculadas'}
-              </strong>
-              . Escolha o que fazer com elas antes de excluir.
+              <Trans
+                i18nKey="budget.categoriesPage.linkedTxNotice"
+                count={deletingCategoryTxCount}
+                components={{ 1: <strong className="text-amber-200" /> }}
+              />
             </p>
           </div>
 
@@ -678,10 +680,10 @@ export default function CategoriesPage() {
                   />
                   <div className="space-y-0.5">
                     <span className="block text-sm font-medium text-slate-200">
-                      Transferir transações para outra categoria
+                      {t('budget.categoriesPage.transferOptionTitle')}
                     </span>
                     <span className="block text-xs text-slate-400">
-                      Move todas as transações e parcelamentos para a categoria escolhida.
+                      {t('budget.categoriesPage.transferOptionDesc')}
                     </span>
                   </div>
                 </label>
@@ -695,12 +697,12 @@ export default function CategoriesPage() {
                       onChange={setTransferTargetCategoryId}
                       disabled={isDeletingCategory}
                       required
-                      placeholder="Selecione a categoria de destino…"
+                      placeholder={t('budget.categoriesPage.transferSelectPlaceholder')}
                       groups={deletingCategoryTargetGroups.map(({ group, categories: groupCats }) => ({
                         label: group.name,
                         options: groupCats.map(c => ({
                           value: c.id ?? '',
-                          label: `${c.name}${c.isHidden ? ' (oculta)' : ''}`,
+                          label: `${c.name}${c.isHidden ? t('budget.categoriesPage.hiddenSuffix') : ''}`,
                         })),
                       }))}
                     />
@@ -727,10 +729,10 @@ export default function CategoriesPage() {
               />
               <div className="space-y-0.5">
                 <span className="block text-sm font-medium text-slate-200">
-                  Deixar transações sem categoria
+                  {t('budget.categoriesPage.uncategorizeOptionTitle')}
                 </span>
                 <span className="block text-xs text-slate-400">
-                  As transações permanecem no histórico marcadas como “Sem categoria”.
+                  {t('budget.categoriesPage.uncategorizeOptionDesc')}
                 </span>
               </div>
             </label>
@@ -743,7 +745,7 @@ export default function CategoriesPage() {
               disabled={isDeletingCategory}
               className="btn-secondary text-xs px-3.5 py-2"
             >
-              Cancelar
+              {t('common.actions.cancel')}
             </button>
             <button
               type="submit"
@@ -754,10 +756,10 @@ export default function CategoriesPage() {
               className="px-4 py-2 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isDeletingCategory
-                ? 'Excluindo…'
+                ? t('budget.categoriesPage.deleting')
                 : deleteTxAction === 'transfer'
-                  ? 'Transferir e Excluir'
-                  : 'Excluir Categoria'}
+                  ? t('budget.categoriesPage.transferAndDelete')
+                  : t('budget.categoriesPage.deleteCategoryConfirmBtn')}
             </button>
           </div>
         </form>

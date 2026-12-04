@@ -763,42 +763,28 @@ export function calculateBudgetSummary(
   if (regime === 'accrual') {
     const groupMonthMap = buildGroupPurchaseMonthMap(transactions, installmentGroups)
     let totalIncome = 0
+    let totalSpent = 0
     const incomeMap = new Map<string, number>()
-    const actMap = new Map<string, number>()
 
     for (const tx of transactions) {
-      const txMonth = toMonthKey(tx.date)
+      const fromOffBudget = accountMap.get(tx.accountId)?.type === 'off_budget'
+      const toOffBudget = tx.transferAccountId
+        ? accountMap.get(tx.transferAccountId)?.type === 'off_budget'
+        : false
+      const isIncome = tx.type === 'income' ? !fromOffBudget
+        : tx.type === 'transfer' && fromOffBudget && !toOffBudget
+      const isExpense = tx.type === 'expense' ? !fromOffBudget
+        : tx.type === 'transfer' && !fromOffBudget && toOffBudget
 
-      if (tx.type === 'income') {
-        const acc = tx.accountId ? accountMap.get(tx.accountId) : undefined
-        if (acc?.type !== 'off_budget' && txMonth === month) {
-          totalIncome += tx.amount
-          if (tx.categoryId) addCatAmount(incomeMap, tx.categoryId, tx.amount)
-        }
-      } else if (tx.type === 'expense') {
-        const acc = tx.accountId ? accountMap.get(tx.accountId) : undefined
-        if (acc?.type !== 'off_budget') {
-          const effMonth = tx.installmentGroupId
-            ? (groupMonthMap.get(tx.installmentGroupId) ?? null)
-            : txMonth
-          if (effMonth === month && tx.categoryId) {
-            addCatAmount(actMap, tx.categoryId, tx.amount)
-          }
-        }
-      } else if (tx.type === 'transfer') {
-        const fromAcc = tx.accountId ? accountMap.get(tx.accountId) : undefined
-        const toAcc = tx.transferAccountId ? accountMap.get(tx.transferAccountId) : undefined
-        if (fromAcc?.type === 'off_budget' && toAcc?.type !== 'off_budget' && txMonth === month) {
-          totalIncome += tx.amount
-          if (tx.categoryId) addCatAmount(incomeMap, tx.categoryId, tx.amount)
-        } else if (fromAcc?.type !== 'off_budget' && toAcc?.type === 'off_budget') {
-          const effMonth = tx.installmentGroupId
-            ? (groupMonthMap.get(tx.installmentGroupId) ?? null)
-            : txMonth
-          if (effMonth === month && tx.categoryId) {
-            addCatAmount(actMap, tx.categoryId, tx.amount)
-          }
-        }
+      if (isIncome && toMonthKey(tx.date) === month) {
+        totalIncome += tx.amount
+        if (tx.categoryId) addCatAmount(incomeMap, tx.categoryId, tx.amount)
+      } else if (
+        isExpense &&
+        (!tx.categoryId || !ignoredCategoryIds.has(tx.categoryId)) &&
+        getExpenseEffectiveMonth(tx, regime, groupMonthMap) === month
+      ) {
+        totalSpent += tx.amount
       }
     }
 
@@ -807,12 +793,6 @@ export function calculateBudgetSummary(
       if (b.month !== month) continue
       if (getRowBudgetType(b) !== 'accrual' || ignoredCategoryIds.has(b.categoryId)) continue
       totalBudgeted += Number(b.budgeted ?? 0)
-    }
-
-    let totalSpent = 0
-    for (const [catId, spent] of actMap.entries()) {
-      if (ignoredCategoryIds.has(catId)) continue
-      totalSpent += spent
     }
 
     const { totalExpected, pending: pendingExpected } = computeIncomeStatsFromMaps(month, incomeMap)

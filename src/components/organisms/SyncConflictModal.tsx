@@ -1,6 +1,8 @@
 // src/components/organisms/SyncConflictModal.tsx — Decisão explícita quando há dados locais ao entrar em uma conta em nuvem
 import { useState, useSyncExternalStore } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import type { TFunction } from 'i18next'
+import { useTranslation, Trans } from 'react-i18next'
 import { AlertTriangle, CloudDownload, GitMerge, LogOut, AlertCircle, Loader2 } from 'lucide-react'
 import Modal from '@/components/atoms/Modal'
 import { useAuth } from '@/context/AuthContext'
@@ -15,28 +17,25 @@ import {
   type SyncConflictStrategy,
 } from '@/services/sync'
 
-function pluralize(count: number, singular: string, plural: string): string {
-  return `${count} ${count === 1 ? singular : plural}`
-}
-
-function buildSummaryParts(summary: LocalDataSummary): string[] {
+function buildSummaryParts(summary: LocalDataSummary, t: TFunction): string[] {
   const parts: string[] = []
-  if (summary.accounts > 0) parts.push(pluralize(summary.accounts, 'conta', 'contas'))
-  if (summary.transactions > 0) parts.push(pluralize(summary.transactions, 'lançamento', 'lançamentos'))
-  if (summary.categories > 0) parts.push(pluralize(summary.categories, 'categoria', 'categorias'))
-  if (summary.budgetMonths > 0) parts.push(pluralize(summary.budgetMonths, 'orçamento mensal', 'orçamentos mensais'))
+  if (summary.accounts > 0) parts.push(t('sync.conflict.partAccounts', { count: summary.accounts }))
+  if (summary.transactions > 0) parts.push(t('sync.conflict.partTransactions', { count: summary.transactions }))
+  if (summary.categories > 0) parts.push(t('sync.conflict.partCategories', { count: summary.categories }))
+  if (summary.budgetMonths > 0) parts.push(t('sync.conflict.partBudgetMonths', { count: summary.budgetMonths }))
   if (summary.scheduledTransactions > 0) {
-    parts.push(pluralize(summary.scheduledTransactions, 'agendamento', 'agendamentos'))
+    parts.push(t('sync.conflict.partScheduled', { count: summary.scheduledTransactions }))
   }
   const debts = summary.debtAccounts + summary.debtItems
-  if (debts > 0) parts.push(pluralize(debts, 'registro de dívida', 'registros de dívidas'))
+  if (debts > 0) parts.push(t('sync.conflict.partDebts', { count: debts }))
   if (parts.length === 0) {
-    parts.push(pluralize(summary.total, 'registro local', 'registros locais'))
+    parts.push(t('sync.conflict.partLocalRecords', { count: summary.total }))
   }
   return parts
 }
 
 export default function SyncConflictModal() {
+  const { t } = useTranslation()
   const { user, signOut } = useAuth()
   const confirm = useConfirm()
   const queryClient = useQueryClient()
@@ -48,9 +47,9 @@ export default function SyncConflictModal() {
   const pending = syncState.pendingResolution
   if (!pending || !user || pending.userId !== user.id) return null
 
-  const summaryParts = buildSummaryParts(pending.summary)
+  const summaryParts = buildSummaryParts(pending.summary, t)
   const summaryText = summaryParts.join(', ')
-  const accountLabel = user.email || 'sua conta em nuvem'
+  const accountLabel = user.email || t('sync.conflict.accountFallback')
   const isDifferentAccount = Boolean(pending.prevUserId && pending.prevUserId !== user.id)
   const isBusy = busyAction !== null
 
@@ -61,41 +60,50 @@ export default function SyncConflictModal() {
     const confirmed =
       strategy === 'merge'
         ? await confirm({
-            title: 'Confirmar mesclagem de dados',
+            title: t('sync.conflict.confirmMergeTitle'),
             message: (
               <div className="space-y-2">
                 <p>
-                  Tem certeza que deseja <strong className="text-amber-300">mesclar</strong> os dados locais
-                  deste dispositivo com a conta <strong className="text-slate-100">{accountLabel}</strong>?
+                  <Trans
+                    i18nKey="sync.conflict.confirmMergeLead"
+                    values={{ account: accountLabel }}
+                    components={{
+                      1: <strong className="text-amber-300" />,
+                      3: <strong className="text-slate-100" />,
+                    }}
+                  />
                 </p>
                 <p className="text-xs text-slate-400">
-                  Os registros locais ({summaryText}) serão enviados para a nuvem e combinados com os dados já
-                  existentes na conta. Isso pode gerar itens duplicados e não pode ser desfeito automaticamente.
+                  {t('sync.conflict.confirmMergeDetail', { summary: summaryText })}
                 </p>
               </div>
             ),
-            confirmText: 'Sim, mesclar dados',
-            cancelText: 'Voltar',
+            confirmText: t('sync.conflict.confirmMergeBtn'),
+            cancelText: t('common.actions.back'),
             variant: 'warning',
             countdownSeconds: 3,
           })
         : await confirm({
-            title: 'Confirmar exclusão dos dados locais',
+            title: t('sync.conflict.confirmCloudOnlyTitle'),
             message: (
               <div className="space-y-2">
                 <p>
-                  Tem certeza que deseja <strong className="text-rose-300">apagar permanentemente</strong> os
-                  dados locais deste dispositivo e manter apenas os dados da conta{' '}
-                  <strong className="text-slate-100">{accountLabel}</strong>?
+                  <Trans
+                    i18nKey="sync.conflict.confirmCloudOnlyLead"
+                    values={{ account: accountLabel }}
+                    components={{
+                      1: <strong className="text-rose-300" />,
+                      3: <strong className="text-slate-100" />,
+                    }}
+                  />
                 </p>
                 <p className="text-xs text-slate-400">
-                  Os registros locais ({summaryText}) serão removidos definitivamente e substituídos pelos dados
-                  da nuvem. Esta ação não pode ser desfeita.
+                  {t('sync.conflict.confirmCloudOnlyDetail', { summary: summaryText })}
                 </p>
               </div>
             ),
-            confirmText: 'Sim, apagar locais e usar nuvem',
-            cancelText: 'Voltar',
+            confirmText: t('sync.conflict.confirmCloudOnlyBtn'),
+            cancelText: t('common.actions.back'),
             variant: 'danger',
             countdownSeconds: 3,
           })
@@ -107,15 +115,12 @@ export default function SyncConflictModal() {
       const res = await resolveSyncConflict(strategy)
       if (!res.ok) {
         const latestError = getSyncState().lastError
-        setErrorMsg(
-          latestError ||
-            'Não foi possível concluir a sincronização. Verifique sua conexão com a internet e tente novamente.'
-        )
+        setErrorMsg(latestError || t('sync.conflict.syncErrorFallback'))
         return
       }
       await queryClient.refetchQueries({ queryKey: QUERY_KEYS.bootstrap })
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Erro inesperado ao sincronizar os dados.')
+      setErrorMsg(err instanceof Error ? err.message : t('sync.conflict.syncErrorUnexpected'))
     } finally {
       setBusyAction(null)
     }
@@ -129,7 +134,7 @@ export default function SyncConflictModal() {
       clearPendingSyncResolution()
       await signOut({ clearLocalData: false })
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Não foi possível cancelar o login. Tente novamente.')
+      setErrorMsg(err instanceof Error ? err.message : t('sync.conflict.cancelLoginError'))
     } finally {
       setBusyAction(null)
     }
@@ -148,29 +153,27 @@ export default function SyncConflictModal() {
           <div className="p-2 rounded-xl border bg-amber-500/10 border-amber-500/20 flex-shrink-0">
             <AlertTriangle className="w-5 h-5 text-amber-400" />
           </div>
-          <span className="font-semibold text-slate-100 text-base">Dados locais encontrados</span>
+          <span className="font-semibold text-slate-100 text-base">{t('sync.conflict.title')}</span>
         </div>
       }
     >
       <div className="p-5 space-y-4">
         <p className="text-sm text-slate-300 leading-relaxed">
-          {isDifferentAccount ? (
-            <>
-              Existem dados locais de outra sessão salvos neste dispositivo. Antes de sincronizar com{' '}
-              <strong className="text-slate-100">{accountLabel}</strong>, escolha como deseja prosseguir:
-            </>
-          ) : (
-            <>
-              Existem dados salvos localmente neste dispositivo. Antes de sincronizar com{' '}
-              <strong className="text-slate-100">{accountLabel}</strong>, escolha como deseja prosseguir:
-            </>
-          )}
+          <Trans
+            i18nKey={
+              isDifferentAccount
+                ? 'sync.conflict.introDifferentAccount'
+                : 'sync.conflict.introSameAccount'
+            }
+            values={{ account: accountLabel }}
+            components={{ 1: <strong className="text-slate-100" /> }}
+          />
         </p>
 
         {/* Resumo dos dados locais */}
         <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            Dados encontrados neste dispositivo
+            {t('sync.conflict.foundHeading')}
           </div>
           <div className="flex flex-wrap gap-1.5">
             {summaryParts.map((part) => (
@@ -208,10 +211,10 @@ export default function SyncConflictModal() {
             </div>
             <div className="min-w-0">
               <div className="text-sm font-semibold text-amber-200">
-                Mesclar dados locais com a nuvem
+                {t('sync.conflict.mergeOptionTitle')}
               </div>
               <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
-                Combina os dados deste dispositivo com os dados já existentes na conta em nuvem.
+                {t('sync.conflict.mergeOptionDesc')}
               </p>
             </div>
           </button>
@@ -231,10 +234,10 @@ export default function SyncConflictModal() {
             </div>
             <div className="min-w-0">
               <div className="text-sm font-semibold text-rose-200">
-                Manter apenas os dados da nuvem
+                {t('sync.conflict.cloudOnlyOptionTitle')}
               </div>
               <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
-                Apaga permanentemente os dados locais deste dispositivo e baixa apenas os dados da nuvem.
+                {t('sync.conflict.cloudOnlyOptionDesc')}
               </p>
             </div>
           </button>
@@ -254,17 +257,17 @@ export default function SyncConflictModal() {
             </div>
             <div className="min-w-0">
               <div className="text-sm font-semibold text-slate-200">
-                Cancelar login
+                {t('sync.conflict.cancelOptionTitle')}
               </div>
               <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
-                Sai da conta sem sincronizar e mantém seus dados locais intactos.
+                {t('sync.conflict.cancelOptionDesc')}
               </p>
             </div>
           </button>
         </div>
 
         <p className="text-[11px] text-slate-500 text-center">
-          Você precisará confirmar novamente antes que qualquer alteração seja aplicada.
+          {t('sync.conflict.footerNotice')}
         </p>
       </div>
     </Modal>

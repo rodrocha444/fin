@@ -1,6 +1,7 @@
 // src/pages/AccountDetailPage.tsx — Página dedicada ao histórico e detalhes da conta
 import { useState, useEffect, type CSSProperties } from 'react'
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import {
   ArrowLeft,
   Plus,
@@ -43,6 +44,7 @@ function accountIcon(type: string) {
 }
 
 export default function AccountDetailPage() {
+  const { t } = useTranslation()
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const location = useLocation()
@@ -86,7 +88,7 @@ export default function AccountDetailPage() {
   if (accountId === undefined || (account === undefined && transactions === undefined)) {
     return (
       <div className="p-6 text-slate-500 text-sm flex items-center justify-center h-48">
-        Carregando conta…
+        {t('accounts.detail.loading')}
       </div>
     )
   }
@@ -95,10 +97,10 @@ export default function AccountDetailPage() {
     return (
       <div className="p-4 sm:p-6 space-y-4 fade-in max-w-5xl mx-auto">
         <Link to="/accounts" className="btn-ghost inline-flex items-center gap-2 text-xs">
-          <ArrowLeft className="w-4 h-4" /> Voltar para Contas
+          <ArrowLeft className="w-4 h-4" /> {t('accounts.detail.backToAccounts')}
         </Link>
         <div className="card text-center py-12">
-          <p className="text-slate-400 text-sm">Conta não encontrada.</p>
+          <p className="text-slate-400 text-sm">{t('accounts.detail.notFound')}</p>
         </div>
       </div>
     )
@@ -264,7 +266,7 @@ export default function AccountDetailPage() {
           className="btn-ghost inline-flex items-center gap-1.5 text-xs text-slate-300 hover:text-slate-100 py-1.5 px-2.5 rounded-lg"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Voltar para Contas</span>
+          <span>{t('accounts.detail.backToAccounts')}</span>
         </button>
 
         <div className="flex items-center gap-2">
@@ -273,28 +275,28 @@ export default function AccountDetailPage() {
               type="button"
               onClick={() => setShowPayCardForm(true)}
               className="btn-primary py-1.5 px-3 text-xs flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 border-emerald-500"
-              title="Registrar pagamento do cartão"
+              title={t('accounts.detail.payCardTitle')}
             >
               <ArrowDownLeft className="w-3.5 h-3.5" />
-              <span>Pagar Cartão</span>
+              <span>{t('accounts.detail.payCardBtn')}</span>
             </button>
           )}
 
           <button
             onClick={() => setShowAccForm(true)}
             className="btn-secondary py-1.5 px-3 text-xs flex items-center gap-1.5"
-            title="Editar conta"
+            title={t('accounts.page.editAccountTitle')}
           >
             <Pencil className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Editar</span>
+            <span className="hidden sm:inline">{t('common.actions.edit')}</span>
           </button>
           <button
             onClick={handleDeleteAccount}
             className="btn-danger py-1.5 px-3 text-xs flex items-center gap-1.5"
-            title="Excluir conta"
+            title={t('accounts.page.deleteAccountTitle')}
           >
             <Trash2 className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Excluir</span>
+            <span className="hidden sm:inline">{t('common.actions.delete')}</span>
           </button>
         </div>
       </div>
@@ -330,14 +332,14 @@ export default function AccountDetailPage() {
                   <p className="text-xs text-slate-400 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                     {account.creditLimit && (
                       <span>
-                        Limite: <span className="font-semibold text-slate-200">{formatCurrency(account.creditLimit)}</span>
+                        {t('accounts.detail.limitLabel')} <span className="font-semibold text-slate-200">{formatCurrency(account.creditLimit)}</span>
                       </span>
                     )}
                     {account.statementClosingDay && (
-                      <span>Fecha dia {account.statementClosingDay}</span>
+                      <span>{t('accounts.detail.closesDay', { day: account.statementClosingDay })}</span>
                     )}
                     {account.paymentDueDay && (
-                      <span>Vence dia {account.paymentDueDay}</span>
+                      <span>{t('accounts.detail.dueDay', { day: account.paymentDueDay })}</span>
                     )}
                   </p>
                 )}
@@ -347,7 +349,7 @@ export default function AccountDetailPage() {
             <div className="flex items-center justify-between sm:justify-end gap-4 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-800">
               <div className="text-left sm:text-right">
                 <p className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">
-                  {isCreditCard ? 'Saldo Total' : 'Saldo Atual'}
+                  {isCreditCard ? t('accounts.detail.totalBalance') : t('accounts.detail.currentBalance')}
                 </p>
                 <p className={`text-xl sm:text-2xl font-bold tabular-nums ${isNeg ? 'text-rose-400' : 'text-slate-100'}`}>
                   {formatCurrency(balance)}
@@ -355,7 +357,7 @@ export default function AccountDetailPage() {
 
                 {account.type === 'credit_card' && account.creditLimit && (
                   <p className="text-xs text-slate-400 mt-0.5">
-                    Disponível: <span className="font-medium text-emerald-400">{formatCurrency(account.creditLimit + balance)}</span>
+                    {t('accounts.detail.availableLimit')} <span className="font-medium text-emerald-400">{formatCurrency(account.creditLimit + balance)}</span>
                   </p>
                 )}
               </div>
@@ -365,7 +367,7 @@ export default function AccountDetailPage() {
                 className="btn-primary py-2.5 px-4 text-xs font-semibold flex items-center gap-1.5 shadow-lg shadow-indigo-600/30"
               >
                 <Plus className="w-4 h-4" />
-                <span>Nova transação</span>
+                <span>{t('accounts.detail.newTransactionBtn')}</span>
               </button>
             </div>
           </div>
@@ -393,7 +395,7 @@ export default function AccountDetailPage() {
             <SearchBar
               value={search}
               onChange={setSearch}
-              placeholder={isCreditCard ? 'Buscar compra neste mês…' : 'Buscar favorecido ou nota…'}
+              placeholder={isCreditCard ? t('accounts.detail.searchCardPlaceholder') : t('accounts.detail.searchAccountPlaceholder')}
               className="w-full sm:max-w-xs sm:justify-self-end"
             />
           </div>
@@ -409,18 +411,18 @@ export default function AccountDetailPage() {
               <p className="text-sm font-medium text-slate-400">
                 {search
                   ? isCreditCard
-                    ? 'Nenhuma compra encontrada para a busca'
-                    : 'Nenhuma transação encontrada para a busca'
+                    ? t('accounts.detail.emptySearchCard')
+                    : t('accounts.detail.emptySearchAccount')
                   : isCreditCard
-                    ? `Nenhuma compra registrada em ${formatMonthLabel(month)}`
-                    : `Nenhuma transação registrada em ${formatMonthLabel(month)}`}
+                    ? t('accounts.detail.emptyMonthCard', { month: formatMonthLabel(month) })
+                    : t('accounts.detail.emptyMonthAccount', { month: formatMonthLabel(month) })}
               </p>
               <button
                 onClick={() => setShowTxForm(true)}
                 className="btn-secondary text-xs mt-1 flex items-center gap-1.5"
               >
                 <Plus className="w-3.5 h-3.5" />
-                {isCreditCard ? 'Lançar compra' : 'Lançar transação'}
+                {isCreditCard ? t('accounts.detail.addCardPurchase') : t('accounts.detail.addAccountTx')}
               </button>
             </div>
           ) : (
@@ -435,7 +437,7 @@ export default function AccountDetailPage() {
                       {group.label}
                     </span>
                     <div className="flex items-center gap-1.5 flex-shrink-0">
-                      <span className="text-[10px] font-medium text-slate-400">Saldo</span>
+                      <span className="text-[10px] font-medium text-slate-400">{t('accounts.detail.dayBalanceLabel')}</span>
                       <span
                         className={`text-xs font-semibold tabular-nums ${
                           group.balanceAfterDay < -0.005 ? 'text-rose-400' : 'text-slate-200'
@@ -500,7 +502,7 @@ export default function AccountDetailPage() {
                 ? Math.abs(balance)
                 : undefined
             }
-            defaultPayee={`Pagamento ${account.name}`}
+            defaultPayee={t('accounts.detail.defaultPayCardPayee', { name: account.name })}
             onClose={() => setShowPayCardForm(false)}
           />
         )}

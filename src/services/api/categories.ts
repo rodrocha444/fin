@@ -10,6 +10,7 @@ import {
 } from './types'
 import { createId } from '@/utils/id'
 import { notifyDataChanged } from './events'
+import i18n from '@/i18n'
 import type { CategoryGroup, Category } from '@/types'
 
 export async function getCategoryGroups(): Promise<CategoryGroup[]> {
@@ -287,28 +288,39 @@ export async function seedDefaultCategories(): Promise<void> {
 
   const defaultStructure = [
     {
-      name: 'Renda',
+      name: i18n.t('budget.seed.incomeGroup'),
       type: 'income' as const,
       isSystem: true,
-      categories: ['Salário', 'Outras Rendas'],
+      categories: [i18n.t('budget.seed.salary'), i18n.t('budget.seed.otherIncome')],
     },
     {
-      name: 'Gastos Essenciais',
+      name: i18n.t('budget.seed.essentialsGroup'),
       type: 'expense' as const,
       isSystem: false,
-      categories: ['Moradia', 'Supermercado', 'Transporte', 'Saúde', 'Educação'],
+      categories: [
+        i18n.t('budget.seed.housing'),
+        i18n.t('budget.seed.groceries'),
+        i18n.t('budget.seed.transport'),
+        i18n.t('budget.seed.health'),
+        i18n.t('budget.seed.education'),
+      ],
     },
     {
-      name: 'Gastos Variáveis / Lazer',
+      name: i18n.t('budget.seed.lifestyleGroup'),
       type: 'expense' as const,
       isSystem: false,
-      categories: ['Restaurantes & Delivery', 'Lazer & Entretenimento', 'Compras Pessoais', 'Assinaturas & Serviços'],
+      categories: [
+        i18n.t('budget.seed.dining'),
+        i18n.t('budget.seed.leisure'),
+        i18n.t('budget.seed.shopping'),
+        i18n.t('budget.seed.subscriptions'),
+      ],
     },
     {
-      name: 'Objetivos & Investimentos',
+      name: i18n.t('budget.seed.goalsGroup'),
       type: 'expense' as const,
       isSystem: false,
-      categories: ['Reserva de Emergência', 'Investimentos'],
+      categories: [i18n.t('budget.seed.emergencyFund'), i18n.t('budget.seed.investments')],
     },
   ]
 

@@ -1,6 +1,7 @@
 // src/components/atoms/Select.tsx — Componente Select personalizado unificado (sem <select> nativo)
 import React, { useState, useRef, useEffect, useMemo, useCallback, useId } from 'react'
 import { createPortal } from 'react-dom'
+import { useTranslation } from 'react-i18next'
 import { ChevronDown, Check, Search, X } from 'lucide-react'
 
 export interface SelectOption {
@@ -99,7 +100,7 @@ export default function Select({
   onBlur,
   options,
   groups,
-  placeholder = 'Selecione…',
+  placeholder,
   emptyOptionLabel,
   disabled = false,
   required = false,
@@ -107,8 +108,8 @@ export default function Select({
   variant = 'default',
   icon,
   searchable = 'auto',
-  searchPlaceholder = 'Buscar…',
-  emptySearchMessage = 'Nenhuma opção encontrada',
+  searchPlaceholder,
+  emptySearchMessage,
   dropdownMinWidth,
   align = 'left',
   className = '',
@@ -116,6 +117,10 @@ export default function Select({
   'aria-label': ariaLabel,
   'data-autofocus': dataAutofocus,
 }: SelectProps) {
+  const { t } = useTranslation()
+  const resolvedPlaceholder = placeholder ?? t('common.actions.select')
+  const resolvedSearchPlaceholder = searchPlaceholder ?? t('common.actions.search')
+  const resolvedEmptySearchMessage = emptySearchMessage ?? t('common.actions.noOptionsFound')
   const [isOpen, setIsOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [highlightedIndex, setHighlightedIndex] = useState(-1)
@@ -442,7 +447,7 @@ export default function Select({
 
   const displayLabel = selectedOption
     ? selectedOption.triggerLabel ?? selectedOption.label
-    : placeholder
+    : resolvedPlaceholder
 
   const isPlaceholder = !selectedOption || selectedOption.value === ''
 
@@ -552,7 +557,7 @@ export default function Select({
                     type="text"
                     value={searchQuery}
                     onChange={e => setSearchQuery(e.target.value)}
-                    placeholder={searchPlaceholder}
+                    placeholder={resolvedSearchPlaceholder}
                     className="w-full bg-slate-950/90 border border-slate-700 focus:border-indigo-500/70 rounded-lg pl-8 pr-7 py-2 text-base sm:text-[15px] text-slate-100 placeholder-slate-500 outline-none transition-colors"
                     autoComplete="off"
                   />
@@ -564,7 +569,7 @@ export default function Select({
                         searchInputRef.current?.focus()
                       }}
                       className="absolute right-2 text-slate-500 hover:text-slate-300 p-0.5"
-                      aria-label="Limpar busca"
+                      aria-label={t('common.actions.clearSearch')}
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -577,7 +582,7 @@ export default function Select({
             <div className="overflow-y-auto overscroll-contain p-1 flex-1">
               {filteredItems.length === 0 ? (
                 <div className="px-3 py-4 text-center text-sm text-slate-500">
-                  {emptySearchMessage}
+                  {resolvedEmptySearchMessage}
                 </div>
               ) : (
                 renderedSections.map((section, sIdx) => (

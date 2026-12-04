@@ -1,6 +1,7 @@
 // src/components/organisms/ReplicateBudgetModal.tsx — Modal para replicar orçamento atual em lote para meses futuros
-import React, { useState } from 'react'
-import { Sparkles, Calendar, ArrowRight, Loader2, CheckCircle2 } from 'lucide-react'
+import { useState } from 'react'
+import { useTranslation, Trans } from 'react-i18next'
+import { Sparkles, ArrowRight, Loader2 } from 'lucide-react'
 import Modal from '@/components/atoms/Modal'
 import { formatMonthLabel, shiftMonth } from '@/utils/format'
 import { replicateBudget } from '@/services/api/budget'
@@ -22,6 +23,7 @@ export default function ReplicateBudgetModal({
   budgetRegime = 'cash',
   onSuccess,
 }: ReplicateBudgetModalProps) {
+  const { t } = useTranslation()
   const alert = useAlert()
   const [monthsCount, setMonthsCount] = useState<number>(6)
   const [isReplicating, setIsReplicating] = useState(false)
@@ -38,7 +40,7 @@ export default function ReplicateBudgetModal({
       const result = await replicateBudget(sourceMonth, monthsCount, budgetRegime)
 
       if (!result.success || result.replicatedMonths.length === 0) {
-        setErrorMessage('Nenhum orçamento configurado no mês de origem para replicar.')
+        setErrorMessage(t('budget.replicateModal.emptyError'))
         return
       }
 
@@ -46,21 +48,26 @@ export default function ReplicateBudgetModal({
       onSuccess?.()
 
       await alert({
-        title: 'Orçamento Replicado com Sucesso!',
-        message: `O orçamento de ${formatMonthLabel(sourceMonth)} foi replicado para os próximos ${monthsCount} meses (de ${formatMonthLabel(startTargetMonth)} até ${formatMonthLabel(endTargetMonth)}).`,
+        title: t('budget.replicateModal.successTitle'),
+        message: t('budget.replicateModal.successMessage', {
+          source: formatMonthLabel(sourceMonth),
+          count: monthsCount,
+          start: formatMonthLabel(startTargetMonth),
+          end: formatMonthLabel(endTargetMonth),
+        }),
         variant: 'success',
       })
     } catch (err: any) {
-      setErrorMessage(err?.message || 'Erro inesperado ao replicar o orçamento.')
+      setErrorMessage(err?.message || t('budget.replicateModal.unexpectedError'))
     } finally {
       setIsReplicating(false)
     }
   }
 
   const presets = [
-    { count: 3, label: '3 Meses', desc: 'Trimestre' },
-    { count: 6, label: '6 Meses', desc: 'Semestre' },
-    { count: 12, label: '12 Meses', desc: '1 Ano' },
+    { count: 3, label: t('budget.replicateModal.preset3Label'), desc: t('budget.replicateModal.preset3Desc') },
+    { count: 6, label: t('budget.replicateModal.preset6Label'), desc: t('budget.replicateModal.preset6Desc') },
+    { count: 12, label: t('budget.replicateModal.preset12Label'), desc: t('budget.replicateModal.preset12Desc') },
   ]
 
   return (
@@ -74,8 +81,8 @@ export default function ReplicateBudgetModal({
             <Sparkles className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="font-semibold text-slate-100 text-base leading-tight">Replicar para Meses Futuros</h3>
-            <p className="text-xs text-slate-400 mt-0.5">Propagar orçamento em lote para planejamento</p>
+            <h3 className="font-semibold text-slate-100 text-base leading-tight">{t('budget.replicateModal.title')}</h3>
+            <p className="text-xs text-slate-400 mt-0.5">{t('budget.replicateModal.subtitle')}</p>
           </div>
         </div>
       }
@@ -84,12 +91,12 @@ export default function ReplicateBudgetModal({
         {/* Card de Resumo de Intervalo */}
         <div className="bg-slate-950/70 border border-slate-800/80 rounded-xl p-3.5 space-y-2.5">
           <div className="flex items-center justify-between text-xs text-slate-400">
-            <span className="font-medium">Mês Modelo:</span>
+            <span className="font-medium">{t('budget.replicateModal.sourceMonth')}</span>
             <span className="font-bold text-slate-200 capitalize">{formatMonthLabel(sourceMonth)}</span>
           </div>
 
           <div className="flex items-center justify-between text-xs text-slate-400 pt-2 border-t border-slate-800/60">
-            <span className="font-medium">Período de Destino:</span>
+            <span className="font-medium">{t('budget.replicateModal.targetPeriod')}</span>
             <div className="flex items-center gap-1.5 font-bold text-indigo-300 capitalize text-right">
               <span>{formatMonthLabel(startTargetMonth)}</span>
               <ArrowRight className="w-3.5 h-3.5 text-slate-500" />
@@ -101,8 +108,8 @@ export default function ReplicateBudgetModal({
         {/* Seleção de Horizonte */}
         <div className="space-y-2">
           <label className="text-xs font-semibold text-slate-300 flex items-center justify-between">
-            <span>Quantos meses à frente deseja projetar?</span>
-            <span className="text-indigo-400 font-mono font-bold">{monthsCount} {monthsCount === 1 ? 'mês' : 'meses'}</span>
+            <span>{t('budget.replicateModal.horizonQuestion')}</span>
+            <span className="text-indigo-400 font-mono font-bold">{t('budget.replicateModal.monthsCount', { count: monthsCount })}</span>
           </label>
 
           <div className="grid grid-cols-3 gap-2">
@@ -128,7 +135,7 @@ export default function ReplicateBudgetModal({
 
           {/* Stepper customizado */}
           <div className="flex items-center justify-between gap-3 pt-2 bg-slate-900/60 border border-slate-800/70 rounded-xl px-3 py-2">
-            <span className="text-xs text-slate-400">Personalizado:</span>
+            <span className="text-xs text-slate-400">{t('budget.replicateModal.customLabel')}</span>
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -155,7 +162,10 @@ export default function ReplicateBudgetModal({
 
         {/* Informativo */}
         <p className="text-[11px] text-slate-400 leading-relaxed bg-slate-900/40 p-2.5 rounded-lg border border-slate-800/40">
-          💡 Os valores de despesas e receitas deste mês serão gravados em cada um dos meses selecionados, garantindo que o cálculo de <strong>Projeção Otimista</strong> e <strong>Disponível a Orçar</strong> reflita o seu plano completo mês a mês.
+          <Trans
+            i18nKey="budget.replicateModal.infoNote"
+            components={{ 1: <strong /> }}
+          />
         </p>
 
         {errorMessage && (
@@ -172,7 +182,7 @@ export default function ReplicateBudgetModal({
             disabled={isReplicating}
             className="btn-secondary flex-1 py-2.5 text-xs sm:text-sm font-medium"
           >
-            Cancelar
+            {t('common.actions.cancel')}
           </button>
 
           <button
@@ -184,12 +194,12 @@ export default function ReplicateBudgetModal({
             {isReplicating ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Replicando…</span>
+                <span>{t('budget.replicateModal.replicating')}</span>
               </>
             ) : (
               <>
                 <Sparkles className="w-4 h-4" />
-                <span>Replicar ({monthsCount}M)</span>
+                <span>{t('budget.replicateModal.submitButton', { count: monthsCount })}</span>
               </>
             )}
           </button>

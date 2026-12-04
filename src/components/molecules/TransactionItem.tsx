@@ -1,5 +1,6 @@
 // src/components/molecules/TransactionItem.tsx — Item de linha de transação
 import { ChevronRight } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { formatCurrency, formatDate, formatTime } from '@/utils/format'
 import Badge from '@/components/atoms/Badge'
 import type { Transaction } from '@/types'
@@ -27,6 +28,7 @@ export default function TransactionItem({
   timeOnly = false,
   onEdit,
 }: TransactionItemProps) {
+  const { t } = useTranslation()
   const isTransfer = tx.type === 'transfer'
   const isOutgoingTransfer = isTransfer && currentAccountId ? tx.accountId === currentAccountId : false
   const isIncomingTransfer = isTransfer && currentAccountId ? tx.transferAccountId === currentAccountId : false
@@ -48,18 +50,25 @@ export default function TransactionItem({
     prefix = '-'
   }
 
-  let transferDetail = 'Transferência'
+  let transferDetail = t('transactions.item.transferDefault')
   if (isTransfer) {
     if (currentAccountId) {
       if (isOutgoingTransfer) {
-        transferDetail = `Transferência ➔ ${transferAccountName || 'Destino'}`
+        transferDetail = t('transactions.item.transferTo', {
+          target: transferAccountName || t('transactions.item.destinationFallback'),
+        })
       } else if (isIncomingTransfer) {
-        transferDetail = `Transferência de ${accountName || 'Origem'}`
+        transferDetail = t('transactions.item.transferFrom', {
+          source: accountName || t('transactions.item.sourceFallback'),
+        })
       }
     } else if (transferAccountName) {
-      transferDetail = `Transferência · ${accountName} ➔ ${transferAccountName}`
+      transferDetail = t('transactions.item.transferBetween', {
+        source: accountName,
+        target: transferAccountName,
+      })
     } else {
-      transferDetail = `Transferência · ${accountName}`
+      transferDetail = t('transactions.item.transferWithAccount', { source: accountName })
     }
   }
 
@@ -103,8 +112,12 @@ export default function TransactionItem({
           )}
           {isConsolidatedInstallment && installmentGroup && (
             <Badge variant="violet">
-              {installmentGroup.installmentCount}x
-              {installmentGroup.installmentAmount ? ` de ${formatCurrency(installmentGroup.installmentAmount)}` : ''}
+              {installmentGroup.installmentAmount
+                ? t('transactions.item.consolidatedInstallment', {
+                    count: installmentGroup.installmentCount,
+                    amount: formatCurrency(installmentGroup.installmentAmount),
+                  })
+                : `${installmentGroup.installmentCount}x`}
             </Badge>
           )}
         </div>
@@ -115,7 +128,7 @@ export default function TransactionItem({
         ) : (
           <span className="text-[10px] text-slate-500 leading-tight">
             {formatDate(tx.date)}
-            {timeStr ? ` às ${timeStr}` : ''}
+            {timeStr ? t('transactions.item.atTime', { time: timeStr }) : ''}
           </span>
         )}
         <div className="flex items-center gap-1.5 flex-wrap leading-tight">
@@ -139,9 +152,9 @@ export default function TransactionItem({
                 {categoryName ? (
                   categoryName
                 ) : hasSplit ? (
-                  <span className="text-indigo-400 font-medium">Transação dividida em categorias</span>
+                  <span className="text-indigo-400 font-medium">{t('transactions.item.splitLabel')}</span>
                 ) : (
-                  <span className="italic">Sem categoria</span>
+                  <span className="italic">{t('transactions.item.uncategorized')}</span>
                 )}
               </span>
               {!currentAccountId && (
@@ -153,7 +166,7 @@ export default function TransactionItem({
             <>
               <span className="text-[10px] text-slate-600">·</span>
               <span className="text-[10px] text-violet-400 font-medium">
-                Total da compra: {formatCurrency(totalAmount)}
+                {t('transactions.item.purchaseTotal', { amount: formatCurrency(totalAmount) })}
               </span>
             </>
           )}
@@ -168,7 +181,9 @@ export default function TransactionItem({
             {formatCurrency(tx.amount)}
           </span>
           {isSingleInstallment && totalAmount && (
-            <p className="text-[10px] text-slate-400 font-medium tabular-nums">Total {formatCurrency(totalAmount)}</p>
+            <p className="text-[10px] text-slate-400 font-medium tabular-nums">
+              {t('transactions.item.totalShort', { amount: formatCurrency(totalAmount) })}
+            </p>
           )}
         </div>
 

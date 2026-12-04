@@ -1,9 +1,11 @@
 // src/components/pages/LoginPage.tsx — Página de Autenticação (Login / Cadastro / Recuperação)
 import { useState, type FormEvent } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { Lock, Mail, Eye, EyeOff, LogIn, UserPlus, KeyRound, AlertCircle, CheckCircle2, ArrowLeft } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { Lock, Mail, Eye, EyeOff, LogIn, UserPlus, KeyRound, AlertCircle, CheckCircle2, ArrowLeft, Globe } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { parseAuthErrorMessage } from '@/services/api/auth'
+import { useLocalePreferences } from '@/utils/localePreferences'
 import Logo from '@/components/atoms/Logo'
 
 type AuthMode = 'login' | 'register' | 'forgot'
@@ -12,6 +14,8 @@ type AuthMode = 'login' | 'register' | 'forgot'
 const ALLOW_PUBLIC_REGISTRATION = true
 
 export default function LoginPage() {
+  const { t } = useTranslation()
+  const { language, setLanguage } = useLocalePreferences()
   const { user, signIn, signUp, resendConfirmation, resetPassword, authError, clearAuthError } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
@@ -58,7 +62,7 @@ export default function LoginPage() {
     try {
       setResendingConfirmation(true)
       await resendConfirmation(pendingConfirmationEmail)
-      setSuccessMsg(`Novo link de confirmação enviado para ${pendingConfirmationEmail}. Verifique sua caixa de entrada.`)
+      setSuccessMsg(t('auth.login.resendSuccess', { email: pendingConfirmationEmail }))
     } catch (err) {
       setErrorMsg(parseAuthErrorMessage(err))
     } finally {
@@ -74,7 +78,7 @@ export default function LoginPage() {
     clearAuthError()
 
     if (!email.trim()) {
-      setErrorMsg('Informe seu e-mail.')
+      setErrorMsg(t('auth.login.emailRequired'))
       return
     }
 
@@ -82,7 +86,7 @@ export default function LoginPage() {
       try {
         setLoading(true)
         await resetPassword(email)
-        setSuccessMsg('E-mail de recuperação enviado com sucesso! Verifique sua caixa de entrada.')
+        setSuccessMsg(t('auth.login.resetSuccess'))
       } catch (err) {
         setErrorMsg(parseAuthErrorMessage(err))
       } finally {
@@ -92,17 +96,17 @@ export default function LoginPage() {
     }
 
     if (!password) {
-      setErrorMsg('Informe sua senha.')
+      setErrorMsg(t('auth.login.passwordRequired'))
       return
     }
 
     if (mode === 'register') {
       if (password.length < 8) {
-        setErrorMsg('A senha deve ter pelo menos 8 caracteres.')
+        setErrorMsg(t('auth.login.passwordMinError'))
         return
       }
       if (password !== confirmPassword) {
-        setErrorMsg('As senhas digitadas não coincidem.')
+        setErrorMsg(t('auth.login.passwordMismatch'))
         return
       }
     }
@@ -119,9 +123,7 @@ export default function LoginPage() {
           setPendingConfirmationEmail(email.trim())
           setPassword('')
           setConfirmPassword('')
-          setSuccessMsg(
-            'Conta criada! Enviamos um link de confirmação para o seu e-mail. Confirme seu cadastro para entrar.'
-          )
+          setSuccessMsg(t('auth.login.registerConfirmSuccess'))
         } else {
           navigate('/budget', { replace: true })
         }
@@ -142,18 +144,52 @@ export default function LoginPage() {
       <div className="min-h-full flex flex-col justify-center items-center px-4 py-8 sm:px-6">
         <div className="w-full max-w-md space-y-6">
 
+          {/* Seletor rápido de idioma */}
+          <div className="flex justify-end">
+            <div className="inline-flex items-center gap-1 p-0.5 rounded-lg bg-slate-900 border border-slate-800 text-[11px] font-semibold">
+              <Globe className="w-3.5 h-3.5 text-slate-400 ml-1.5 mr-0.5" />
+              <button
+                type="button"
+                onClick={() => setLanguage('pt-BR')}
+                className={`px-2 py-1 rounded-md transition-colors cursor-pointer ${
+                  language === 'pt-BR' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                PT-BR
+              </button>
+              <button
+                type="button"
+                onClick={() => setLanguage('en')}
+                className={`px-2 py-1 rounded-md transition-colors cursor-pointer ${
+                  language === 'en' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                onClick={() => setLanguage('es')}
+                className={`px-2 py-1 rounded-md transition-colors cursor-pointer ${
+                  language === 'es' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                ES
+              </button>
+            </div>
+          </div>
+
           {/* Header / Logo */}
           <div className="flex flex-col items-center text-center">
             <Logo size="lg" />
             <h1 className="mt-5 text-xl sm:text-2xl font-bold tracking-tight text-slate-100">
-              {mode === 'login' && 'Entrar na sua conta'}
-              {mode === 'register' && 'Criar uma nova conta'}
-              {mode === 'forgot' && 'Recuperar acesso'}
+              {mode === 'login' && t('auth.login.titleLogin')}
+              {mode === 'register' && t('auth.login.titleRegister')}
+              {mode === 'forgot' && t('auth.login.titleForgot')}
             </h1>
             <p className="mt-1.5 text-xs text-slate-400">
-              {mode === 'login' && 'Gerencie seus orçamentos e finanças com segurança'}
-              {mode === 'register' && 'Comece seu planejamento financeiro de base zero'}
-              {mode === 'forgot' && 'Enviaremos um link para você redefinir sua senha'}
+              {mode === 'login' && t('auth.login.subtitleLogin')}
+              {mode === 'register' && t('auth.login.subtitleRegister')}
+              {mode === 'forgot' && t('auth.login.subtitleForgot')}
             </p>
           </div>
 
@@ -172,7 +208,7 @@ export default function LoginPage() {
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  Entrar
+                  {t('auth.login.tabLogin')}
                 </button>
                 <button
                   type="button"
@@ -183,7 +219,7 @@ export default function LoginPage() {
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  Criar Conta
+                  {t('auth.login.tabRegister')}
                 </button>
               </div>
             )}
@@ -211,7 +247,7 @@ export default function LoginPage() {
                   onClick={handleResendConfirmation}
                   className="text-xs font-medium text-indigo-400 hover:text-indigo-300 disabled:opacity-50 transition-colors cursor-pointer"
                 >
-                  {resendingConfirmation ? 'Reenviando confirmação...' : 'Reenviar e-mail de confirmação'}
+                  {resendingConfirmation ? t('auth.login.resendingConfirmation') : t('auth.login.resendConfirmation')}
                 </button>
               </div>
             )}
@@ -221,7 +257,7 @@ export default function LoginPage() {
               {/* E-mail */}
               <div>
                 <label htmlFor="email" className="label">
-                  E-mail
+                  {t('auth.login.emailLabel')}
                 </label>
                 <div className="relative">
                   <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
@@ -239,7 +275,7 @@ export default function LoginPage() {
                     spellCheck={false}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="seu@email.com"
+                    placeholder={t('auth.login.emailPlaceholder')}
                     className="input-base pl-10"
                   />
                 </div>
@@ -250,7 +286,7 @@ export default function LoginPage() {
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
                     <label htmlFor="password" className="label mb-0">
-                      Senha
+                      {t('auth.login.passwordLabel')}
                     </label>
                     {mode === 'login' && (
                       <button
@@ -258,7 +294,7 @@ export default function LoginPage() {
                         onClick={() => switchMode('forgot')}
                         className="text-[11px] font-medium text-indigo-400 hover:text-indigo-300 transition-colors cursor-pointer"
                       >
-                        Esqueceu a senha?
+                        {t('auth.login.forgotLink')}
                       </button>
                     )}
                   </div>
@@ -279,7 +315,7 @@ export default function LoginPage() {
                     />
                     <button
                       type="button"
-                      aria-label={showPassword ? 'Ocultar senha' : 'Exibir senha'}
+                      aria-label={showPassword ? t('auth.login.hidePasswordAria') : t('auth.login.showPasswordAria')}
                       onClick={() => setShowPassword(!showPassword)}
                       className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-500 hover:text-slate-300 transition-colors cursor-pointer"
                     >
@@ -290,7 +326,7 @@ export default function LoginPage() {
                     <div className="flex items-center gap-2 mt-1.5 px-0.5">
                       <div className={`h-1 flex-1 rounded-full transition-colors ${password.length === 0 ? 'bg-slate-800' : password.length >= 8 ? 'bg-emerald-500' : 'bg-amber-500'}`} />
                       <span className="text-[10px] text-slate-400">
-                        {password.length >= 8 ? 'Tamanho seguro (8+ caracteres)' : 'Mínimo de 8 caracteres'}
+                        {password.length >= 8 ? t('auth.login.passwordStrong') : t('auth.login.passwordMinHint')}
                       </span>
                     </div>
                   )}
@@ -301,7 +337,7 @@ export default function LoginPage() {
               {mode === 'register' && (
                 <div>
                   <label htmlFor="confirmPassword" className="label">
-                    Confirmar Senha
+                    {t('auth.login.confirmPasswordLabel')}
                   </label>
                   <div className="relative">
                     <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
@@ -320,7 +356,7 @@ export default function LoginPage() {
                     />
                     <button
                       type="button"
-                      aria-label={showConfirmPassword ? 'Ocultar confirmação de senha' : 'Exibir confirmação de senha'}
+                      aria-label={showConfirmPassword ? t('auth.login.hideConfirmAria') : t('auth.login.showConfirmAria')}
                       onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                       className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-500 hover:text-slate-300 transition-colors cursor-pointer"
                     >
@@ -343,19 +379,19 @@ export default function LoginPage() {
                     {mode === 'login' && (
                       <>
                         <LogIn className="w-4 h-4" />
-                        <span>Entrar</span>
+                        <span>{t('auth.login.submitLogin')}</span>
                       </>
                     )}
                     {mode === 'register' && (
                       <>
                         <UserPlus className="w-4 h-4" />
-                        <span>Criar Conta</span>
+                        <span>{t('auth.login.submitRegister')}</span>
                       </>
                     )}
                     {mode === 'forgot' && (
                       <>
                         <KeyRound className="w-4 h-4" />
-                        <span>Enviar Link de Recuperação</span>
+                        <span>{t('auth.login.submitForgot')}</span>
                       </>
                     )}
                   </>
@@ -372,7 +408,7 @@ export default function LoginPage() {
                   className="inline-flex items-center justify-center gap-1.5 text-xs font-medium text-indigo-400 hover:text-indigo-300 transition-colors cursor-pointer"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>Voltar para o login</span>
+                  <span>{t('auth.login.backToLogin')}</span>
                 </button>
               )}
 
@@ -381,7 +417,7 @@ export default function LoginPage() {
                 onClick={() => navigate('/budget')}
                 className="w-full py-2.5 px-3 rounded-xl border border-slate-800 bg-slate-950 hover:border-slate-700 text-xs font-medium text-slate-300 hover:text-slate-100 transition-colors active:scale-[0.99] cursor-pointer"
               >
-                Continuar sem conta (Plano Free 100% Local)
+                {t('auth.login.continueLocal')}
               </button>
             </div>
           </div>

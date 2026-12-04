@@ -39,7 +39,7 @@ app.use('/api/*', async (c, next) => {
     c.header('Access-Control-Allow-Origin', allowOrigin)
     c.header('Access-Control-Allow-Credentials', 'true')
     c.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS')
-    c.header('Access-Control-Allow-Headers', 'Content-Type, Authorization')
+    c.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-App-Language')
     c.header('Access-Control-Expose-Headers', 'set-auth-token')
     c.header('Vary', 'Origin')
   }

@@ -1,5 +1,6 @@
 // src/components/atoms/Modal.tsx — Componente base reutilizável de Modal e Bottom Sheet com Focus Trap
 import React, { useEffect, useCallback, useRef, useSyncExternalStore } from 'react'
+import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
 
 export interface ModalProps {
@@ -92,6 +93,7 @@ export default function Modal({
   initialFocusRef,
   zIndex,
 }: ModalProps) {
+  const { t } = useTranslation()
   const dialogRef = useRef<HTMLDivElement>(null)
   const previousActiveElementRef = useRef<HTMLElement | null>(null)
   const modalIdRef = useRef<string>('')
@@ -274,7 +276,7 @@ export default function Modal({
                   type="button"
                   onClick={onClose}
                   className="p-2 rounded-xl text-slate-400 hover:text-slate-200 hover:bg-slate-800 active:bg-slate-700 transition-colors"
-                  aria-label="Fechar"
+                  aria-label={t('common.actions.close')}
                 >
                   <X className="w-5 h-5" />
                 </button>

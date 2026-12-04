@@ -1,11 +1,13 @@
 // src/components/organisms/PasswordRecoveryModal.tsx — Modal para definição de nova senha pós-recuperação
 import { useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Lock, Eye, EyeOff, CheckCircle2, AlertCircle, KeyRound } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { parseAuthErrorMessage } from '@/services/api/auth'
 import Modal from '@/components/atoms/Modal'
 
 export default function PasswordRecoveryModal() {
+  const { t } = useTranslation()
   const { isPasswordRecovery, clearPasswordRecovery, updateUserPassword } = useAuth()
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -31,24 +33,24 @@ export default function PasswordRecoveryModal() {
     setSuccessMsg(null)
 
     if (password.length < 8) {
-      setErrorMsg('A nova senha deve ter pelo menos 8 caracteres.')
+      setErrorMsg(t('auth.recovery.minLengthError'))
       return
     }
 
     if (password !== confirmPassword) {
-      setErrorMsg('As senhas não coincidem.')
+      setErrorMsg(t('auth.recovery.mismatchError'))
       return
     }
 
     try {
       setLoading(true)
       await updateUserPassword(password)
-      setSuccessMsg('Senha redefinida com sucesso!')
+      setSuccessMsg(t('auth.recovery.success'))
       setTimeout(() => {
         handleClose()
       }, 1500)
     } catch (err: unknown) {
-      setErrorMsg(parseAuthErrorMessage(err, 'Falha ao redefinir a senha.'))
+      setErrorMsg(parseAuthErrorMessage(err, t('auth.recovery.fallbackError')))
     } finally {
       setLoading(false)
     }
@@ -59,7 +61,7 @@ export default function PasswordRecoveryModal() {
       isOpen={isPasswordRecovery}
       onClose={handleClose}
       size="sm"
-      title="Redefinir Senha"
+      title={t('auth.recovery.title')}
       icon={
         <div className="p-2 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400">
           <KeyRound className="w-5 h-5" />
@@ -68,7 +70,7 @@ export default function PasswordRecoveryModal() {
     >
       <form id="recovery-form" name="recovery-form" onSubmit={handleSubmit} className="p-5 space-y-4">
         <p className="text-xs text-slate-400">
-          Você acessou através de um link de recuperação. Digite sua nova senha de acesso abaixo.
+          {t('auth.recovery.intro')}
         </p>
 
         {errorMsg && (
@@ -87,7 +89,7 @@ export default function PasswordRecoveryModal() {
 
         <div>
           <label htmlFor="recovery-password" className="block text-xs font-medium text-slate-300 mb-1.5">
-            Nova Senha
+            {t('auth.recovery.newPasswordLabel')}
           </label>
           <div className="relative">
             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500">
@@ -101,12 +103,12 @@ export default function PasswordRecoveryModal() {
               autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="No mínimo 8 caracteres"
+              placeholder={t('auth.recovery.newPasswordPlaceholder')}
               className="w-full bg-slate-950 border border-slate-700/80 rounded-xl pl-9 pr-10 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
             <button
               type="button"
-              aria-label={showPassword ? 'Ocultar senha' : 'Exibir senha'}
+              aria-label={showPassword ? t('auth.login.hidePasswordAria') : t('auth.login.showPasswordAria')}
               onClick={() => setShowPassword(!showPassword)}
               className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-500 hover:text-slate-300"
             >
@@ -117,7 +119,7 @@ export default function PasswordRecoveryModal() {
 
         <div>
           <label htmlFor="recovery-confirm-password" className="block text-xs font-medium text-slate-300 mb-1.5">
-            Confirmar Nova Senha
+            {t('auth.recovery.confirmNewPasswordLabel')}
           </label>
           <div className="relative">
             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500">
@@ -131,12 +133,12 @@ export default function PasswordRecoveryModal() {
               autoComplete="new-password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              placeholder="Repita a nova senha"
+              placeholder={t('auth.recovery.confirmNewPasswordPlaceholder')}
               className="w-full bg-slate-950 border border-slate-700/80 rounded-xl pl-9 pr-10 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
             <button
               type="button"
-              aria-label={showConfirmPassword ? 'Ocultar confirmação de senha' : 'Exibir confirmação de senha'}
+              aria-label={showConfirmPassword ? t('auth.login.hideConfirmAria') : t('auth.login.showConfirmAria')}
               onClick={() => setShowConfirmPassword(!showConfirmPassword)}
               className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-500 hover:text-slate-300"
             >
@@ -151,14 +153,14 @@ export default function PasswordRecoveryModal() {
             onClick={handleClose}
             className="btn-secondary py-2 px-3 text-xs"
           >
-            Depois
+            {t('common.actions.later')}
           </button>
           <button
             type="submit"
             disabled={loading || Boolean(successMsg)}
             className="btn-primary py-2 px-4 text-xs font-semibold flex items-center gap-1.5"
           >
-            {loading ? 'Salvando…' : 'Salvar Senha'}
+            {loading ? t('common.actions.saving') : t('auth.recovery.saveButton')}
           </button>
         </div>
       </form>

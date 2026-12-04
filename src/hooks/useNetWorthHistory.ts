@@ -8,8 +8,9 @@ import {
   useDebtItemsQuery,
 } from '@/hooks/queries'
 import { format, addDays, addWeeks, addMonths, subDays, subWeeks, subMonths } from 'date-fns'
-import { ptBR } from 'date-fns/locale'
 import { useAccountingStartDate } from '@/utils/accountingPeriod'
+import { getAppLanguage, useLocalePreferences } from '@/utils/localePreferences'
+import { getDateFnsLocale } from '@/utils/format'
 import { getDebtItemStateAtDate } from '@/utils/debts'
 import type { Account, Transaction, InstallmentGroup, DebtAccount, DebtItem } from '@/types'
 
@@ -318,13 +319,17 @@ function computeNetWorthPoints(
       accountBalances[dAcc.id] = roundedDBal
     }
 
+    const lang = getAppLanguage()
+    const dfLocale = getDateFnsLocale()
+    const shortDayPattern = lang === 'en' ? 'MM/dd' : 'dd/MM'
+
     let dateLabel = ''
     if (granularity === 'daily') {
-      dateLabel = format(pDate, 'dd/MM')
+      dateLabel = format(pDate, shortDayPattern)
     } else if (granularity === 'weekly') {
-      dateLabel = format(pDate, 'dd/MM')
+      dateLabel = format(pDate, shortDayPattern)
     } else {
-      dateLabel = format(pDate, 'MMM/yy', { locale: ptBR })
+      dateLabel = format(pDate, 'MMM/yy', { locale: dfLocale })
     }
 
     points.push({
@@ -359,6 +364,7 @@ export function useNetWorthHistory(
   const { data: debtAccounts = [], isLoading: l3 } = useDebtAccountsQuery()
   const { data: debtItems = [], isLoading: l4 } = useDebtItemsQuery()
   const accountingStartStr = useAccountingStartDate()
+  const { language } = useLocalePreferences()
   const isLoading = l1 || l2 || l3 || l4 || l5
 
   return useMemo(() => {
@@ -474,12 +480,12 @@ export function useNetWorthHistory(
       points.unshift({
         ...p,
         date: prevDate,
-        dateLabel: format(prevDate, 'dd/MM'),
+        dateLabel: format(prevDate, language === 'en' ? 'MM/dd' : 'dd/MM'),
       })
     }
 
     return points
-  }, [accounts, transactions, installmentGroups, debtAccounts, debtItems, startDate, endDate, granularity, accountingStartStr, isLoading])
+  }, [accounts, transactions, installmentGroups, debtAccounts, debtItems, startDate, endDate, granularity, accountingStartStr, isLoading, language])
 }
 
 /** Calcula a variação do patrimônio líquido dentro de um mês específico ('YYYY-MM') */
@@ -581,10 +587,12 @@ export function useMonthlyNetWorthSnapshots(
   const { data: debtAccounts = [], isLoading: l3 } = useDebtAccountsQuery()
   const { data: debtItems = [], isLoading: l4 } = useDebtItemsQuery()
   const accountingStartStr = useAccountingStartDate()
+  const { language } = useLocalePreferences()
   const isLoading = l1 || l2 || l3 || l4 || l5
 
   return useMemo(() => {
     if (isLoading && accounts.length === 0) return undefined
+    const dfLocale = getDateFnsLocale()
 
     const today = new Date()
     today.setHours(23, 59, 59, 999)
@@ -638,7 +646,7 @@ export function useMonthlyNetWorthSnapshots(
 
       months.push({
         monthKey: format(monthStart, 'yyyy-MM'),
-        label: format(monthStart, 'MMM/yy', { locale: ptBR }),
+        label: format(monthStart, 'MMM/yy', { locale: dfLocale }),
         isFuture: monthStart > today,
         prevKey,
         endKey,
@@ -687,5 +695,5 @@ export function useMonthlyNetWorthSnapshots(
     }
 
     return snapshots
-  }, [accounts, transactions, installmentGroups, debtAccounts, debtItems, startDate, endDate, accountingStartStr, isLoading])
+  }, [accounts, transactions, installmentGroups, debtAccounts, debtItems, startDate, endDate, accountingStartStr, isLoading, language])
 }

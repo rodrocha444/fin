@@ -1,6 +1,7 @@
 // src/components/organisms/PendingIssuesCard.tsx — Card/Banner de Inconsistências e Pendências
 import { useState, type CSSProperties } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { AlertTriangle, ChevronDown, ChevronUp } from 'lucide-react'
 import { usePendingIssues } from '@/hooks/usePendingIssues'
 import { useFinancialData } from '@/context/FinancialDataContext'
@@ -14,6 +15,8 @@ interface PendingIssuesCardProps {
 }
 
 export default function PendingIssuesCard({ month, regime = 'cash' }: PendingIssuesCardProps = {}) {
+  const { t } = useTranslation()
+  const { pathname, search } = useLocation()
   const navigate = useNavigate()
   const issues = usePendingIssues(month, regime) ?? []
   const { transactions: allTransactions } = useFinancialData()
@@ -39,7 +42,7 @@ export default function PendingIssuesCard({ month, regime = 'cash' }: PendingIss
         })
       }
     } else if (issue.ruleId === 'overspent_categories') {
-      navigate('/budget')
+      navigate({ pathname, search }, { replace: true })
     }
   }
 
@@ -75,7 +78,7 @@ export default function PendingIssuesCard({ month, regime = 'cash' }: PendingIss
                     hasError ? 'text-rose-200' : 'text-amber-200'
                   }`}
                 >
-                  {totalCount} {totalCount === 1 ? 'pendência para resolver' : 'pendências para resolver'}
+                  {t('budget.issues.bannerTitle', { count: totalCount })}
                 </span>
                 <span
                   className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border flex-shrink-0 ${
@@ -84,7 +87,7 @@ export default function PendingIssuesCard({ month, regime = 'cash' }: PendingIss
                       : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
                   }`}
                 >
-                  Atenção
+                  {t('budget.issues.attentionBadge')}
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 truncate mt-0.5 hidden sm:block">

@@ -1,5 +1,6 @@
-import { useState, useEffect, useCallback, type CSSProperties } from 'react'
+import { useState, useEffect, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
+import { useTranslation, Trans } from 'react-i18next'
 import {
   Copy,
   Trash2,
@@ -14,10 +15,11 @@ import {
   Tags,
 } from 'lucide-react'
 import { useBudgetRows, useIncomeBudgetRows, useBudgetSummary } from '@/hooks/useBudget'
+import { useBudgetMonthParam } from '@/hooks/useBudgetMonthParam'
 import { useFinancialData } from '@/context/FinancialDataContext'
 import { setBudget, copyFromPreviousMonth, clearMonthBudgets, coverMonthSpent } from '@/services/api/budget'
-import { formatCurrency, currentMonth, formatMonthLabel, shiftMonth } from '@/utils/format'
-import { getSavedBudgetRegime, saveBudgetRegime, type AccountingRegime } from '@/utils/accountingRegime'
+import { formatCurrency, formatMonthLabel, shiftMonth } from '@/utils/format'
+import type { AccountingRegime } from '@/utils/accountingRegime'
 import { useConfirm, useAlert } from '@/context/ConfirmContext'
 import MonthNavigator from '@/components/atoms/MonthNavigator'
 import PendingIssuesCard from '@/components/organisms/PendingIssuesCard'
@@ -48,7 +50,7 @@ function IncomeCategoryRow({
   row,
   month,
   budgetRegime = 'cash',
-  isPastMonth = false,
+  hidePlanning = false,
   onSelectCategory,
   onAdjustIncome,
   isRowSaving = false,
@@ -56,11 +58,12 @@ function IncomeCategoryRow({
   row: IncomeCategoryBudgetRow
   month: string
   budgetRegime?: AccountingRegime
-  isPastMonth?: boolean
+  hidePlanning?: boolean
   onSelectCategory: (data: CategoryModalData) => void
   onAdjustIncome?: (row: IncomeCategoryBudgetRow) => void
   isRowSaving?: boolean
 }) {
+  const { t } = useTranslation()
   const toReceive = Math.max(0, Math.round((row.expected - row.received) * 100) / 100)
   const hasToReceive = toReceive > 0.005
 
@@ -81,7 +84,7 @@ function IncomeCategoryRow({
           })
         }
         className="py-2.5 pl-3 sm:pl-4 pr-2 cursor-pointer"
-        title="Toque para ver as transações desta receita"
+        title={t('budget.table.incomeTxTooltip')}
       >
         <div className="flex flex-col min-w-0 pr-1">
           <span
@@ -103,16 +106,16 @@ function IncomeCategoryRow({
             isIncome: true,
           })
         }
-        className={`py-2.5 text-right cursor-pointer select-none ${isPastMonth ? 'pl-2 pr-3 sm:pr-4' : 'px-2'}`}
-        title="Total já recebido nesta receita"
+        className={`py-2.5 text-right cursor-pointer select-none ${hidePlanning ? 'pl-2 pr-3 sm:pr-4' : 'px-2'}`}
+        title={t('budget.table.incomeReceivedTooltip')}
       >
         <span className="text-xs sm:text-sm font-semibold tabular-nums text-slate-200">
-          {row.received > 0.005 ? formatCurrency(row.received) : <span className="text-slate-500 font-normal">R$ 0,00</span>}
+          {row.received > 0.005 ? formatCurrency(row.received) : <span className="text-slate-500 font-normal">{formatCurrency(0)}</span>}
         </span>
       </td>
 
       {/* Coluna 3: A Receber / Status (oculto em meses finalizados) */}
-      {!isPastMonth && (
+      {!hidePlanning && (
         <td
           onClick={(e) => {
             if (isRowSaving) return
@@ -129,13 +132,13 @@ function IncomeCategoryRow({
             }
           }}
           className="py-2.5 pl-2 pr-3 sm:pr-4 text-right cursor-pointer select-none"
-          title="Toque para ajustar o valor a receber desta receita"
+          title={t('budget.table.adjustIncomeTooltip')}
         >
           <div className="flex items-center justify-end">
             {isRowSaving ? (
               <div className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-950/40 border border-emerald-500/30 text-emerald-400 text-xs animate-pulse">
                 <Loader2 className="w-3.5 h-3.5 animate-spin flex-shrink-0" />
-                <span className="tabular-nums font-medium text-[11px]">Salvando…</span>
+                <span className="tabular-nums font-medium text-[11px]">{t('common.actions.saving')}</span>
               </div>
             ) : (
               <div
@@ -143,7 +146,7 @@ function IncomeCategoryRow({
               >
                 {hasToReceive
                   ? formatCurrency(toReceive)
-                  : <span className="text-slate-500 font-normal">R$ 0,00</span>}
+                  : <span className="text-slate-500 font-normal">{formatCurrency(0)}</span>}
               </div>
             )}
           </div>
@@ -153,10 +156,10 @@ function IncomeCategoryRow({
   )
 }
 
-function BudgetTableColGroup({ isPastMonth }: { isPastMonth: boolean }) {
+function BudgetTableColGroup({ hidePlanning }: { hidePlanning: boolean }) {
   return (
     <colgroup>
-      {isPastMonth ? (
+      {hidePlanning ? (
         <>
           <col className="w-[65%] sm:w-[70%]" />
           <col className="w-[35%] sm:w-[30%]" />
@@ -176,7 +179,7 @@ function IncomeGroupRow({
   row,
   month,
   budgetRegime = 'cash',
-  isPastMonth = false,
+  hidePlanning = false,
   onSelectCategory,
   onAdjustIncome,
   savingCategoryId,
@@ -184,11 +187,12 @@ function IncomeGroupRow({
   row: IncomeGroupBudgetRow
   month: string
   budgetRegime?: AccountingRegime
-  isPastMonth?: boolean
+  hidePlanning?: boolean
   onSelectCategory: (data: CategoryModalData) => void
   onAdjustIncome?: (row: IncomeCategoryBudgetRow) => void
   savingCategoryId?: string | null
 }) {
+  const { t } = useTranslation()
   const [open, setOpen] = useState(true)
 
   const totalReceived = row.totalReceived || 0
@@ -207,20 +211,20 @@ function IncomeGroupRow({
   return (
     <div className="rounded-xl border border-slate-800 budget-group-card overflow-hidden">
       <table className="w-full table-fixed">
-        <BudgetTableColGroup isPastMonth={isPastMonth} />
+        <BudgetTableColGroup hidePlanning={hidePlanning} />
         <tbody>
           <tr
-            className={`cursor-pointer select-none bg-emerald-950/60 hover:bg-emerald-950/80 active:bg-emerald-900/50 transition-colors group/grow border-emerald-900/50 ${open ? 'border-b' : 'border-b-0'}`}
+            className={`group/grow cursor-pointer select-none border-emerald-800 bg-emerald-950 transition-colors hover:bg-emerald-900 active:bg-emerald-800 ${open ? 'border-b' : ''}`}
             onClick={() => setOpen(o => !o)}
           >
-            <td className="py-2.5 pl-3 sm:pl-4 pr-2">
+            <td className="py-3.5 pl-3 pr-2 sm:pl-4">
               <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-                <div className="w-1 h-3.5 sm:h-4 rounded-full bg-emerald-500 flex-shrink-0" />
+                <div className="h-5 w-1 shrink-0 rounded-full bg-emerald-400" />
                 <span className="text-emerald-400 group-hover/grow:text-emerald-200 transition-transform flex-shrink-0">
                   <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${open ? '' : '-rotate-90'}`} />
                 </span>
                 <span
-                  className="break-words leading-tight text-xs sm:text-sm font-bold text-emerald-300 uppercase tracking-wide truncate"
+                  className="min-w-0 break-words text-xs font-extrabold uppercase leading-tight tracking-wide text-emerald-100 sm:text-sm"
                   title={row.group.name}
                 >
                   {row.group.name}
@@ -230,22 +234,22 @@ function IncomeGroupRow({
 
             {/* Subtotal Recebido */}
             <td
-              className={`py-2.5 text-right select-none ${isPastMonth ? 'pl-2 pr-3 sm:pr-4' : 'px-2'}`}
-              title="Subtotal recebido neste grupo"
+              className={`py-2.5 text-right select-none ${hidePlanning ? 'pl-2 pr-3 sm:pr-4' : 'px-2'}`}
+              title={t('budget.table.groupReceivedTooltip')}
             >
               <span className="text-xs sm:text-sm font-bold tabular-nums text-emerald-100">
-                {totalReceived > 0.005 ? formatCurrency(totalReceived) : <span className="text-slate-500 font-normal">R$ 0,00</span>}
+                {totalReceived > 0.005 ? formatCurrency(totalReceived) : <span className="text-slate-500 font-normal">{formatCurrency(0)}</span>}
               </span>
             </td>
 
             {/* Subtotal A Receber (oculto em meses finalizados) */}
-            {!isPastMonth && (
+            {!hidePlanning && (
               <td
                 className="py-2.5 pl-2 pr-3 sm:pr-4 text-right select-none"
-                title="Subtotal a receber neste grupo"
+                title={t('budget.table.groupToReceiveTooltip')}
               >
                 <span className={`inline-block pr-2.5 text-xs sm:text-sm font-bold tabular-nums ${totalToReceiveColor}`}>
-                  {hasTotalToReceive ? formatCurrency(totalToReceive) : 'R$ 0,00'}
+                  {hasTotalToReceive ? formatCurrency(totalToReceive) : formatCurrency(0)}
                 </span>
               </td>
             )}
@@ -257,7 +261,7 @@ function IncomeGroupRow({
                 row={c}
                 month={month}
                 budgetRegime={budgetRegime}
-                isPastMonth={isPastMonth}
+                hidePlanning={hidePlanning}
                 onSelectCategory={onSelectCategory}
                 onAdjustIncome={onAdjustIncome}
                 isRowSaving={savingCategoryId === c.category.id}
@@ -275,7 +279,7 @@ function CategoryRow({
   row,
   month,
   budgetRegime = 'cash',
-  isPastMonth = false,
+  hidePlanning = false,
   onSelectCategory,
   onAdjustEnvelope,
   isRowSaving = false,
@@ -283,14 +287,15 @@ function CategoryRow({
   row: CategoryBudgetRow
   month: string
   budgetRegime?: AccountingRegime
-  isPastMonth?: boolean
+  hidePlanning?: boolean
   onSelectCategory: (data: CategoryModalData) => void
   onAdjustEnvelope: (row: CategoryBudgetRow) => void
   isRowSaving?: boolean
 }) {
+  const { t } = useTranslation()
   const spent = Math.abs(row.activity || 0)
   const available = row.available || 0
-  const isOverspent = !isPastMonth && available < -0.005
+  const isOverspent = !hidePlanning && available < -0.005
 
   const availColor = isOverspent
     ? 'text-rose-400 bg-rose-950/60 border-rose-800/60'
@@ -318,7 +323,7 @@ function CategoryRow({
         className={`py-2.5 pl-3 sm:pl-4 pr-2 cursor-pointer ${
           isOverspent ? 'border-l-2 border-l-rose-500' : ''
         }`}
-        title="Toque para ver as transações desta categoria"
+        title={t('budget.table.categoryTxTooltip')}
       >
         <div className="flex flex-col min-w-0 pr-1">
           <span
@@ -341,16 +346,16 @@ function CategoryRow({
             isIncome: false,
           })
         }
-        className={`py-2.5 text-right cursor-pointer select-none ${isPastMonth ? 'pl-2 pr-3 sm:pr-4' : 'px-2'}`}
-        title="Total gasto no mês nesta categoria"
+        className={`py-2.5 text-right cursor-pointer select-none ${hidePlanning ? 'pl-2 pr-3 sm:pr-4' : 'px-2'}`}
+        title={t('budget.table.categorySpentTooltip')}
       >
         <span className="text-xs sm:text-sm font-semibold tabular-nums text-slate-200">
-          {spent > 0.005 ? formatCurrency(spent) : <span className="text-slate-500 font-normal">R$ 0,00</span>}
+          {spent > 0.005 ? formatCurrency(spent) : <span className="text-slate-500 font-normal">{formatCurrency(0)}</span>}
         </span>
       </td>
 
       {/* Coluna 3: Saldo Disponível (oculto em meses finalizados) */}
-      {!isPastMonth && (
+      {!hidePlanning && (
         <td
           onClick={(e) => {
             if (isRowSaving) return
@@ -360,15 +365,15 @@ function CategoryRow({
           className="py-2.5 pl-2 pr-3 sm:pr-4 text-right cursor-pointer select-none"
           title={
             isOverspent
-              ? `Atenção: faltam ${formatCurrency(Math.abs(available))}. Toque para ajustar envelope.`
-              : 'Toque para ajustar o saldo disponível deste envelope'
+              ? t('budget.table.adjustOverspentTooltip', { amount: formatCurrency(Math.abs(available)) })
+              : t('budget.table.adjustAvailableTooltip')
           }
         >
           <div className="flex items-center justify-end">
             {isRowSaving ? (
               <div className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-950/40 border border-indigo-500/30 text-indigo-400 text-xs animate-pulse">
                 <Loader2 className="w-3.5 h-3.5 animate-spin flex-shrink-0" />
-                <span className="tabular-nums font-medium text-[11px]">Salvando…</span>
+                <span className="tabular-nums font-medium text-[11px]">{t('common.actions.saving')}</span>
               </div>
             ) : (
               <div
@@ -376,7 +381,7 @@ function CategoryRow({
               >
                 {isOverspent || available > 0.005
                   ? formatCurrency(Math.abs(available))
-                  : <span className="text-slate-500 font-normal">R$ 0,00</span>}
+                  : <span className="text-slate-500 font-normal">{formatCurrency(0)}</span>}
               </div>
             )}
           </div>
@@ -392,7 +397,7 @@ function GroupRow({
   row,
   month,
   budgetRegime = 'cash',
-  isPastMonth = false,
+  hidePlanning = false,
   onSelectCategory,
   onAdjustEnvelope,
   savingCategoryId,
@@ -400,11 +405,12 @@ function GroupRow({
   row: GroupBudgetRow
   month: string
   budgetRegime?: AccountingRegime
-  isPastMonth?: boolean
+  hidePlanning?: boolean
   onSelectCategory: (data: CategoryModalData) => void
   onAdjustEnvelope: (row: CategoryBudgetRow) => void
   savingCategoryId?: string | null
 }) {
+  const { t } = useTranslation()
   const [open, setOpen] = useState(true)
 
   const totalSpent = Math.abs(row.totalActivity || 0)
@@ -419,20 +425,20 @@ function GroupRow({
   return (
     <div className="rounded-xl border border-slate-800 budget-group-card overflow-hidden">
       <table className="w-full table-fixed">
-        <BudgetTableColGroup isPastMonth={isPastMonth} />
+        <BudgetTableColGroup hidePlanning={hidePlanning} />
         <tbody>
           <tr
-            className={`cursor-pointer select-none bg-indigo-950/50 hover:bg-indigo-950/70 active:bg-indigo-900/50 transition-colors group/grow border-indigo-900/40 ${open ? 'border-b' : 'border-b-0'}`}
+            className={`group/grow cursor-pointer select-none border-indigo-800 bg-indigo-950 transition-colors hover:bg-indigo-900 active:bg-indigo-800 ${open ? 'border-b' : ''}`}
             onClick={() => setOpen(o => !o)}
           >
-            <td className="py-2.5 pl-3 sm:pl-4 pr-2">
+            <td className="py-3.5 pl-3 pr-2 sm:pl-4">
               <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-                <div className="w-1 h-3.5 sm:h-4 rounded-full bg-indigo-500 flex-shrink-0" />
+                <div className="h-5 w-1 shrink-0 rounded-full bg-indigo-400" />
                 <span className="text-indigo-400 group-hover/grow:text-indigo-200 transition-transform flex-shrink-0">
                   <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${open ? '' : '-rotate-90'}`} />
                 </span>
                 <span
-                  className="break-words leading-tight text-xs sm:text-sm font-bold text-indigo-200 uppercase tracking-wide truncate"
+                  className="min-w-0 break-words text-xs font-extrabold uppercase leading-tight tracking-wide text-indigo-100 sm:text-sm"
                   title={row.group.name}
                 >
                   {row.group.name}
@@ -442,24 +448,24 @@ function GroupRow({
 
             {/* Subtotal Gasto */}
             <td
-              className={`py-2.5 text-right select-none ${isPastMonth ? 'pl-2 pr-3 sm:pr-4' : 'px-2'}`}
-              title="Subtotal gasto neste grupo"
+              className={`py-2.5 text-right select-none ${hidePlanning ? 'pl-2 pr-3 sm:pr-4' : 'px-2'}`}
+              title={t('budget.table.groupSpentTooltip')}
             >
               <span className="text-xs sm:text-sm font-bold tabular-nums text-indigo-100">
-                {totalSpent > 0.005 ? formatCurrency(totalSpent) : <span className="text-slate-500 font-normal">R$ 0,00</span>}
+                {totalSpent > 0.005 ? formatCurrency(totalSpent) : <span className="text-slate-500 font-normal">{formatCurrency(0)}</span>}
               </span>
             </td>
 
             {/* Subtotal Disponível (oculto em meses finalizados) */}
-            {!isPastMonth && (
+            {!hidePlanning && (
               <td
                 className="py-2.5 pl-2 pr-3 sm:pr-4 text-right select-none"
-                title="Subtotal disponível neste grupo"
+                title={t('budget.table.groupAvailableTooltip')}
               >
                 <span className={`inline-block pr-2.5 text-xs sm:text-sm font-bold tabular-nums ${totalAvailColor}`}>
                   {isOverspent || totalAvailable > 0.005
                     ? formatCurrency(Math.abs(totalAvailable))
-                    : 'R$ 0,00'}
+                    : formatCurrency(0)}
                 </span>
               </td>
             )}
@@ -471,7 +477,7 @@ function GroupRow({
                 row={cat}
                 month={month}
                 budgetRegime={budgetRegime}
-                isPastMonth={isPastMonth}
+                hidePlanning={hidePlanning}
                 onSelectCategory={onSelectCategory}
                 onAdjustEnvelope={onAdjustEnvelope}
                 isRowSaving={savingCategoryId === cat.category.id}
@@ -486,9 +492,10 @@ function GroupRow({
 // ── Página principal ──────────────────────────────────────────
 
 export default function BudgetPage() {
-  const [month, setMonth] = useState(currentMonth)
+  const { t } = useTranslation()
+  const { month, setMonth, todayMonth, maxMonth } = useBudgetMonthParam()
+  const monthSearch = month === todayMonth ? '' : `?month=${month}`
   const [loadedMonth, setLoadedMonth] = useState(month)
-  const [budgetRegime, setBudgetRegime] = useState<AccountingRegime>(getSavedBudgetRegime)
   const [showMenu, setShowMenu] = useState(false)
   const [selectedCategoryModal, setSelectedCategoryModal] = useState<CategoryModalData | null>(null)
   const [adjustEnvelopeData, setAdjustEnvelopeData] = useState<{
@@ -538,9 +545,9 @@ export default function BudgetPage() {
   }
 
   const { isInitialSyncing } = useFinancialData()
-  const rows = useBudgetRows(loadedMonth, budgetRegime)
-  const incomeRows = useIncomeBudgetRows(loadedMonth, budgetRegime)
-  const summary = useBudgetSummary(loadedMonth, budgetRegime)
+  const rows = useBudgetRows(loadedMonth)
+  const incomeRows = useIncomeBudgetRows(loadedMonth)
+  const summary = useBudgetSummary(loadedMonth)
   const isMonthChanging = month !== loadedMonth
   const isBudgetLoading = isInitialSyncing || isMonthChanging || !summary || !rows || !incomeRows
 
@@ -558,11 +565,6 @@ export default function BudgetPage() {
     }
   }, [month, loadedMonth])
 
-  const handleBudgetRegimeChange = (newRegime: AccountingRegime) => {
-    setBudgetRegime(newRegime)
-    saveBudgetRegime(newRegime)
-  }
-
   const handleMonthChange = (newMonth: string) => {
     if (newMonth === month) return
     setShowMenu(false)
@@ -576,19 +578,24 @@ export default function BudgetPage() {
   const alert = useAlert()
   const [isProcessingBudget, setIsProcessingBudget] = useState(false)
 
+  const isPastMonth = month < todayMonth
+  const hidePlanning = isPastMonth
+  const showSummary = !isPastMonth
+  const categoriesLocation = { pathname: '/budget/categories', search: monthSearch }
+
   const handleCopy = async () => {
     setShowMenu(false)
-    if (isPastMonth) return
+    if (hidePlanning) return
     const prevMonth = shiftMonth(month, -1)
     const prevLabel = formatMonthLabel(prevMonth)
     const currentLabel = formatMonthLabel(month)
-    const regimeLabel = budgetRegime === 'accrual' ? 'Regime de Competência' : 'Regime de Caixa'
+    const regimeLabel = t('budget.regime.cashLabel')
 
     const ok = await confirm({
-      title: 'Copiar Orçamento do Mês Anterior?',
-      message: `Deseja copiar todos os valores orçados de ${prevLabel} para ${currentLabel} (${regimeLabel})?`,
-      details: 'Atenção: Quaisquer valores já orçados nas categorias correspondentes deste mês serão substituídos.',
-      confirmText: 'Copiar Orçamento',
+      title: t('budget.actions.copyTitle'),
+      message: t('budget.actions.copyMessage', { prev: prevLabel, current: currentLabel, regime: regimeLabel }),
+      details: t('budget.actions.copyDetails'),
+      confirmText: t('budget.actions.copyConfirm'),
       variant: 'info',
     })
 
@@ -596,24 +603,28 @@ export default function BudgetPage() {
 
     try {
       setIsProcessingBudget(true)
-      const result = await copyFromPreviousMonth(month, budgetRegime)
+      const result = await copyFromPreviousMonth(month)
       if (!result.success || result.copiedCount === 0) {
         await alert({
-          title: 'Nenhum Orçamento Encontrado',
-          message: `Não foram encontrados valores orçados anteriores para copiar no ${regimeLabel}.`,
+          title: t('budget.actions.copyEmptyTitle'),
+          message: t('budget.actions.copyEmptyMessage', { regime: regimeLabel }),
           variant: 'info',
         })
       } else if (result.prevMonth !== prevMonth) {
         await alert({
-          title: 'Orçamento Copiado',
-          message: `Como o mês imediatamente anterior estava em branco, copiamos os valores do último orçamento configurado (${formatMonthLabel(result.prevMonth)}) para ${currentLabel} (${result.copiedCount} categorias).`,
+          title: t('budget.actions.copyFallbackTitle'),
+          message: t('budget.actions.copyFallbackMessage', {
+            source: formatMonthLabel(result.prevMonth),
+            target: currentLabel,
+            count: result.copiedCount,
+          }),
           variant: 'success',
         })
       }
     } catch (err: any) {
       await alert({
-        title: 'Erro ao Copiar Orçamento',
-        message: err?.message || 'Ocorreu um erro inesperado ao copiar o orçamento.',
+        title: t('budget.actions.copyErrorTitle'),
+        message: err?.message || t('budget.actions.copyErrorFallback'),
         variant: 'danger',
       })
     } finally {
@@ -623,21 +634,22 @@ export default function BudgetPage() {
 
   const handleCoverSpent = async () => {
     setShowMenu(false)
-    if (isPastMonth) return
+    if (hidePlanning) return
+    const regimeLabel = t('budget.regime.cashLabel')
     const ok = await confirm({
-      title: 'Cobrir Gastos do Mês?',
-      message: `Deseja ajustar o valor orçado de cada categoria para cobrir exatamente o que foi gasto neste mês (${budgetRegime === 'accrual' ? 'Regime de Competência' : 'Regime de Caixa'})?`,
-      confirmText: 'Cobrir Gastos',
+      title: t('budget.actions.coverTitle'),
+      message: t('budget.actions.coverMessage', { regime: regimeLabel }),
+      confirmText: t('budget.actions.coverConfirm'),
       variant: 'info',
     })
     if (ok) {
       try {
         setIsProcessingBudget(true)
-        await coverMonthSpent(month, rows, budgetRegime)
+        await coverMonthSpent(month, rows)
       } catch (err: any) {
         await alert({
-          title: 'Erro ao Cobrir Gastos',
-          message: err?.message || 'Erro inesperado ao cobrir gastos.',
+          title: t('budget.actions.coverErrorTitle'),
+          message: err?.message || t('budget.actions.coverErrorFallback'),
           variant: 'danger',
         })
       } finally {
@@ -648,21 +660,22 @@ export default function BudgetPage() {
 
   const handleClear = async () => {
     setShowMenu(false)
-    if (isPastMonth) return
+    if (hidePlanning) return
+    const regimeLabel = t('budget.regime.cashLabel')
     const ok = await confirm({
-      title: 'Zerar Orçamento?',
-      message: `Deseja zerar todos os valores orçados deste mês no modelo ${budgetRegime === 'accrual' ? 'de Competência' : 'de Caixa'}?`,
-      confirmText: 'Zerar Orçamento',
+      title: t('budget.actions.clearTitle'),
+      message: t('budget.actions.clearMessage', { regime: regimeLabel }),
+      confirmText: t('budget.actions.clearConfirm'),
       variant: 'warning',
     })
     if (ok) {
       try {
         setIsProcessingBudget(true)
-        await clearMonthBudgets(month, budgetRegime)
+        await clearMonthBudgets(month)
       } catch (err: any) {
         await alert({
-          title: 'Erro ao Zerar Orçamento',
-          message: err?.message || 'Erro inesperado ao zerar orçamento.',
+          title: t('budget.actions.clearErrorTitle'),
+          message: err?.message || t('budget.actions.clearErrorFallback'),
           variant: 'danger',
         })
       } finally {
@@ -671,14 +684,12 @@ export default function BudgetPage() {
     }
   }
 
-  const isAccrual = budgetRegime === 'accrual'
-  const isPastMonth = month < currentMonth()
   const isFuture = Boolean(summary?.isFutureMonth)
   const isProjectedView = isFuture
     ? futureViewMode === 'accumulated'
     : viewMode === 'projected'
 
-  const cashHeroValue = isFuture
+  const heroValue = isFuture
     ? futureViewMode === 'accumulated'
       ? (summary?.projectedToBeBudgeted ?? 0)
       : (summary?.isolatedToBeBudgeted ?? (summary?.plannedNetResult ?? 0))
@@ -686,39 +697,23 @@ export default function BudgetPage() {
     ? (summary?.projectedToBeBudgeted ?? 0)
     : (summary?.toBeBudgeted ?? 0)
 
-  // Valor principal exibido no card Hero:
-  // - Competência mês futuro: Resultado Planejado (Receita Prevista − Despesa Orçada)
-  // - Competência mês atual/passado: Resultado Realizado (Receitas Reais que entraram − Despesas Reais)
-  // - Caixa mês futuro: Projetado com Saldos Anteriores ou Isolado no Mês
-  // - Caixa mês atual/passado: A Orçar no Mês (Com Previsto) ou Disponível em Caixa (Em Caixa)
-  const heroValue = !summary
-    ? 0
-    : isAccrual
-    ? (isFuture ? (summary.plannedNetResult ?? 0) : (summary.actualNetResult ?? 0))
-    : cashHeroValue
-
-  const heroColor =
-    heroValue > 0.005 ? 'text-emerald-400' :
-    heroValue < -0.005 ? 'text-rose-400' : 'text-slate-400'
-
-  const heroAccent =
-    heroValue > 0.005 ? '#10b981' :
-    heroValue < -0.005 ? '#f43f5e' : '#3f3f46'
-
-  const heroBgBorder =
-    heroValue > 0.005
-      ? 'border-emerald-800/50 shadow-emerald-950/20'
-      : heroValue < -0.005
-      ? 'border-rose-800/50 shadow-rose-950/20'
-      : 'border-slate-700/60'
+  const hasSurplus = heroValue > 0.005
+  const hasDeficit = heroValue < -0.005
+  const heroColor = hasSurplus ? 'text-emerald-400' : hasDeficit ? 'text-rose-400' : 'text-slate-400'
+  const heroAccent = hasSurplus ? '#10b981' : hasDeficit ? '#f43f5e' : '#3f3f46'
+  const heroBgBorder = hasSurplus
+    ? 'border-emerald-800/50 shadow-emerald-950/20'
+    : hasDeficit
+    ? 'border-rose-800/50 shadow-rose-950/20'
+    : 'border-slate-700/60'
 
   const heroTitleLabel = isFuture
     ? futureViewMode === 'accumulated'
-      ? 'Projetado Acumulado'
-      : 'A Orçar no Mês'
+      ? t('budget.hero.titleAccumulated')
+      : t('budget.hero.titleToBudget')
     : isProjectedView
-    ? 'A Orçar no Mês'
-    : 'Disponível em Caixa'
+    ? t('budget.hero.titleToBudget')
+    : t('budget.hero.titleCashAvailable')
 
   const selectedInvoice = selectedInvoiceAccountId
     ? summary?.cardInvoices?.find(c => c.accountId === selectedInvoiceAccountId) ?? null
@@ -730,13 +725,13 @@ export default function BudgetPage() {
       {/* ── Header Principal ─────────────────────────────────── */}
       <div className="bg-slate-900 border-b border-slate-800/80 flex-shrink-0 relative z-20">
         {/* Linha de topo: navegador de mês à esquerda + ações à direita */}
-        <div className={`flex items-stretch justify-between px-3 sm:px-6 pt-3 gap-2 sm:gap-3 ${isPastMonth ? 'pb-3' : 'pb-2'}`}>
+        <div className={`flex items-stretch justify-between px-3 sm:px-6 pt-3 gap-2 sm:gap-3 ${showSummary ? 'pb-2' : 'pb-3'}`}>
           {/* Esquerda: navegador de mês */}
           <MonthNavigator
             month={month}
             onChangeMonth={handleMonthChange}
-            maxMonth={shiftMonth(currentMonth(), 12)}
-            nextDisabledTitle="Limite de 12 meses no futuro atingido"
+            maxMonth={maxMonth}
+            nextDisabledTitle={t('common.dates.futureLimitReached')}
             size="lg"
             showStatusBadge
           />
@@ -744,13 +739,13 @@ export default function BudgetPage() {
           {/* Direita: categorias + menu (mesma altura do seletor) */}
           <div className="flex items-stretch gap-1.5 sm:gap-2 flex-shrink-0">
             <Link
-              to="/budget/categories"
+              to={categoriesLocation}
               className="px-3 sm:px-3.5 rounded-xl transition-all duration-150 border bg-slate-800/60 hover:bg-slate-800 border-slate-700/60 text-slate-300 hover:text-slate-100 inline-flex items-center justify-center gap-1.5 text-xs font-medium"
-              title="Gerenciar grupos e categorias"
-              aria-label="Gerenciar categorias"
+              title={t('budget.header.categoriesTitle')}
+              aria-label={t('budget.header.categoriesAria')}
             >
               <Tags className="w-4 h-4 text-indigo-400 flex-shrink-0" />
-              <span className="hidden sm:inline">Categorias</span>
+              <span className="hidden sm:inline">{t('budget.header.categoriesButton')}</span>
             </Link>
             <div className="relative flex">
               <button
@@ -762,8 +757,8 @@ export default function BudgetPage() {
                     ? 'bg-indigo-950/60 border-indigo-500/50 text-indigo-300'
                     : 'bg-slate-800/60 hover:bg-slate-800 border-slate-700/60 text-slate-400 hover:text-slate-200'
                 } ${isProcessingBudget || isBudgetLoading ? 'opacity-50 cursor-not-allowed' : ''}`}
-                title="Funções extras do orçamento"
-                aria-label="Opções do orçamento"
+                title={t('budget.header.menuTitle')}
+                aria-label={t('budget.header.menuAria')}
               >
                 {isProcessingBudget ? (
                   <Loader2 className="w-4 h-4 animate-spin text-indigo-400" />
@@ -784,7 +779,7 @@ export default function BudgetPage() {
                           className="w-full flex items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-slate-200 hover:bg-slate-800/80 rounded-lg transition-colors disabled:opacity-50"
                         >
                           <CheckCheck className="w-4 h-4 text-emerald-400 flex-shrink-0" />
-                          <span>Cobrir gastos do mês</span>
+                          <span>{t('budget.header.coverSpent')}</span>
                         </button>
                         <button
                           onClick={handleCopy}
@@ -792,7 +787,7 @@ export default function BudgetPage() {
                           className="w-full flex items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-slate-200 hover:bg-slate-800/80 rounded-lg transition-colors border-t border-slate-800/80 mt-1 pt-2 disabled:opacity-50"
                         >
                           <Copy className="w-4 h-4 text-indigo-400 flex-shrink-0" />
-                          <span>Copiar mês anterior</span>
+                          <span>{t('budget.header.copyPrevious')}</span>
                         </button>
                         <button
                           onClick={handleClear}
@@ -800,19 +795,19 @@ export default function BudgetPage() {
                           className="w-full flex items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-rose-400 hover:bg-rose-950/40 rounded-lg transition-colors border-t border-slate-800/80 mt-1 pt-2 disabled:opacity-50"
                         >
                           <Trash2 className="w-4 h-4 text-rose-400 flex-shrink-0" />
-                          <span>Zerar orçamento</span>
+                          <span>{t('budget.header.clearBudget')}</span>
                         </button>
                       </>
                     )}
                     <Link
-                      to="/budget/categories"
+                      to={categoriesLocation}
                       onClick={() => setShowMenu(false)}
                       className={`w-full flex items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-slate-200 hover:bg-slate-800/80 rounded-lg transition-colors ${
                         !isPastMonth ? 'border-t border-slate-800/80 mt-1 pt-2' : ''
                       }`}
                     >
                       <Tags className="w-4 h-4 text-indigo-400 flex-shrink-0" />
-                      <span>Gerenciar categorias</span>
+                      <span>{t('budget.header.manageCategories')}</span>
                     </Link>
                     <button
                       onClick={() => {
@@ -822,7 +817,7 @@ export default function BudgetPage() {
                       className="w-full flex items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-indigo-300 hover:bg-slate-800/80 rounded-lg transition-colors border-t border-slate-800/80 mt-1 pt-2"
                     >
                       <HelpCircle className="w-4 h-4 text-indigo-400 flex-shrink-0" />
-                      <span>Como funciona o Orçamento</span>
+                      <span>{t('budget.header.howItWorks')}</span>
                     </button>
                   </div>
                 </>
@@ -831,13 +826,11 @@ export default function BudgetPage() {
           </div>
         </div>
 
-        {/* Linha de resumo: hero card (oculto em meses finalizados) */}
-        {!isPastMonth && isBudgetLoading && (
-          <div className="px-3 sm:px-6 pb-3 flex items-center gap-2" aria-busy="true" aria-label="Carregando resumo do orçamento">
+        {/* Linha de resumo */}
+        {showSummary && isBudgetLoading && (
+          <div className="px-3 sm:px-6 pb-3 flex items-center gap-2" aria-busy="true" aria-label={t('budget.hero.loadingAria')}>
             <div className="flex-1 flex flex-col px-3.5 py-2.5 rounded-xl border bg-slate-800/40 border-slate-800/80 shadow-sm">
-              {!isAccrual && (
-                <div className="w-full h-7 rounded-lg bg-slate-800/70 border border-slate-800 animate-pulse mb-2.5" />
-              )}
+              <div className="w-full h-7 rounded-lg bg-slate-800/70 border border-slate-800 animate-pulse mb-2.5" />
               <div className="flex items-center justify-between w-full">
                 <div className="flex flex-col gap-1.5">
                   <div className="h-2.5 w-24 rounded bg-slate-800 animate-pulse" />
@@ -852,7 +845,7 @@ export default function BudgetPage() {
           </div>
         )}
 
-        {!isPastMonth && !isBudgetLoading && summary && (
+        {showSummary && !isBudgetLoading && summary && (
           <div className="px-3 sm:px-6 pb-3 flex items-center gap-2">
             {/* Hero card — valor principal */}
             <div
@@ -860,183 +853,149 @@ export default function BudgetPage() {
               style={{ '--hero-accent': heroAccent } as CSSProperties}
             >
               {/* Seletor de visualização full width */}
-              {!isAccrual && (
-                <div className="w-full grid grid-cols-2 p-0.5 rounded-lg bg-slate-900/90 border border-slate-700/80 shadow-inner mb-2.5">
-                  {isFuture ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => handleFutureViewModeChange('accumulated')}
-                        className={`w-full py-1 text-center text-[10px] sm:text-xs font-bold rounded-md transition-all whitespace-nowrap truncate px-1 ${
-                          futureViewMode === 'accumulated'
-                            ? 'bg-indigo-600 text-white shadow-sm'
-                            : 'text-slate-400 hover:text-slate-200'
-                        }`}
-                        title="Considera os saldos dos meses anteriores com receitas previstas somados a este mês"
-                      >
-                        Com Saldos Anteriores
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleFutureViewModeChange('isolated')}
-                        className={`w-full py-1 text-center text-[10px] sm:text-xs font-bold rounded-md transition-all whitespace-nowrap truncate px-1 ${
-                          futureViewMode === 'isolated'
-                            ? 'bg-indigo-600 text-white shadow-sm'
-                            : 'text-slate-400 hover:text-slate-200'
-                        }`}
-                        title="Considera apenas as receitas e despesas previstas deste mês isoladamente"
-                      >
-                        Isolado no Mês
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => handleViewModeChange('projected')}
-                        className={`w-full py-1 text-center text-[10px] sm:text-xs font-bold rounded-md transition-all whitespace-nowrap truncate px-1 ${
-                          isProjectedView
-                            ? 'bg-indigo-600 text-white shadow-sm'
-                            : 'text-slate-400 hover:text-slate-200'
-                        }`}
-                        title="Considera o saldo em conta somado às receitas previstas pendentes para o mês"
-                      >
-                        Com Previsto
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleViewModeChange('cash')}
-                        className={`w-full py-1 text-center text-[10px] sm:text-xs font-bold rounded-md transition-all whitespace-nowrap truncate px-1 ${
-                          !isProjectedView
-                            ? 'bg-indigo-600 text-white shadow-sm'
-                            : 'text-slate-400 hover:text-slate-200'
-                        }`}
-                        title="Considera estritamente o dinheiro físico disponível no banco hoje"
-                      >
-                        Em Caixa
-                      </button>
-                    </>
-                  )}
-                </div>
-              )}
+              <div className="w-full grid grid-cols-2 p-0.5 rounded-lg bg-slate-900/90 border border-slate-700/80 shadow-inner mb-2.5">
+                {isFuture ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleFutureViewModeChange('accumulated')}
+                      className={`w-full py-1 text-center text-[10px] sm:text-xs font-bold rounded-md transition-all whitespace-nowrap truncate px-1 ${
+                        futureViewMode === 'accumulated'
+                          ? 'bg-indigo-600 text-white shadow-sm'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                      title={t('budget.hero.modeAccumulatedTitle')}
+                    >
+                      {t('budget.hero.modeAccumulated')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleFutureViewModeChange('isolated')}
+                      className={`w-full py-1 text-center text-[10px] sm:text-xs font-bold rounded-md transition-all whitespace-nowrap truncate px-1 ${
+                        futureViewMode === 'isolated'
+                          ? 'bg-indigo-600 text-white shadow-sm'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                      title={t('budget.hero.modeIsolatedTitle')}
+                    >
+                      {t('budget.hero.modeIsolated')}
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleViewModeChange('projected')}
+                      className={`w-full py-1 text-center text-[10px] sm:text-xs font-bold rounded-md transition-all whitespace-nowrap truncate px-1 ${
+                        isProjectedView
+                          ? 'bg-indigo-600 text-white shadow-sm'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                      title={t('budget.hero.modeWithExpectedTitle')}
+                    >
+                      {t('budget.hero.modeWithExpected')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleViewModeChange('cash')}
+                      className={`w-full py-1 text-center text-[10px] sm:text-xs font-bold rounded-md transition-all whitespace-nowrap truncate px-1 ${
+                        !isProjectedView
+                          ? 'bg-indigo-600 text-white shadow-sm'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                      title={t('budget.hero.modeCashOnlyTitle')}
+                    >
+                      {t('budget.hero.modeCashOnly')}
+                    </button>
+                  </>
+                )}
+              </div>
 
               {/* Linha principal: valores à esquerda | métricas à direita */}
               <div className="flex items-center justify-between w-full">
-                {isAccrual ? (
-                  /* Regime de Competência */
-                  <div className="flex flex-col min-w-0">
-                    <span className={`text-[10px] uppercase font-bold tracking-wider ${heroValue < -0.005 ? 'text-rose-400' : 'text-slate-400'} mb-0.5`}>
-                      {isFuture ? 'Resultado Planejado' : 'Resultado Real'}
-                    </span>
-                    <span className={`text-xl sm:text-2xl font-extrabold tabular-nums tracking-tight leading-none ${heroColor}`}>
-                      {heroValue > 0.005 ? `+${formatCurrency(heroValue)}` : formatCurrency(heroValue)}
-                    </span>
-                  </div>
-                ) : (
-                  /* Regime de Caixa */
-                  <div className="flex flex-col min-w-0 flex-1">
-                    <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 flex items-center gap-1 mb-0.5">
-                      {heroTitleLabel}
-                      <button
-                        type="button"
-                        onClick={() => setShowHelpModal(true)}
-                        className="text-slate-500 hover:text-indigo-400 transition-colors cursor-pointer"
-                        title="Como funciona o Orçamento?"
-                      >
-                        <HelpCircle className="w-3 h-3" />
-                      </button>
-                    </span>
+                <div className="flex flex-col min-w-0 flex-1">
+                  <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 flex items-center gap-1 mb-0.5">
+                    {heroTitleLabel}
                     <button
                       type="button"
-                      onClick={() => setShowHeroBreakdown(v => !v)}
-                      aria-expanded={showHeroBreakdown}
-                      className="group/hero flex flex-col items-start text-left cursor-pointer"
-                      title={
-                        showHeroBreakdown
-                          ? 'Toque para ocultar a composição do cálculo'
-                          : 'Toque para ver como chegamos neste valor'
-                      }
+                      onClick={() => setShowHelpModal(true)}
+                      className="text-slate-500 hover:text-indigo-400 transition-colors cursor-pointer"
+                      title={t('budget.header.howItWorks')}
                     >
-                      <span className={`text-xl sm:text-2xl font-extrabold tabular-nums tracking-tight leading-none ${heroColor}`}>
-                        {formatCurrency(heroValue)}
-                      </span>
-                      <span className="mt-1 inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-medium text-slate-400 group-hover/hero:text-indigo-300 transition-colors">
-                        <span>{showHeroBreakdown ? 'Ocultar cálculo' : 'Ver composição do cálculo'}</span>
-                        {showHeroBreakdown ? (
-                          <ChevronUp className="w-3 h-3 text-indigo-400 flex-shrink-0" />
-                        ) : (
-                          <ChevronDown className="w-3 h-3 text-indigo-400 flex-shrink-0" />
-                        )}
-                      </span>
+                      <HelpCircle className="w-3 h-3" />
                     </button>
-                  </div>
-                )}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowHeroBreakdown(v => !v)}
+                    aria-expanded={showHeroBreakdown}
+                    className="group/hero flex flex-col items-start text-left cursor-pointer"
+                    title={
+                      showHeroBreakdown
+                        ? t('budget.hero.hideBreakdownTitle')
+                        : t('budget.hero.showBreakdownTitle')
+                    }
+                  >
+                    <span className={`text-xl sm:text-2xl font-extrabold tabular-nums tracking-tight leading-none ${heroColor}`}>
+                      {formatCurrency(heroValue)}
+                    </span>
+                    <span className="mt-1 inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-medium text-slate-400 group-hover/hero:text-indigo-300 transition-colors">
+                      <span>{showHeroBreakdown ? t('budget.hero.hideBreakdown') : t('budget.hero.showBreakdown')}</span>
+                      {showHeroBreakdown ? (
+                        <ChevronUp className="w-3 h-3 text-indigo-400 flex-shrink-0" />
+                      ) : (
+                        <ChevronDown className="w-3 h-3 text-indigo-400 flex-shrink-0" />
+                      )}
+                    </span>
+                  </button>
+                </div>
 
                 {/* Métricas secundárias — lado direito */}
                 <div className="flex flex-col items-end gap-1 ml-3 flex-shrink-0">
-                  {isAccrual ? (
+                  {isFuture && futureViewMode === 'accumulated' && (summary.rolloverFromPreviousMonth ?? 0) !== 0 && (
+                    <span
+                      className="text-[9px] font-semibold px-1.5 py-0.5 rounded-md bg-slate-700/80 text-slate-300 border border-slate-600/60 whitespace-nowrap"
+                      title={t('budget.hero.priorBalanceTitle', { value: formatCurrency(summary.rolloverFromPreviousMonth ?? 0) })}
+                    >
+                      {t('budget.hero.priorBalanceBadge', { value: formatCurrency(summary.rolloverFromPreviousMonth ?? 0) })}
+                    </span>
+                  )}
+                  {isFuture || isProjectedView ? (
                     <>
-                      <div className="flex items-center gap-1 text-[10px] tabular-nums">
-                        <span className="text-slate-500">Rec</span>
+                      <div className="flex items-center gap-1 text-[10px] tabular-nums" title={t('budget.hero.metricExpectedTitle')}>
+                        <span className="text-slate-500">{t('budget.hero.metricExpectedShort')}</span>
                         <span className="font-semibold text-emerald-400">
-                          {formatCurrency(isFuture ? (summary.totalExpectedIncome ?? 0) : summary.totalIncome)}
+                          {formatCurrency(summary.totalExpectedIncome ?? 0)}
                         </span>
                       </div>
-                      <div className="flex items-center gap-1 text-[10px] tabular-nums">
-                        <span className="text-slate-500">Desp</span>
+                      <div className="flex items-center gap-1 text-[10px] tabular-nums" title={t('budget.hero.metricBudgetedTitle')}>
+                        <span className="text-slate-500">{t('budget.hero.metricBudgetedShort')}</span>
                         <span className="font-semibold text-rose-400">
-                          {formatCurrency(isFuture ? summary.totalBudgeted : (summary.totalSpent ?? 0))}
+                          {formatCurrency(summary.totalBudgeted)}
                         </span>
                       </div>
                     </>
                   ) : (
                     <>
-                      {isFuture && futureViewMode === 'accumulated' && (summary.rolloverFromPreviousMonth ?? 0) !== 0 && (
-                        <span
-                          className="text-[9px] font-semibold px-1.5 py-0.5 rounded-md bg-slate-700/80 text-slate-300 border border-slate-600/60 whitespace-nowrap"
-                          title={`Saldo acumulado dos meses anteriores com previsto: ${formatCurrency(summary.rolloverFromPreviousMonth ?? 0)}`}
-                        >
-                          Saldo Anterior: {formatCurrency(summary.rolloverFromPreviousMonth ?? 0)}
+                      <div className="flex items-center gap-1 text-[10px] tabular-nums" title={t('budget.hero.metricReceivedTitle')}>
+                        <span className="text-slate-500">{t('budget.hero.metricIncomeShort')}</span>
+                        <span className="font-semibold text-emerald-400">
+                          {formatCurrency(summary.totalIncome)}
                         </span>
-                      )}
-                      {isFuture || isProjectedView ? (
-                        <>
-                          <div className="flex items-center gap-1 text-[10px] tabular-nums" title="Receita total prevista para o mês">
-                            <span className="text-slate-500">Prev</span>
-                            <span className="font-semibold text-emerald-400">
-                              {formatCurrency(summary.totalExpectedIncome ?? 0)}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1 text-[10px] tabular-nums" title="Despesas totais orçadas nos envelopes">
-                            <span className="text-slate-500">Orçado</span>
-                            <span className="font-semibold text-rose-400">
-                              {formatCurrency(summary.totalBudgeted)}
-                            </span>
-                          </div>
-                        </>
-                      ) : (
-                        <>
-                          <div className="flex items-center gap-1 text-[10px] tabular-nums" title="Receita efetivamente recebida no mês">
-                            <span className="text-slate-500">Rec</span>
-                            <span className="font-semibold text-emerald-400">
-                              {formatCurrency(summary.totalIncome)}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1 text-[10px] tabular-nums" title="Total gasto no mês">
-                            <span className="text-slate-500">Gasto</span>
-                            <span className="font-semibold text-rose-400">
-                              {formatCurrency(summary.totalSpent ?? 0)}
-                            </span>
-                          </div>
-                        </>
-                      )}
+                      </div>
+                      <div className="flex items-center gap-1 text-[10px] tabular-nums" title={t('budget.hero.metricSpentTitle')}>
+                        <span className="text-slate-500">{t('budget.hero.metricSpentShort')}</span>
+                        <span className="font-semibold text-rose-400">
+                          {formatCurrency(summary.totalSpent ?? 0)}
+                        </span>
+                      </div>
                     </>
                   )}
                 </div>
               </div>
 
               {/* Demonstrativo expansível ("Raio-X" do valor A Orçar) */}
-              {!isAccrual && showHeroBreakdown && (
+              {showHeroBreakdown && (
                 <BudgetHeroBreakdown
                   summary={summary}
                   isFuture={isFuture}
@@ -1055,13 +1014,13 @@ export default function BudgetPage() {
       {/* ── Tabela ─────────────────────────────────────────── */}
       <div className="flex-1 overflow-y-auto overflow-x-hidden bg-slate-950">
         {/* Banner de inconsistências / pendências (oculto em meses finalizados e durante carregamento) */}
-        {!isPastMonth && !isBudgetLoading && <PendingIssuesCard month={month} regime={budgetRegime} />}
+        {!hidePlanning && !isBudgetLoading && <PendingIssuesCard month={month} />}
 
         {isBudgetLoading ? (
-          <div className="flex flex-col" aria-busy="true" aria-label="Carregando orçamento">
+          <div className="flex flex-col" aria-busy="true" aria-label={t('budget.hero.loadingBudgetAria')}>
             <div className="flex items-center justify-center gap-2 py-3 text-slate-400 text-xs font-medium border-b border-slate-800/60 bg-slate-950">
               <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-400" />
-              <span>{isMonthChanging ? `Carregando ${formatMonthLabel(month)}…` : 'Carregando orçamento…'}</span>
+              <span>{isMonthChanging ? t('budget.hero.loadingMonth', { month: formatMonthLabel(month) }) : t('budget.hero.loadingBudget')}</span>
             </div>
             <div className="divide-y divide-slate-800/40 animate-pulse">
               {[0, 1].map(groupIdx => (
@@ -1070,7 +1029,7 @@ export default function BudgetPage() {
                     <div className="h-3.5 w-32 rounded bg-slate-800" />
                     <div className="flex items-center gap-6">
                       <div className="h-3.5 w-16 rounded bg-slate-800" />
-                      {!isPastMonth && <div className="h-3.5 w-16 rounded bg-slate-800" />}
+                      {!hidePlanning && <div className="h-3.5 w-16 rounded bg-slate-800" />}
                     </div>
                   </div>
                   {[0, 1, 2].map(rowIdx => (
@@ -1078,7 +1037,7 @@ export default function BudgetPage() {
                       <div className="h-3.5 w-36 sm:w-44 rounded bg-slate-800/70" />
                       <div className="flex items-center gap-4 sm:gap-6">
                         <div className="h-3.5 w-16 rounded bg-slate-800/70" />
-                        {!isPastMonth && <div className="h-7 w-20 rounded-lg bg-slate-800/80 border border-slate-800" />}
+                        {!hidePlanning && <div className="h-7 w-20 rounded-lg bg-slate-800/80 border border-slate-800" />}
                       </div>
                     </div>
                   ))}
@@ -1092,18 +1051,21 @@ export default function BudgetPage() {
               <Layers className="w-8 h-8" />
             </div>
             <div className="space-y-1.5">
-              <h3 className="text-base font-bold text-slate-100">Nenhuma categoria cadastrada</h3>
+              <h3 className="text-base font-bold text-slate-100">{t('budget.table.emptyTitle')}</h3>
               <p className="text-xs text-slate-400 leading-relaxed">
-                O Fin funciona com <strong>Envelopes Virtuais</strong>. Crie seus grupos e categorias para começar a distribuir e acompanhar seu orçamento.
+                <Trans
+                  i18nKey="budget.table.emptyDesc"
+                  components={{ 1: <strong /> }}
+                />
               </p>
             </div>
 
             <div className="flex justify-center pt-2">
               <Link
-                to="/budget/categories"
+                to={categoriesLocation}
                 className="btn-primary py-2.5 px-5 text-xs font-semibold flex items-center justify-center"
               >
-                Gerenciar Categorias
+                {t('budget.table.emptyCta')}
               </Link>
             </div>
           </div>
@@ -1114,26 +1076,26 @@ export default function BudgetPage() {
               <div>
                 <div className="bg-slate-900 border-b-2 border-indigo-500/40 sticky top-0 z-10 select-none shadow-md shadow-black/30 px-2.5 sm:px-6">
                   <table className="w-full table-fixed">
-                    <BudgetTableColGroup isPastMonth={isPastMonth} />
+                    <BudgetTableColGroup hidePlanning={hidePlanning} />
                     <thead>
                       <tr className="text-[10px] sm:text-xs font-bold text-slate-300 uppercase tracking-wider">
-                        <th className="py-2.5 sm:py-3 pl-3 sm:pl-4 pr-2 text-left" title="Envelopes de despesas organizados por grupos">
+                        <th className="py-2.5 sm:py-3 pl-3 sm:pl-4 pr-2 text-left" title={t('budget.table.expensesHeaderTitle')}>
                           <div className="flex items-center gap-1.5 sm:gap-2">
                             <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 font-bold text-[10px] sm:text-xs tracking-wider uppercase shadow-sm">
                               <Layers className="w-3.5 h-3.5 text-indigo-400 flex-shrink-0" />
-                              Despesas
+                              {t('budget.table.expensesHeader')}
                             </span>
                           </div>
                         </th>
                         <th
-                          className={`py-2.5 sm:py-3 text-right text-slate-300 font-bold ${isPastMonth ? 'pl-2 pr-3 sm:pr-4' : 'px-2'}`}
-                          title="Total já gasto no mês nesta categoria"
+                          className={`py-2.5 sm:py-3 text-right text-slate-300 font-bold ${hidePlanning ? 'pl-2 pr-3 sm:pr-4' : 'px-2'}`}
+                          title={t('budget.table.spentHeaderTitle')}
                         >
-                          Gasto
+                          {t('budget.table.spentHeader')}
                         </th>
-                        {!isPastMonth && (
-                          <th className="py-2.5 sm:py-3 pl-2 pr-3 sm:pr-4 text-right text-slate-300 font-bold" title="Saldo restante no envelope (verde = sobrou, vermelho = estourou o teto)">
-                            Disponível
+                        {!hidePlanning && (
+                          <th className="py-2.5 sm:py-3 pl-2 pr-3 sm:pr-4 text-right text-slate-300 font-bold" title={t('budget.table.availableHeaderTitle')}>
+                            {t('budget.table.availableHeader')}
                           </th>
                         )}
                       </tr>
@@ -1147,8 +1109,7 @@ export default function BudgetPage() {
                       key={row.group.id}
                       row={row}
                       month={month}
-                      budgetRegime={budgetRegime}
-                      isPastMonth={isPastMonth}
+                      hidePlanning={hidePlanning}
                       onSelectCategory={setSelectedCategoryModal}
                       savingCategoryId={savingCategoryId}
                       onAdjustEnvelope={cat =>
@@ -1171,26 +1132,26 @@ export default function BudgetPage() {
               <div className={rows && rows.length > 0 ? 'mt-2' : ''}>
                 <div className="bg-slate-900 border-t-2 border-emerald-500/50 border-b border-emerald-900/40 sticky top-0 z-10 select-none shadow-md shadow-black/30 px-2.5 sm:px-6">
                   <table className="w-full table-fixed">
-                    <BudgetTableColGroup isPastMonth={isPastMonth} />
+                    <BudgetTableColGroup hidePlanning={hidePlanning} />
                     <thead>
                       <tr className="text-[10px] sm:text-xs font-bold text-emerald-300 uppercase tracking-wider">
-                        <th className="py-2.5 sm:py-3 pl-3 sm:pl-4 pr-2 text-left" title="Entradas e receitas previstas e realizadas">
+                        <th className="py-2.5 sm:py-3 pl-3 sm:pl-4 pr-2 text-left" title={t('budget.table.incomeHeaderTitle')}>
                           <div className="flex items-center gap-1.5 sm:gap-2">
                             <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-bold text-[10px] sm:text-xs tracking-wider uppercase shadow-sm">
                               <ArrowUpRight className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
-                              Receitas
+                              {t('budget.table.incomeHeader')}
                             </span>
                           </div>
                         </th>
                         <th
-                          className={`py-2.5 sm:py-3 text-right text-emerald-300 font-bold ${isPastMonth ? 'pl-2 pr-3 sm:pr-4' : 'px-2'}`}
-                          title="Total já recebido no mês nesta categoria"
+                          className={`py-2.5 sm:py-3 text-right text-emerald-300 font-bold ${hidePlanning ? 'pl-2 pr-3 sm:pr-4' : 'px-2'}`}
+                          title={t('budget.table.receivedHeaderTitle')}
                         >
-                          Recebido
+                          {t('budget.table.receivedHeader')}
                         </th>
-                        {!isPastMonth && (
-                          <th className="py-2.5 sm:py-3 pl-2 pr-3 sm:pr-4 text-right text-emerald-300 font-bold" title="Valor previsto que ainda será recebido no mês">
-                            A Receber
+                        {!hidePlanning && (
+                          <th className="py-2.5 sm:py-3 pl-2 pr-3 sm:pr-4 text-right text-emerald-300 font-bold" title={t('budget.table.toReceiveHeaderTitle')}>
+                            {t('budget.table.toReceiveHeader')}
                           </th>
                         )}
                       </tr>
@@ -1204,8 +1165,7 @@ export default function BudgetPage() {
                       key={row.group.id}
                       row={row}
                       month={month}
-                      budgetRegime={budgetRegime}
-                      isPastMonth={isPastMonth}
+                      hidePlanning={hidePlanning}
                       onSelectCategory={setSelectedCategoryModal}
                       savingCategoryId={savingCategoryId}
                       onAdjustIncome={cat =>
@@ -1235,7 +1195,6 @@ export default function BudgetPage() {
           activity={selectedCategoryModal.activity}
           available={selectedCategoryModal.available}
           isIncome={selectedCategoryModal.isIncome}
-          regime={budgetRegime}
           onClose={() => setSelectedCategoryModal(null)}
         />
       )}
@@ -1251,7 +1210,7 @@ export default function BudgetPage() {
       )}
 
       {/* Modal para Adicionar Valor ou Ajustar Envelope */}
-      {adjustEnvelopeData && (
+      {!hidePlanning && adjustEnvelopeData && (
         <AdjustEnvelopeModal
           isOpen={Boolean(adjustEnvelopeData)}
           onClose={() => setAdjustEnvelopeData(null)}
@@ -1260,21 +1219,14 @@ export default function BudgetPage() {
           currentBudgeted={adjustEnvelopeData.budgeted}
           currentActivity={adjustEnvelopeData.activity}
           currentAvailable={adjustEnvelopeData.available}
-          availableToBudget={
-            summary
-              ? isAccrual
-                ? summary.plannedNetResult
-                : cashHeroValue
-              : undefined
-          }
-          budgetRegime={budgetRegime}
+          availableToBudget={summary ? heroValue : undefined}
           isIncome={adjustEnvelopeData.isIncome}
           onSave={async (newBudgeted) => {
             const catId = adjustEnvelopeData.category.id
             if (!catId) return
             try {
               setSavingCategoryId(catId)
-              await setBudget(month, catId, newBudgeted, true, budgetRegime)
+              await setBudget(month, catId, newBudgeted)
             } finally {
               setSavingCategoryId(null)
             }
@@ -1291,7 +1243,9 @@ export default function BudgetPage() {
           title={
             <div className="flex items-center gap-2 text-indigo-400">
               <HelpCircle className="w-5 h-5" />
-              <span className="text-slate-100 font-semibold text-base">Entenda o Orçamento</span>
+              <span className="text-slate-100 font-semibold text-base">
+                {t('budget.helpModal.title')}
+              </span>
             </div>
           }
           footer={
@@ -1300,35 +1254,47 @@ export default function BudgetPage() {
               onClick={() => setShowHelpModal(false)}
               className="btn-primary w-full py-2.5 text-xs font-semibold"
             >
-              Entendido, fechar
+              {t('common.actions.understoodClose')}
             </button>
           }
         >
           <div className="p-5 space-y-4 text-xs leading-relaxed text-slate-300">
             <div className="p-3.5 bg-[#101322] border border-indigo-500/30 rounded-2xl space-y-2">
               <h4 className="font-bold text-slate-100 flex items-center gap-1.5 text-sm">
-                💡 Como funciona o saldo no topo?
+                {t('budget.helpModal.heroQuestion')}
               </h4>
               <p className="text-slate-300 text-[11px] leading-relaxed">
-                Indica quanto vai <strong>sobrar na conta corrente no fim do mês</strong>, considerando apenas compromissos daquele mês. Toque no valor ou em <strong>Ver composição do cálculo</strong> para abrir a conta linha por linha.
+                <Trans
+                  i18nKey="budget.helpModal.heroIntro"
+                  components={{ 1: <strong />, 3: <strong /> }}
+                />
               </p>
               <div className="space-y-1.5 pt-1 text-[11px]">
                 <div className="flex items-start gap-1.5">
-                  <span className="text-indigo-400 font-bold whitespace-nowrap">• Com Previsto:</span>
+                  <span className="text-indigo-400 font-bold whitespace-nowrap">{t('budget.helpModal.withExpectedLabel')}</span>
                   <span className="text-slate-300">
-                    Exibe <strong>A Orçar no Mês</strong> — soma o saldo das contas correntes com as receitas ainda <strong>A Receber</strong> e desconta o <strong>Disponível</strong> positivo dos envelopes e as faturas que vencem no mês.
+                    <Trans
+                      i18nKey="budget.helpModal.withExpectedDesc"
+                      components={{ 1: <strong />, 3: <strong />, 5: <strong /> }}
+                    />
                   </span>
                 </div>
                 <div className="flex items-start gap-1.5">
-                  <span className="text-indigo-400 font-bold whitespace-nowrap">• Em Caixa:</span>
+                  <span className="text-indigo-400 font-bold whitespace-nowrap">{t('budget.helpModal.cashOnlyLabel')}</span>
                   <span className="text-slate-300">
-                    Exibe <strong>Disponível em Caixa</strong> — considera apenas o saldo já disponível hoje nas contas correntes, descontando os envelopes positivos e as faturas que vencem no mês (sem contar receitas futuras).
+                    <Trans
+                      i18nKey="budget.helpModal.cashOnlyDesc"
+                      components={{ 1: <strong /> }}
+                    />
                   </span>
                 </div>
                 <div className="flex items-start gap-1.5 pt-1.5 border-t border-indigo-900/40">
-                  <span className="text-indigo-400 font-bold whitespace-nowrap">• Meses Futuros:</span>
+                  <span className="text-indigo-400 font-bold whitespace-nowrap">{t('budget.helpModal.futureMonthsLabel')}</span>
                   <span className="text-slate-300">
-                    Alterne entre <strong>Com Saldos Anteriores</strong> (<strong>Projetado Acumulado</strong>, carregando sobras ou déficits projetados dos meses anteriores) e <strong>Isolado no Mês</strong> (<strong>A Orçar no Mês</strong> considerando apenas receitas previstas, envelopes, faturas previstas e despesas agendadas daquele mês).
+                    <Trans
+                      i18nKey="budget.helpModal.futureMonthsDesc"
+                      components={{ 1: <strong />, 3: <strong /> }}
+                    />
                   </span>
                 </div>
               </div>
@@ -1336,39 +1302,55 @@ export default function BudgetPage() {
 
             <div className="space-y-3">
               <h4 className="font-bold text-slate-200 text-xs uppercase tracking-wider">
-                Como ler e editar os Envelopes:
+                {t('budget.helpModal.howToReadTitle')}
               </h4>
 
               <div className="space-y-2.5 bg-slate-950 p-3.5 rounded-2xl border border-slate-800">
                 <div>
-                  <span className="font-bold text-indigo-300">Despesas — Gasto e Disponível:</span>
+                  <span className="font-bold text-indigo-300">{t('budget.helpModal.expensesTitle')}</span>
                   <p className="text-[11px] text-slate-400 mt-0.5">
-                    <strong>Gasto</strong> soma as despesas do mês (no cartão de crédito, conforme o mês de vencimento da fatura — toque na categoria ou no valor para ver os lançamentos). <strong>Disponível</strong> é o saldo restante no envelope: verde indica saldo livre e vermelho indica estouro. Toque em <strong>Disponível</strong> para ajustar pelo <strong>Saldo Disponível</strong> ou pelo <strong>Teto Orçado</strong>.
+                    <Trans
+                      i18nKey="budget.helpModal.expensesDesc"
+                      components={{ 1: <strong />, 3: <strong />, 5: <strong /> }}
+                    />
                   </p>
                 </div>
                 <div className="border-t border-slate-800 pt-2.5">
-                  <span className="font-bold text-amber-300">Faturas de Cartão e Composição do Cálculo:</span>
+                  <span className="font-bold text-amber-300">{t('budget.helpModal.cardsTitle')}</span>
                   <p className="text-[11px] text-slate-400 mt-0.5">
-                    Compras no cartão entram em <strong>Gasto</strong> nas categorias pelo mês de vencimento da fatura (compras após o dia de fechamento vão para a fatura do mês seguinte). Como o dinheiro permanece na conta corrente até o pagamento, esse valor fica reservado automaticamente. Toque no valor do topo (<strong>Ver composição do cálculo</strong>) para ver o total retido por cartão, abrir os lançamentos da fatura ou registrar o pagamento.
+                    <Trans
+                      i18nKey="budget.helpModal.cardsDesc"
+                      components={{ 1: <strong />, 3: <strong /> }}
+                    />
                   </p>
                 </div>
                 <div className="border-t border-slate-800 pt-2.5">
-                  <span className="font-bold text-emerald-300">Receitas — Recebido e A Receber:</span>
+                  <span className="font-bold text-emerald-300">{t('budget.helpModal.incomeTitle')}</span>
                   <p className="text-[11px] text-slate-400 mt-0.5">
-                    <strong>Recebido</strong> mostra o que já entrou no mês (toque para ver os lançamentos). <strong>A Receber</strong> é o previsto restante que alimenta o modo <strong>Com Previsto</strong>. Toque em <strong>A Receber</strong> para ajustar pelo valor <strong>A Receber</strong> ou pela <strong>Meta Prevista</strong>.
+                    <Trans
+                      i18nKey="budget.helpModal.incomeDesc"
+                      components={{ 1: <strong />, 3: <strong />, 5: <strong /> }}
+                    />
                   </p>
                 </div>
                 <div className="border-t border-slate-800 pt-2.5">
-                  <span className="font-bold text-slate-200">Meses Finalizados:</span>
+                  <span className="font-bold text-slate-200">{t('budget.helpModal.pastMonthsTitle')}</span>
                   <p className="text-[11px] text-slate-400 mt-0.5">
-                    Meses anteriores ao atual exibem apenas os valores realizados (<strong>Gasto</strong> e <strong>Recebido</strong>), ocultando o resumo do topo e as colunas de planejamento.
+                    <Trans
+                      i18nKey="budget.helpModal.pastMonthsDesc"
+                      components={{ 1: <strong />, 3: <strong /> }}
+                    />
                   </p>
                 </div>
               </div>
             </div>
 
             <div className="p-3 bg-[#091a14] border border-emerald-800/40 rounded-xl text-[11px] text-emerald-300">
-              🎯 <strong>A Regra de Ouro do Orçamento Base Zero:</strong> Distribua seus envelopes até <strong>A Orçar no Mês</strong> ficar em <strong>R$ 0,00</strong> — assim cada real da sua receita tem uma destinação definida.
+              <Trans
+                i18nKey="budget.helpModal.goldenRule"
+                values={{ zero: formatCurrency(0) }}
+                components={{ 1: <strong />, 3: <strong />, 5: <strong /> }}
+              />
             </div>
           </div>
         </Modal>

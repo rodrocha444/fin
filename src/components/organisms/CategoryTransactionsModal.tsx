@@ -1,5 +1,6 @@
 // src/components/organisms/CategoryTransactionsModal.tsx — Modal para visualizar e gerenciar transações com agrupamento de parcelas
 import { useState, useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   Plus,
   Receipt,
@@ -37,6 +38,7 @@ export interface CategoryTransactionsModalProps {
   customTitle?: string
   customDescription?: string
   regime?: AccountingRegime
+  readOnly?: boolean
   onClose: () => void
 }
 
@@ -75,8 +77,10 @@ export default function CategoryTransactionsModal({
   customTitle,
   customDescription,
   regime,
+  readOnly = false,
   onClose,
 }: CategoryTransactionsModalProps) {
+  const { t } = useTranslation()
   const { accounts, installmentGroups = [], categories = [] } = useFinancialData()
   const hookTxs = useCategoryMonthTransactions(category?.id, month, regime, isIncome) ?? []
   const rawTransactions = customTransactions ?? hookTxs
@@ -149,7 +153,7 @@ export default function CategoryTransactionsModal({
           totalAmount: groupTotalAmount,
           installmentCount: count,
           installmentAmount: instAmount,
-          accountName: account?.name ?? 'Conta desconhecida',
+          accountName: account?.name ?? t('budget.categoryTxModal.unknownAccount'),
           categoryName: resolvedCatName,
           notes: group?.description || tx.notes?.replace(/\s*\(\d+\/\d+\)$/, ''),
           date: earliestDate,
@@ -162,14 +166,14 @@ export default function CategoryTransactionsModal({
         items.push({
           kind: 'single',
           tx,
-          accountName: account?.name ?? 'Conta desconhecida',
+          accountName: account?.name ?? t('budget.categoryTxModal.unknownAccount'),
           categoryName: resolvedCatName,
         })
       }
     }
 
     return items
-  }, [rawTransactions, groupMap, accountMap, categoryMap, category?.name])
+  }, [rawTransactions, groupMap, accountMap, categoryMap, category?.name, t])
 
   // Filtragem pela barra de busca
   const filteredItems = useMemo(() => {
@@ -208,9 +212,9 @@ export default function CategoryTransactionsModal({
   const handleDeleteSingle = async (tx: Transaction) => {
     if (tx.splitGroupId) {
       const ok = await confirm({
-        title: 'Excluir transação dividida?',
-        message: `Esta transação faz parte de uma divisão de categorias (${tx.payee}). Deseja excluir todas as partes deste rateio?`,
-        confirmText: 'Excluir todas',
+        title: t('budget.categoryTxModal.confirmDeleteSplitTitle'),
+        message: t('budget.categoryTxModal.confirmDeleteSplitMsg', { payee: tx.payee }),
+        confirmText: t('budget.categoryTxModal.confirmDeleteSplitBtn'),
         variant: 'danger',
       })
       if (!ok) return
@@ -219,9 +223,9 @@ export default function CategoryTransactionsModal({
     }
     if (!tx.id) return
     const ok = await confirm({
-      title: 'Excluir transação?',
-      message: `Deseja realmente excluir a transação "${tx.payee}"?`,
-      confirmText: 'Excluir',
+      title: t('budget.categoryTxModal.confirmDeleteTxTitle'),
+      message: t('budget.categoryTxModal.confirmDeleteTxMsg', { payee: tx.payee }),
+      confirmText: t('common.actions.delete'),
       variant: 'danger',
     })
     if (!ok) return
@@ -231,11 +235,13 @@ export default function CategoryTransactionsModal({
   // Exclusão de grupo de parcelas inteiro
   const handleDeleteGroup = async (item: ConsolidatedInstallmentItem) => {
     const ok = await confirm({
-      title: 'Excluir compra parcelada?',
-      message: `Deseja realmente excluir todas as ${item.installmentCount} parcelas de "${item.cleanPayee}" (Total: ${formatCurrency(
-        item.totalAmount
-      )})?`,
-      confirmText: 'Excluir todas as parcelas',
+      title: t('budget.categoryTxModal.confirmDeleteGroupTitle'),
+      message: t('budget.categoryTxModal.confirmDeleteGroupMsg', {
+        count: item.installmentCount,
+        payee: item.cleanPayee,
+        total: formatCurrency(item.totalAmount),
+      }),
+      confirmText: t('budget.categoryTxModal.confirmDeleteGroupBtn'),
       variant: 'danger',
     })
     if (!ok) return
@@ -245,9 +251,9 @@ export default function CategoryTransactionsModal({
   const monthLabel = formatMonthLabel(month)
   const isBudgetView = budgeted !== undefined || available !== undefined
 
-  const titleText = customTitle || category?.name || 'Extrato de Lançamentos'
+  const titleText = customTitle || category?.name || t('budget.categoryTxModal.defaultTitle')
   const descriptionText =
-    customDescription || (regime === 'accrual' ? 'Regime de Competência' : undefined)
+    customDescription || (regime === 'accrual' ? t('budget.regime.accrualLabel') : undefined)
 
   return (
     <>
@@ -269,12 +275,12 @@ export default function CategoryTransactionsModal({
                   : 'bg-rose-950/80 text-rose-300 border border-rose-800/50'
               }`}
             >
-              {isIncome ? 'Receitas' : 'Despesas'}
+              {isIncome ? t('budget.categoryTxModal.incomeBadge') : t('budget.categoryTxModal.expenseBadge')}
             </span>
           </div>
         }
         description={descriptionText}
-        headerRight={
+        headerRight={!readOnly && (
           <button
             onClick={() => {
               setEditingTx(null)
@@ -283,10 +289,10 @@ export default function CategoryTransactionsModal({
             className="btn-primary py-2 px-3 text-xs font-semibold flex items-center gap-1.5 shadow-sm shadow-indigo-600/30 mr-1"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Novo Lançamento</span>
-            <span className="sm:hidden">Novo</span>
+            <span className="hidden sm:inline">{t('budget.categoryTxModal.newTxDesktop')}</span>
+            <span className="sm:hidden">{t('budget.categoryTxModal.newTxMobile')}</span>
           </button>
-        }
+        )}
       >
         <div className="flex flex-col h-full min-h-0">
           {/* Resumo Financeiro no Topo do Modal */}
@@ -299,7 +305,7 @@ export default function CategoryTransactionsModal({
               >
                 {!isIncome && (
                   <div>
-                    <p className="text-[10px] text-slate-500 font-medium">Orçado</p>
+                    <p className="text-[10px] text-slate-500 font-medium">{t('budget.categoryTxModal.budgetedLabel')}</p>
                     <p className="text-xs sm:text-base font-bold text-slate-200 tabular-nums">
                       {formatCurrency(budgeted ?? 0)}
                     </p>
@@ -307,7 +313,7 @@ export default function CategoryTransactionsModal({
                 )}
                 <div>
                   <p className="text-[10px] text-slate-500 font-medium">
-                    {isIncome ? 'Total Recebido no Mês' : 'Gasto / Atividade'}
+                    {isIncome ? t('budget.categoryTxModal.receivedMonthLabel') : t('budget.categoryTxModal.spentLabel')}
                   </p>
                   <p
                     className={`text-xs sm:text-base font-bold tabular-nums ${
@@ -325,7 +331,7 @@ export default function CategoryTransactionsModal({
                 </div>
                 {!isIncome && (
                   <div>
-                    <p className="text-[10px] text-slate-500 font-medium">Disponível</p>
+                    <p className="text-[10px] text-slate-500 font-medium">{t('budget.categoryTxModal.availableLabel')}</p>
                     <p
                       className={`text-xs sm:text-base font-bold tabular-nums ${
                         (available ?? 0) > 0.005
@@ -343,7 +349,7 @@ export default function CategoryTransactionsModal({
             ) : (
               <div className="grid grid-cols-3 gap-2 sm:gap-3 p-3 bg-slate-950/60 rounded-xl border border-slate-800/80">
                 <div>
-                  <p className="text-[10px] text-slate-500 font-medium">Total do Período</p>
+                  <p className="text-[10px] text-slate-500 font-medium">{t('budget.categoryTxModal.periodTotalLabel')}</p>
                   <p
                     className={`text-xs sm:text-base font-bold tabular-nums ${
                       isIncome ? 'text-emerald-400' : 'text-rose-400'
@@ -355,18 +361,18 @@ export default function CategoryTransactionsModal({
                   </p>
                 </div>
                 <div>
-                  <p className="text-[10px] text-slate-500 font-medium">Lançamentos</p>
+                  <p className="text-[10px] text-slate-500 font-medium">{t('budget.categoryTxModal.transactionsLabel')}</p>
                   <p className="text-xs sm:text-base font-bold text-slate-200 tabular-nums">
                     {consolidatedItems.length}
                     {rawTransactions.length !== consolidatedItems.length && (
                       <span className="text-[10px] font-normal text-slate-400 ml-1">
-                        ({rawTransactions.length} txs)
+                        {t('budget.categoryTxModal.txShortCount', { count: rawTransactions.length })}
                       </span>
                     )}
                   </p>
                 </div>
                 <div>
-                  <p className="text-[10px] text-slate-500 font-medium">Ticket Médio</p>
+                  <p className="text-[10px] text-slate-500 font-medium">{t('budget.categoryTxModal.avgTicketLabel')}</p>
                   <p className="text-xs sm:text-base font-bold text-slate-200 tabular-nums">
                     {formatCurrency(averageTicket)}
                   </p>
@@ -380,7 +386,7 @@ export default function CategoryTransactionsModal({
                 <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
-                  placeholder="Filtrar por favorecido, notas ou categoria..."
+                  placeholder={t('budget.categoryTxModal.searchPlaceholder')}
                   value={search}
                   onChange={e => setSearch(e.target.value)}
                   className="w-full bg-slate-950/50 border border-slate-800 rounded-lg pl-9 pr-3 py-1.5 text-xs text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-indigo-500"
@@ -396,24 +402,26 @@ export default function CategoryTransactionsModal({
                 <Receipt className="w-9 h-9 text-slate-700 mx-auto mb-2.5" />
                 <p className="font-medium text-slate-400 text-sm">
                   {search
-                    ? 'Nenhum lançamento encontrado para a busca'
-                    : 'Nenhuma transação registrada'}
+                    ? t('budget.categoryTxModal.emptySearchTitle')
+                    : t('budget.categoryTxModal.emptyTitle')}
                 </p>
                 <p className="text-slate-500 mt-1 max-w-xs mx-auto">
                   {search
-                    ? 'Tente ajustar o termo digitado no filtro.'
-                    : `Não há lançamentos registrados para esta seleção em ${monthLabel}.`}
+                    ? t('budget.categoryTxModal.emptySearchDesc')
+                    : t('budget.categoryTxModal.emptyDesc', { month: monthLabel })}
                 </p>
-                <button
-                  onClick={() => {
-                    setEditingTx(null)
-                    setShowForm(true)
-                  }}
-                  className="mt-4 btn-secondary py-2 px-3 text-xs mx-auto inline-flex items-center gap-1.5"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Adicionar transação</span>
-                </button>
+                {!readOnly && (
+                  <button
+                    onClick={() => {
+                      setEditingTx(null)
+                      setShowForm(true)
+                    }}
+                    className="mt-4 btn-secondary py-2 px-3 text-xs mx-auto inline-flex items-center gap-1.5"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{t('budget.categoryTxModal.addTxButton')}</span>
+                  </button>
+                )}
               </div>
             ) : (
               filteredItems.map(item => {
@@ -428,11 +436,11 @@ export default function CategoryTransactionsModal({
                     >
                       {/* Linha Consolidada da Compra Parcelada */}
                       <div
-                        onClick={() => {
+                        onClick={readOnly ? undefined : () => {
                           setEditingTx(item.representativeTx)
                           setShowForm(true)
                         }}
-                        className="flex items-center gap-3 px-3 sm:px-4 py-3 cursor-pointer select-none"
+                        className={`flex items-center gap-3 px-3 sm:px-4 py-3 ${readOnly ? '' : 'cursor-pointer select-none'}`}
                       >
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
@@ -440,11 +448,11 @@ export default function CategoryTransactionsModal({
                               {item.cleanPayee}
                             </p>
                             <Badge variant="violet">
-                              Parcelado {item.installmentCount}x
+                              {t('budget.categoryTxModal.installmentBadge', { count: item.installmentCount })}
                             </Badge>
                             {hasMultipleTxs && (
                               <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-violet-950/90 text-violet-300 border border-violet-800/50">
-                                {item.groupTxs.length} parcelas agrupadas
+                                {t('budget.categoryTxModal.groupedInstallments', { count: item.groupTxs.length })}
                               </span>
                             )}
                           </div>
@@ -452,13 +460,15 @@ export default function CategoryTransactionsModal({
                           <div className="flex items-center gap-1.5 mt-1 flex-wrap text-[10px] text-slate-500">
                             <span>{formatDate(item.date)}</span>
                             <span className="text-slate-600">·</span>
-                            <span>{item.categoryName || 'Sem Categoria'}</span>
+                            <span>{item.categoryName || t('budget.categoryTxModal.uncategorized')}</span>
                             <span className="text-slate-600">·</span>
                             <span>{item.accountName}</span>
                             <span className="text-slate-600">·</span>
                             <span className="text-violet-400 font-medium">
-                              {item.installmentCount}x de{' '}
-                              {formatCurrency(item.installmentAmount)}
+                              {t('budget.categoryTxModal.installmentBreakdown', {
+                                count: item.installmentCount,
+                                amount: formatCurrency(item.installmentAmount),
+                              })}
                             </span>
                           </div>
 
@@ -478,7 +488,10 @@ export default function CategoryTransactionsModal({
                               -{formatCurrency(item.totalAmount)}
                             </span>
                             <span className="text-[10px] text-slate-400 font-medium tabular-nums block">
-                              {item.installmentCount}x de {formatCurrency(item.installmentAmount)}
+                              {t('budget.categoryTxModal.installmentBreakdown', {
+                                count: item.installmentCount,
+                                amount: formatCurrency(item.installmentAmount),
+                              })}
                             </span>
                           </div>
 
@@ -487,7 +500,7 @@ export default function CategoryTransactionsModal({
                               type="button"
                               onClick={() => toggleExpandGroup(item.groupId)}
                               className="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors"
-                              title={isExpanded ? 'Ocultar parcelas individuais' : 'Ver parcelas individuais'}
+                              title={isExpanded ? t('budget.categoryTxModal.hideInstallments') : t('budget.categoryTxModal.showInstallments')}
                             >
                               {isExpanded ? (
                                 <ChevronUp className="w-4 h-4" />
@@ -497,26 +510,30 @@ export default function CategoryTransactionsModal({
                             </button>
                           )}
 
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingTx(item.representativeTx)
-                              setShowForm(true)
-                            }}
-                            className="p-1.5 sm:p-2 rounded-lg text-slate-500 hover:text-indigo-300 hover:bg-indigo-950/40 transition-colors"
-                            title="Editar compra parcelada"
-                          >
-                            <Pencil className="w-4 h-4" />
-                          </button>
+                          {!readOnly && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingTx(item.representativeTx)
+                                  setShowForm(true)
+                                }}
+                                className="p-1.5 sm:p-2 rounded-lg text-slate-500 hover:text-indigo-300 hover:bg-indigo-950/40 transition-colors"
+                                title={t('budget.categoryTxModal.editInstallmentPurchase')}
+                              >
+                                <Pencil className="w-4 h-4" />
+                              </button>
 
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteGroup(item)}
-                            className="p-1.5 sm:p-2 rounded-lg text-slate-600 hover:text-rose-400 hover:bg-rose-900/20 transition-colors"
-                            title="Excluir todas as parcelas desta compra"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteGroup(item)}
+                                className="p-1.5 sm:p-2 rounded-lg text-slate-600 hover:text-rose-400 hover:bg-rose-900/20 transition-colors"
+                                title={t('budget.categoryTxModal.deleteAllInstallments')}
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </>
+                          )}
                         </div>
                       </div>
 
@@ -540,8 +557,8 @@ export default function CategoryTransactionsModal({
                                       {subTx.payee}
                                     </p>
                                     <span className="text-[10px] text-slate-500">
-                                      Vencimento: {formatDate(subTx.date)}
-                                      {subTime ? ` às ${subTime}` : ''}
+                                      {t('budget.categoryTxModal.dueDatePrefix', { date: formatDate(subTx.date) })}
+                                      {subTime ? t('budget.categoryTxModal.atTime', { time: subTime }) : ''}
                                     </span>
                                   </div>
                                 </div>
@@ -550,25 +567,29 @@ export default function CategoryTransactionsModal({
                                   <span className="font-semibold text-rose-400 tabular-nums">
                                     -{formatCurrency(subTx.amount)}
                                   </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setEditingTx(subTx)
-                                      setShowForm(true)
-                                    }}
-                                    className="p-1 text-slate-500 hover:text-indigo-300"
-                                    title="Editar parcela individual"
-                                  >
-                                    <Pencil className="w-3.5 h-3.5" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleDeleteSingle(subTx)}
-                                    className="p-1 text-slate-600 hover:text-rose-400"
-                                    title="Excluir apenas esta parcela individual"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
+                                  {!readOnly && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setEditingTx(subTx)
+                                          setShowForm(true)
+                                        }}
+                                        className="p-1 text-slate-500 hover:text-indigo-300"
+                                        title={t('budget.categoryTxModal.editSingleInstallment')}
+                                      >
+                                        <Pencil className="w-3.5 h-3.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteSingle(subTx)}
+                                        className="p-1 text-slate-600 hover:text-rose-400"
+                                        title={t('budget.categoryTxModal.deleteSingleInstallment')}
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    </>
+                                  )}
                                 </div>
                               </div>
                             )
@@ -590,7 +611,7 @@ export default function CategoryTransactionsModal({
                     accountName={item.accountName}
                     categoryName={item.categoryName}
                     onEdit={
-                      item.tx.id
+                      !readOnly && item.tx.id
                         ? () => {
                             setEditingTx(item.tx)
                             setShowForm(true)
@@ -606,7 +627,7 @@ export default function CategoryTransactionsModal({
       </Modal>
 
       {/* Form modal */}
-      {showForm && (
+      {!readOnly && showForm && (
         <TransactionForm
           key={editingTx?.id ?? 'new-tx'}
           transaction={editingTx ?? undefined}

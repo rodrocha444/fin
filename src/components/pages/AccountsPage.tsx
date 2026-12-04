@@ -1,5 +1,6 @@
 import { useState, type CSSProperties } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import {
   CreditCard,
   Landmark,
@@ -25,6 +26,7 @@ function accountIcon(type: string) {
 }
 
 export default function AccountsPage() {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const accounts = useAccounts()
   const balances = useAllBalances()
@@ -48,9 +50,9 @@ export default function AccountsPage() {
   const handleDeleteOffBudget = async (debtAcc: DebtAccount) => {
     if (!debtAcc.id) return
     const ok = await confirm({
-      title: 'Excluir Contato / Conta?',
-      message: `Excluir a conta "${debtAcc.name}" e todas as suas pendências associadas?`,
-      confirmText: 'Excluir',
+      title: t('accounts.page.deleteDebtTitle'),
+      message: t('accounts.page.deleteDebtMsg', { name: debtAcc.name }),
+      confirmText: t('common.actions.delete'),
       variant: 'danger',
     })
     if (!ok) return
@@ -58,8 +60,8 @@ export default function AccountsPage() {
       await deleteDebtAccount(debtAcc.id)
     } catch (err: any) {
       await showAlert({
-        title: 'Erro ao Excluir',
-        message: err.message || 'Não foi possível excluir a conta de cobrança.',
+        title: t('accounts.page.deleteDebtErrorTitle'),
+        message: err.message || t('accounts.page.deleteDebtErrorFallback'),
         variant: 'danger',
       })
     }
@@ -124,7 +126,7 @@ export default function AccountsPage() {
             {/* Patrimônio Geral */}
             <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-950/40 border border-indigo-500/25">
               <span className="text-[10px] sm:text-xs font-semibold text-indigo-300 uppercase tracking-wider">
-                Patrimônio:
+                {t('accounts.page.netWorth')}
               </span>
               <span
                 className={`text-xs sm:text-sm font-bold tabular-nums ${
@@ -142,7 +144,7 @@ export default function AccountsPage() {
             {/* No Orçamento */}
             <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800/80 border border-slate-700/60">
               <span className="text-[10px] sm:text-xs font-medium text-slate-400">
-                No Orçamento:
+                {t('accounts.page.onBudgetMetric')}
               </span>
               <span
                 className={`text-xs sm:text-sm font-bold tabular-nums ${
@@ -156,7 +158,7 @@ export default function AccountsPage() {
             {/* Fora do Orçamento */}
             <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800/80 border border-slate-700/60">
               <span className="text-[10px] sm:text-xs font-medium text-slate-400">
-                Fora do Orçamento:
+                {t('accounts.page.offBudgetMetric')}
               </span>
               <span
                 className={`text-xs sm:text-sm font-bold tabular-nums ${
@@ -178,9 +180,9 @@ export default function AccountsPage() {
             <button
               onClick={() => handleOpenNew('on_budget')}
               className="btn-primary flex items-center justify-center py-1.5 px-3 sm:px-3.5 text-xs font-semibold shadow-sm transition-all rounded-lg"
-              title="Cadastrar nova conta ou cartão"
+              title={t('accounts.page.newAccountTitle')}
             >
-              <span>Nova Conta</span>
+              <span>{t('accounts.page.newAccountBtn')}</span>
             </button>
           </div>
         </div>
@@ -198,13 +200,13 @@ export default function AccountsPage() {
               <div className="flex items-center gap-2">
                 <Landmark className="w-4 h-4 text-indigo-400" />
                 <h2 className="text-sm sm:text-base font-bold text-slate-100 uppercase tracking-wide">
-                  No Orçamento
+                  {t('accounts.page.onBudgetTitle')}
                 </h2>
               </div>
-              <p className="text-[11px] text-slate-400">Contas operacionais do dia a dia (alimentam o orçamento)</p>
+              <p className="text-[11px] text-slate-400">{t('accounts.page.onBudgetSubtitle')}</p>
             </div>
             <div className="text-left sm:text-right">
-              <span className="text-[10px] text-slate-500 uppercase tracking-wider block">Saldo no Orçamento</span>
+              <span className="text-[10px] text-slate-500 uppercase tracking-wider block">{t('accounts.page.onBudgetBalance')}</span>
               <span className={`text-sm sm:text-base font-bold tabular-nums ${onBudgetBalance >= 0 ? 'text-slate-100' : 'text-rose-400'}`}>
                 {formatCurrency(onBudgetBalance)}
               </span>
@@ -212,16 +214,16 @@ export default function AccountsPage() {
           </div>
 
           {!accounts ? (
-            <p className="text-slate-600 text-sm">Carregando contas…</p>
+            <p className="text-slate-600 text-sm">{t('accounts.page.loadingAccounts')}</p>
           ) : onBudgetAccounts.length === 0 ? (
             <div className="card flex flex-col items-center justify-center py-10 px-4 text-center gap-3 bg-slate-900 border-dashed border-slate-800">
               <div className="w-12 h-12 rounded-2xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
                 <Landmark className="w-6 h-6" />
               </div>
               <div className="space-y-1">
-                <h4 className="text-sm font-bold text-slate-200">Comece cadastrando sua conta principal</h4>
+                <h4 className="text-sm font-bold text-slate-200">{t('accounts.page.emptyOnBudgetTitle')}</h4>
                 <p className="text-slate-400 text-xs max-w-sm">
-                  O saldo da sua conta corrente será a base para você distribuir nos envelopes de despesas.
+                  {t('accounts.page.emptyOnBudgetDesc')}
                 </p>
               </div>
               <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
@@ -229,7 +231,7 @@ export default function AccountsPage() {
                   onClick={() => handleOpenNew('on_budget')}
                   className="btn-primary text-xs py-2 px-4 font-semibold"
                 >
-                  + Adicionar Conta
+                  {t('accounts.page.addAccountBtn')}
                 </button>
               </div>
             </div>
@@ -239,7 +241,7 @@ export default function AccountsPage() {
               {checkingAccounts.length > 0 && (
                 <div className="space-y-2">
                   <h3 className="text-[10px] sm:text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                    Contas Correntes
+                    {t('accounts.page.checkingHeading')}
                   </h3>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                     {checkingAccounts.map(acc => {
@@ -268,7 +270,7 @@ export default function AccountsPage() {
 
                             <div className="flex-1 min-w-0">
                               <p className="font-semibold text-slate-100 text-sm truncate">{acc.name}</p>
-                              <p className="text-[10px] text-slate-500">Conta Corrente</p>
+                              <p className="text-[10px] text-slate-500">{t('common.accountTypes.checking')}</p>
                             </div>
 
                             <div className="flex items-center gap-2 flex-shrink-0">
@@ -281,14 +283,14 @@ export default function AccountsPage() {
                                 <button
                                   onClick={() => handleEditAccount(acc)}
                                   className="p-1.5 rounded-lg text-slate-500 hover:text-slate-200 hover:bg-slate-700/50 transition-colors"
-                                  title="Editar conta"
+                                  title={t('accounts.page.editAccountTitle')}
                                 >
                                   <Pencil className="w-3.5 h-3.5" />
                                 </button>
                                 <button
                                   onClick={() => handleDeleteOnBudget(acc)}
                                   className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-900/20 transition-colors"
-                                  title="Excluir conta"
+                                  title={t('accounts.page.deleteAccountTitle')}
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
@@ -306,7 +308,7 @@ export default function AccountsPage() {
               {creditCardAccounts.length > 0 && (
                 <div className="space-y-2">
                   <h3 className="text-[10px] sm:text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                    Cartões de Crédito
+                    {t('accounts.page.cardsHeading')}
                   </h3>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                     {creditCardAccounts.map(acc => {
@@ -339,10 +341,10 @@ export default function AccountsPage() {
                               <p className="font-semibold text-slate-100 text-sm truncate">{acc.name}</p>
                               {acc.creditLimit ? (
                                 <p className="text-[10px] text-slate-400 truncate">
-                                  Limite: {formatCurrency(acc.creditLimit)}
+                                  {t('accounts.page.limitLabel', { amount: formatCurrency(acc.creditLimit) })}
                                 </p>
                               ) : (
-                                <p className="text-[10px] text-slate-500">Cartão de Crédito</p>
+                                <p className="text-[10px] text-slate-500">{t('common.accountTypes.credit_card')}</p>
                               )}
                             </div>
 
@@ -353,7 +355,7 @@ export default function AccountsPage() {
                                 </p>
                                 {acc.creditLimit && (
                                   <p className="text-[10px] text-slate-500 hidden sm:block">
-                                    Disp: {formatCurrency(acc.creditLimit + balance)}
+                                    {t('accounts.page.availableShort', { amount: formatCurrency(acc.creditLimit + balance) })}
                                   </p>
                                 )}
                               </div>
@@ -361,14 +363,14 @@ export default function AccountsPage() {
                                 <button
                                   onClick={() => handleEditAccount(acc)}
                                   className="p-1.5 rounded-lg text-slate-500 hover:text-slate-200 hover:bg-slate-700/50 transition-colors"
-                                  title="Editar cartão"
+                                  title={t('accounts.page.editCardTitle')}
                                 >
                                   <Pencil className="w-3.5 h-3.5" />
                                 </button>
                                 <button
                                   onClick={() => handleDeleteOnBudget(acc)}
                                   className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-900/20 transition-colors"
-                                  title="Excluir cartão"
+                                  title={t('accounts.page.deleteCardTitle')}
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
@@ -378,7 +380,7 @@ export default function AccountsPage() {
 
                           {invOverview && (
                             <div className="mt-2.5 pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2 text-[11px] tabular-nums">
-                              <span className="text-slate-500">Fatura atual</span>
+                              <span className="text-slate-500">{t('accounts.page.currentInvoice')}</span>
                               <span
                                 className={`font-semibold ${
                                   currentDue > 0.005 ? 'text-rose-400' : 'text-emerald-400'
@@ -407,13 +409,13 @@ export default function AccountsPage() {
               <div className="flex items-center gap-2">
                 <HandCoins className="w-4 h-4 text-emerald-400" />
                 <h2 className="text-sm sm:text-base font-bold text-slate-100 uppercase tracking-wide">
-                  Fora do Orçamento
+                  {t('accounts.page.offBudgetTitle')}
                 </h2>
               </div>
-              <p className="text-[11px] text-slate-400">Investimentos, patrimônio e contatos (não afetam envelopes de gastos)</p>
+              <p className="text-[11px] text-slate-400">{t('accounts.page.offBudgetSubtitle')}</p>
             </div>
             <div className="text-left sm:text-right">
-              <span className="text-[10px] text-slate-500 uppercase tracking-wider block">Saldo Fora do Orçamento</span>
+              <span className="text-[10px] text-slate-500 uppercase tracking-wider block">{t('accounts.page.offBudgetBalance')}</span>
               <span className={`text-sm sm:text-base font-bold tabular-nums ${
                 totalOffBudget > 0 ? 'text-emerald-400' : totalOffBudget < 0 ? 'text-rose-400' : 'text-slate-100'
               }`}>
@@ -425,12 +427,12 @@ export default function AccountsPage() {
           {offBudgetBankAccounts.length === 0 && debtAccounts.length === 0 ? (
             <div className="card flex flex-col items-center justify-center py-8 gap-3 bg-slate-900 border-dashed border-slate-800">
               <HandCoins className="w-8 h-8 text-slate-700" />
-              <p className="text-slate-500 text-xs">Nenhuma conta fora do orçamento cadastrada</p>
+              <p className="text-slate-500 text-xs">{t('accounts.page.emptyOffBudgetText')}</p>
               <button
                 onClick={() => handleOpenNew('off_budget')}
                 className="btn-secondary text-xs py-1.5 px-3"
               >
-                + Adicionar Conta Fora do Orçamento
+                {t('accounts.page.addOffBudgetBtn')}
               </button>
             </div>
           ) : (
@@ -439,7 +441,7 @@ export default function AccountsPage() {
               {offBudgetBankAccounts.length > 0 && (
                 <div className="space-y-2">
                   <h3 className="text-[10px] sm:text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                    Dívidas e Investimentos
+                    {t('accounts.page.investmentsHeading')}
                   </h3>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                     {offBudgetBankAccounts.map(acc => {
@@ -468,7 +470,7 @@ export default function AccountsPage() {
 
                             <div className="flex-1 min-w-0">
                               <p className="font-semibold text-slate-100 text-sm truncate">{acc.name}</p>
-                              <p className="text-[10px] text-slate-500">Dívida / Investimento</p>
+                              <p className="text-[10px] text-slate-500">{t('common.accountTypes.off_budget')}</p>
                             </div>
 
                             <div className="flex items-center gap-2 flex-shrink-0">
@@ -481,14 +483,14 @@ export default function AccountsPage() {
                                 <button
                                   onClick={() => handleEditAccount(acc)}
                                   className="p-1.5 rounded-lg text-slate-500 hover:text-slate-200 hover:bg-slate-700/50 transition-colors"
-                                  title="Editar conta"
+                                  title={t('accounts.page.editAccountTitle')}
                                 >
                                   <Pencil className="w-3.5 h-3.5" />
                                 </button>
                                 <button
                                   onClick={() => handleDeleteOnBudget(acc)}
                                   className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-900/20 transition-colors"
-                                  title="Excluir conta"
+                                  title={t('accounts.page.deleteAccountTitle')}
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
@@ -506,7 +508,7 @@ export default function AccountsPage() {
               {debtAccounts.length > 0 && (
                 <div className="space-y-2">
                   <h3 className="text-[10px] sm:text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                    Contas a Receber / Pagar (Terceiros)
+                    {t('accounts.page.debtsHeading')}
                   </h3>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                     {debtAccounts.map(acc => {
@@ -544,7 +546,7 @@ export default function AccountsPage() {
                               ) : acc.notes ? (
                                 <p className="text-[10px] text-slate-500 truncate">{acc.notes}</p>
                               ) : (
-                                <p className="text-[10px] text-slate-500">Conta de Terceiro</p>
+                                <p className="text-[10px] text-slate-500">{t('accounts.page.thirdPartyFallback')}</p>
                               )}
                             </div>
 
@@ -556,21 +558,21 @@ export default function AccountsPage() {
                                   {isPos ? '+' : ''}{formatCurrency(balance)}
                                 </p>
                                 <span className="text-[10px] text-slate-500 block">
-                                  {isPos ? 'a receber' : isNeg ? 'a pagar' : 'zerado'}
+                                  {isPos ? t('accounts.page.statusReceivable') : isNeg ? t('accounts.page.statusPayable') : t('accounts.page.statusSettled')}
                                 </span>
                               </div>
                               <div className="flex gap-0.5" onClick={e => e.stopPropagation()}>
                                 <button
                                   onClick={() => handleEditOffBudget(acc)}
                                   className="p-1.5 rounded-lg text-slate-500 hover:text-slate-200 hover:bg-slate-700/50 transition-colors"
-                                  title="Editar contato"
+                                  title={t('accounts.page.editContactTitle')}
                                 >
                                   <Pencil className="w-3.5 h-3.5" />
                                 </button>
                                 <button
                                   onClick={() => handleDeleteOffBudget(acc)}
                                   className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-900/20 transition-colors"
-                                  title="Excluir contato"
+                                  title={t('accounts.page.deleteContactTitle')}
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>

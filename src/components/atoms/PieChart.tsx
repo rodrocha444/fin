@@ -1,5 +1,6 @@
 // src/components/atoms/PieChart.tsx — Gráfico Donut/Pizza em SVG puro de alta precisão com hover e tooltips
 import React, { useState, useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
 import { formatCurrency } from '@/utils/format'
 
 export interface PieSlice {
@@ -28,9 +29,11 @@ export default function PieChart({
   centerLabel,
   centerValue,
   centerSublabel,
-  emptyMessage = 'Sem dados para exibir',
+  emptyMessage,
   onSliceClick,
 }: PieChartProps) {
+  const { t } = useTranslation()
+  const resolvedEmptyMessage = emptyMessage ?? t('common.charts.noData')
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null)
   const [selectedSliceId, setSelectedSliceId] = useState<string | null>(null)
 
@@ -142,7 +145,7 @@ export default function PieChart({
         <div className="w-12 h-12 rounded-full border-2 border-slate-800 border-dashed flex items-center justify-center mb-2 text-slate-600 font-bold text-xs">
           0%
         </div>
-        <p className="text-xs text-slate-500 font-medium">{emptyMessage}</p>
+        <p className="text-xs text-slate-500 font-medium">{resolvedEmptyMessage}</p>
       </div>
     )
   }

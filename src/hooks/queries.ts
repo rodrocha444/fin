@@ -5,6 +5,7 @@ import { runLocalBootstrap } from '@/services/localDb'
 import { fetchAllRows } from '@/services/api/client'
 import { applyRemoteAccountingStartDate, syncAccountingStartDateWithRemote } from '@/utils/accountingPeriod'
 import { applyRemoteReportHiddenCategories } from '@/utils/accountingRegime'
+import { applyRemoteLocalePreferences } from '@/utils/localePreferences'
 import {
   rowToAccount,
   rowToCategoryGroup,
@@ -126,6 +127,11 @@ export function useBootstrapQuery() {
         (r) => typeof r.id === 'string' && r.id.startsWith('system_report_hidden_categories')
       )
       applyRemoteReportHiddenCategories((hiddenRow?.name as string) ?? null)
+
+      const localePrefsRow = d.payees.find(
+        (r) => typeof r.id === 'string' && r.id.startsWith('system_locale_preferences')
+      )
+      applyRemoteLocalePreferences((localePrefsRow?.name as string) ?? null)
 
       queryClient.setQueryData(QUERY_KEYS.accounts, d.accounts.map(rowToAccount))
       queryClient.setQueryData(QUERY_KEYS.categoryGroups, d.category_groups.map(rowToCategoryGroup))

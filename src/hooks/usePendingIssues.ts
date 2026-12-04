@@ -9,6 +9,7 @@ import {
   useInstallmentGroupsQuery,
 } from '@/hooks/queries'
 import { computeUncategorizedIssue, computeOverspentIssue } from '@/services/api/issues'
+import { useLocalePreferences } from '@/utils/localePreferences'
 import type { PendingIssue } from '@/types'
 import type { AccountingRegime } from '@/utils/accountingRegime'
 
@@ -22,13 +23,14 @@ export function usePendingIssues(
   const { data: categoryGroups = [], isPending: p3 } = useCategoryGroupsQuery()
   const { data: budgetMonths = [], isPending: p4 } = useBudgetMonthsQuery()
   const { data: installmentGroups = [], isPending: p5 } = useInstallmentGroupsQuery()
+  const { language, currency } = useLocalePreferences()
   const isPending = p0 || p1 || p2 || p3 || p4 || p5
 
   // Não depende de month nem regime — evita re-filtrar/ordenar todas as transações ao trocar de mês
   const uncategorizedIssue = useMemo(() => {
     if (p0 || p1) return null
     return computeUncategorizedIssue(transactions, accounts)
-  }, [transactions, accounts, p0, p1])
+  }, [transactions, accounts, p0, p1, language, currency])
 
   const overspentIssue = useMemo(() => {
     if (isPending) return null
@@ -52,6 +54,8 @@ export function usePendingIssues(
     regime,
     installmentGroups,
     isPending,
+    language,
+    currency,
   ])
 
   return useMemo(() => {

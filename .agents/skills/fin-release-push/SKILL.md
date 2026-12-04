@@ -1,17 +1,16 @@
 ---
 name: fin-release-push
-description: Procedimento de release/push do projeto fin. Use SOMENTE quando o usuário ordenar explicitamente push (ex.: "faça push", "dê git push", "suba as alterações").
+description: Executar release somente mediante ordem textual explícita de push.
 ---
 
-# Release & Push
+# Release
 
-`git push` é **estritamente proibido** sem ordem textual explícita do usuário.
+Confira branch e escopo com `git status`. Execute em ordem:
 
-Quando ordenado, executar em sequência (parar se algum passo falhar):
 1. `npm run lint`
 2. `npm run build`
-3. Incrementar `APP_VERSION` e atualizar `BUILD_DATE` em `src/version.ts`
-4. Commitar a versão
+3. Incremente `APP_VERSION` e atualize `BUILD_DATE` (`DD/MM/AAAA`) em `src/version.ts`.
+4. Faça o commit da versão e confira os commits a enviar.
 5. `git push`
 
-Fora desse fluxo: commits locais são livres, mas **nunca** rodar `npm run lint`/`npm run build` durante o desenvolvimento rotineiro (o Vite já valida em runtime).
+Em caso de falha, pare e examine o erro. Ao repetir o push, reutilize o commit de versão.

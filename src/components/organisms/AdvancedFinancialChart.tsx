@@ -1,5 +1,6 @@
 // src/components/organisms/AdvancedFinancialChart.tsx — Gráfico Financeiro Avançado com Otimização Mobile de Alta Precisão
 import { useState, useMemo, useRef, useCallback, useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   subMonths,
   subDays,
@@ -23,7 +24,7 @@ import {
 } from '@/hooks/useNetWorthHistory'
 import { useAccountsQuery, useDebtAccountsQuery } from '@/hooks/queries'
 import { useAccountingStartDate } from '@/utils/accountingPeriod'
-import { formatCurrency, formatDate } from '@/utils/format'
+import { formatCurrency, formatCompactCurrency, formatDate } from '@/utils/format'
 import Select, { type SelectGroup } from '@/components/atoms/Select'
 
 type RangePreset =
@@ -48,21 +49,8 @@ export type ChartScopeType =
   | 'type_debt_payable'
   | 'account'
 
-/** Formata valores do Eixo Y de forma compacta para não espremer telas mobile */
-function formatCompactValue(val: number): string {
-  if (Math.abs(val) >= 1_000_000) {
-    return `R$ ${(val / 1_000_000).toFixed(1).replace('.', ',')}M`
-  }
-  if (Math.abs(val) >= 10_000) {
-    return `R$ ${(val / 1_000).toFixed(0)}k`
-  }
-  if (Math.abs(val) >= 1_000) {
-    return `R$ ${(val / 1_000).toFixed(1).replace('.0', '').replace('.', ',')}k`
-  }
-  return `R$ ${Math.round(val)}`
-}
-
 export default function AdvancedFinancialChart() {
+  const { t } = useTranslation()
   const [preset, setPreset] = useState<RangePreset>('6m')
   const [granularity, setGranularity] = useState<Granularity>('weekly')
   const [viewMode, setViewMode] = useState<ViewMode>('area')
@@ -143,28 +131,32 @@ export default function AdvancedFinancialChart() {
   const scopeGroups = useMemo<SelectGroup[]>(() => {
     const groups: SelectGroup[] = [
       {
-        label: 'Visão Geral',
+        label: t('reports.netWorth.groupOverview'),
         options: [
-          { value: 'all', label: '🌐 Geral (Patrimônio Líquido)', triggerLabel: '🌐 Geral' },
-          { value: 'macro_on_budget', label: '🏦 No Orçamento' },
-          { value: 'macro_off_budget', label: '💼 Fora do Orçamento' },
+          {
+            value: 'all',
+            label: t('reports.netWorth.scopeAllOption'),
+            triggerLabel: t('reports.netWorth.scopeAllTrigger'),
+          },
+          { value: 'macro_on_budget', label: t('reports.netWorth.scopeOnBudgetOption') },
+          { value: 'macro_off_budget', label: t('reports.netWorth.scopeOffBudgetOption') },
         ],
       },
       {
-        label: 'Por Tipo',
+        label: t('reports.netWorth.groupByType'),
         options: [
-          { value: 'type_checking', label: '💰 Contas Correntes' },
-          { value: 'type_credit_card', label: '💳 Faturas de Cartão' },
-          { value: 'type_off_budget', label: '📈 Investimentos e Dívidas' },
-          { value: 'type_debt_receivable', label: '📥 Contas a Receber' },
-          { value: 'type_debt_payable', label: '📤 Contas a Pagar' },
+          { value: 'type_checking', label: t('reports.netWorth.typeCheckingOption') },
+          { value: 'type_credit_card', label: t('reports.netWorth.typeCardOption') },
+          { value: 'type_off_budget', label: t('reports.netWorth.typeOffBudgetOption') },
+          { value: 'type_debt_receivable', label: t('reports.netWorth.typeReceivableOption') },
+          { value: 'type_debt_payable', label: t('reports.netWorth.typePayableOption') },
         ],
       },
     ]
 
     if (activeAccounts.length > 0) {
       groups.push({
-        label: 'Contas Bancárias & Cartões',
+        label: t('reports.netWorth.groupBankCards'),
         options: activeAccounts.map(acc => ({
           value: `account:${acc.id}`,
           label: `${acc.type === 'credit_card' ? '💳' : acc.type === 'checking' ? '🏦' : '💼'} ${acc.name}`,
@@ -174,7 +166,7 @@ export default function AdvancedFinancialChart() {
 
     if (activeDebtAccounts.length > 0) {
       groups.push({
-        label: 'Cobranças & Dívidas',
+        label: t('reports.netWorth.groupDebts'),
         options: activeDebtAccounts.map(d => ({
           value: `account:${d.id}`,
           label: `📄 ${d.name}`,
@@ -183,7 +175,7 @@ export default function AdvancedFinancialChart() {
     }
 
     return groups
-  }, [activeAccounts, activeDebtAccounts])
+  }, [activeAccounts, activeDebtAccounts, t])
 
   const unifiedScopeValue =
     scopeType === 'account' && selectedAccountId
@@ -215,33 +207,40 @@ export default function AdvancedFinancialChart() {
     if (scopeType === 'account' && selectedAccount) {
       return {
         label: selectedAccount.name,
-        badge: selectedAccount.type === 'credit_card' ? 'Cartão' : selectedAccount.type === 'checking' ? 'Corrente' : selectedAccount.type === 'debt' ? 'Cobrança' : 'Conta',
+        badge:
+          selectedAccount.type === 'credit_card'
+            ? t('reports.netWorth.badgeCard')
+            : selectedAccount.type === 'checking'
+            ? t('reports.netWorth.badgeChecking')
+            : selectedAccount.type === 'debt'
+            ? t('reports.netWorth.badgeDebt')
+            : t('reports.netWorth.badgeAccount'),
         color: selectedAccount.color,
       }
     }
     if (scopeType === 'macro_on_budget') {
-      return { label: 'Dentro do Orçamento', badge: 'Macro', color: '#6366f1' }
+      return { label: t('reports.netWorth.labelOnBudget'), badge: t('reports.netWorth.badgeMacro'), color: '#6366f1' }
     }
     if (scopeType === 'macro_off_budget') {
-      return { label: 'Fora do Orçamento', badge: 'Macro', color: '#06b6d4' }
+      return { label: t('reports.netWorth.labelOffBudget'), badge: t('reports.netWorth.badgeMacro'), color: '#06b6d4' }
     }
     if (scopeType === 'type_checking') {
-      return { label: 'Contas Correntes', badge: 'Tipo', color: '#3b82f6' }
+      return { label: t('reports.netWorth.labelChecking'), badge: t('reports.netWorth.badgeType'), color: '#3b82f6' }
     }
     if (scopeType === 'type_credit_card') {
-      return { label: 'Faturas de Cartão', badge: 'Tipo', color: '#f43f5e' }
+      return { label: t('reports.netWorth.labelCard'), badge: t('reports.netWorth.badgeType'), color: '#f43f5e' }
     }
     if (scopeType === 'type_off_budget') {
-      return { label: 'Dívidas e Investimentos', badge: 'Tipo', color: '#14b8a6' }
+      return { label: t('reports.netWorth.labelInvestments'), badge: t('reports.netWorth.badgeType'), color: '#14b8a6' }
     }
     if (scopeType === 'type_debt_receivable') {
-      return { label: 'Contas a Receber', badge: 'Tipo', color: '#10b981' }
+      return { label: t('reports.netWorth.labelReceivable'), badge: t('reports.netWorth.badgeType'), color: '#10b981' }
     }
     if (scopeType === 'type_debt_payable') {
-      return { label: 'Contas a Pagar', badge: 'Tipo', color: '#f59e0b' }
+      return { label: t('reports.netWorth.labelPayable'), badge: t('reports.netWorth.badgeType'), color: '#f59e0b' }
     }
-    return { label: 'Patrimônio Líquido', badge: 'Geral', color: '#818cf8' }
-  }, [scopeType, selectedAccount])
+    return { label: t('reports.netWorth.labelNetWorth'), badge: t('reports.netWorth.badgeGeneral'), color: '#818cf8' }
+  }, [scopeType, selectedAccount, t])
 
   // Função para extrair o valor contábil de cada ponto conforme o escopo selecionado
   const getPointValue = useCallback((p: NetWorthPoint): number => {
@@ -579,11 +578,11 @@ export default function AdvancedFinancialChart() {
           onChange={handleScopeChange}
           size="sm"
           variant="default"
-          searchPlaceholder="Buscar escopo ou conta…"
+          searchPlaceholder={t('reports.netWorth.searchScopePlaceholder')}
           dropdownMinWidth={260}
           className="flex-1 sm:max-w-sm"
           triggerClassName="font-medium"
-          aria-label="Filtrar escopo ou conta do relatório"
+          aria-label={t('reports.netWorth.scopeAria')}
           groups={scopeGroups}
         />
 
@@ -595,10 +594,10 @@ export default function AdvancedFinancialChart() {
               setSelectedAccountId('')
             }}
             className="flex items-center justify-center gap-1 px-3 min-h-[38px] rounded-xl text-xs font-semibold text-slate-400 hover:text-slate-100 bg-slate-900 border border-slate-800 hover:border-slate-700 transition-colors flex-shrink-0"
-            title="Limpar filtro"
+            title={t('reports.netWorth.clearFilterTitle')}
           >
             <X className="w-3.5 h-3.5" />
-            <span>Limpar</span>
+            <span>{t('reports.netWorth.clearBtn')}</span>
           </button>
         )}
       </div>
@@ -616,10 +615,10 @@ export default function AdvancedFinancialChart() {
                 ? 'bg-indigo-600 text-white shadow-sm'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
-            title="Evolução Contínua"
+            title={t('reports.netWorth.modeAreaTitle')}
           >
             <LineChart className="w-3.5 h-3.5" />
-            <span>Curva</span>
+            <span>{t('reports.netWorth.modeArea')}</span>
           </button>
 
           {scopeType === 'all' && (
@@ -631,10 +630,10 @@ export default function AdvancedFinancialChart() {
                   ? 'bg-indigo-600 text-white shadow-sm'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
-              title="Ativos vs Dívidas"
+              title={t('reports.netWorth.modeAssetsTitle')}
             >
               <Layers className="w-3.5 h-3.5" />
-              <span>Ativos/Dívidas</span>
+              <span>{t('reports.netWorth.modeAssets')}</span>
             </button>
           )}
 
@@ -646,10 +645,10 @@ export default function AdvancedFinancialChart() {
                 ? 'bg-indigo-600 text-white shadow-sm'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
-            title="Variação Mensal de Patrimônio"
+            title={t('reports.netWorth.modeVariationTitle')}
           >
             <BarChart2 className="w-3.5 h-3.5" />
-            <span>Variação</span>
+            <span>{t('reports.netWorth.modeVariation')}</span>
           </button>
         </div>
 
@@ -673,15 +672,15 @@ export default function AdvancedFinancialChart() {
             dropdownMinWidth={190}
             className="w-full"
             triggerClassName="font-medium"
-            aria-label="Período do gráfico"
+            aria-label={t('reports.netWorth.rangeAria')}
             options={[
-              { value: '1m', label: 'Último mês (1M)', triggerLabel: 'Último mês' },
-              { value: '3m', label: '3 meses' },
-              { value: '6m', label: '6 meses' },
-              { value: '1y', label: '1 ano' },
-              { value: 'ytd', label: 'Este ano (YTD)', triggerLabel: 'Este ano' },
-              { value: 'all', label: 'Todo o período' },
-              { value: 'custom', label: 'Personalizado…', triggerLabel: 'Personalizado' },
+              { value: '1m', label: t('reports.netWorth.range1m'), triggerLabel: t('reports.netWorth.range1mShort') },
+              { value: '3m', label: t('reports.netWorth.range3m') },
+              { value: '6m', label: t('reports.netWorth.range6m') },
+              { value: '1y', label: t('reports.netWorth.range1y') },
+              { value: 'ytd', label: t('reports.netWorth.rangeYtd'), triggerLabel: t('reports.netWorth.rangeYtdShort') },
+              { value: 'all', label: t('reports.netWorth.rangeAll') },
+              { value: 'custom', label: t('reports.netWorth.rangeCustom'), triggerLabel: t('reports.netWorth.rangeCustomShort') },
             ]}
           />
 
@@ -697,11 +696,11 @@ export default function AdvancedFinancialChart() {
               dropdownMinWidth={140}
               className="w-full"
               triggerClassName="font-medium"
-              aria-label="Granularidade do gráfico"
+              aria-label={t('reports.netWorth.granularityAria')}
               options={[
-                { value: 'daily', label: 'Diário' },
-                { value: 'weekly', label: 'Semanal' },
-                { value: 'monthly', label: 'Mensal' },
+                { value: 'daily', label: t('reports.netWorth.granularityDaily') },
+                { value: 'weekly', label: t('reports.netWorth.granularityWeekly') },
+                { value: 'monthly', label: t('reports.netWorth.granularityMonthly') },
               ]}
             />
           )}
@@ -712,7 +711,7 @@ export default function AdvancedFinancialChart() {
       {preset === 'custom' && showCustomPicker && (
         <div className="p-2.5 bg-slate-950/70 border border-slate-800 rounded-xl flex items-center justify-between gap-2 flex-wrap animate-in fade-in duration-150 text-xs">
           <div className="flex items-center gap-1.5">
-            <label className="text-slate-400 font-medium">De:</label>
+            <label className="text-slate-400 font-medium">{t('reports.netWorth.fromLabel')}</label>
             <input
               type="date"
               value={customStart}
@@ -723,7 +722,7 @@ export default function AdvancedFinancialChart() {
             />
           </div>
           <div className="flex items-center gap-1.5">
-            <label className="text-slate-400 font-medium">Até:</label>
+            <label className="text-slate-400 font-medium">{t('reports.netWorth.toLabel')}</label>
             <input
               type="date"
               value={customEnd}
@@ -745,18 +744,18 @@ export default function AdvancedFinancialChart() {
             {monthlySnapshots === undefined ? (
               <div className="py-16 flex flex-col items-center justify-center text-slate-500 text-xs">
                 <Activity className="w-8 h-8 text-slate-700 mb-2 animate-pulse" />
-                <p>Carregando variação mensal...</p>
+                <p>{t('reports.netWorth.loadingVariation')}</p>
               </div>
             ) : monthlyVariationData.length === 0 ? (
               <div className="py-16 flex flex-col items-center justify-center text-slate-500 text-xs">
                 <BarChart2 className="w-8 h-8 text-slate-700 mb-2" />
-                <p>Nenhuma movimentação registrada no período</p>
+                <p>{t('reports.netWorth.emptyPeriod')}</p>
               </div>
             ) : (
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-500 px-1">
-                  <span>← Redução</span>
-                  <span>Aumento →</span>
+                  <span>{t('reports.netWorth.decreaseLegend')}</span>
+                  <span>{t('reports.netWorth.increaseLegend')}</span>
                 </div>
 
                 {(() => {
@@ -775,7 +774,7 @@ export default function AdvancedFinancialChart() {
                             <span className="font-bold text-slate-200 capitalize">{item.label}</span>
                             {item.isFuture && (
                               <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-                                PROJEÇÃO
+                                {t('reports.netWorth.projectionBadge')}
                               </span>
                             )}
                           </div>
@@ -826,12 +825,12 @@ export default function AdvancedFinancialChart() {
             {rawPoints === undefined ? (
               <div className="py-20 flex flex-col items-center justify-center text-slate-500 text-xs">
                 <Activity className="w-8 h-8 text-slate-700 mb-2 animate-pulse" />
-                <p>Carregando dados...</p>
+                <p>{t('reports.netWorth.loadingData')}</p>
               </div>
             ) : points.length < 2 ? (
               <div className="py-20 flex flex-col items-center justify-center text-slate-500 text-xs">
                 <Activity className="w-8 h-8 text-slate-700 mb-2" />
-                <p>Nenhuma movimentação registrada para o período selecionado</p>
+                <p>{t('reports.netWorth.emptySelectedPeriod')}</p>
               </div>
             ) : (
               <div className="relative">
@@ -843,7 +842,7 @@ export default function AdvancedFinancialChart() {
                       <span className="font-bold text-slate-200">{formatDate(activePoint.date)}</span>
                       {activePoint.isFuture && (
                         <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-indigo-500/25 text-indigo-300 border border-indigo-500/40">
-                          PROJEÇÃO
+                          {t('reports.netWorth.projectionBadge')}
                         </span>
                       )}
                     </div>
@@ -851,16 +850,16 @@ export default function AdvancedFinancialChart() {
                       <div className="flex items-center gap-3 flex-wrap tabular-nums">
                         <span className="flex items-center gap-1.5 text-emerald-400 font-semibold">
                           <span className="w-2 h-2 rounded-full bg-emerald-400 flex-shrink-0" />
-                          <span className="text-slate-400 font-normal">Ativos:</span>
+                          <span className="text-slate-400 font-normal">{t('reports.netWorth.assetsLabel')}</span>
                           {formatCurrency(activePoint.assets)}
                         </span>
                         <span className="flex items-center gap-1.5 text-rose-400 font-semibold">
                           <span className="w-2 h-2 rounded-full bg-rose-400 flex-shrink-0" />
-                          <span className="text-slate-400 font-normal">Dívidas:</span>
+                          <span className="text-slate-400 font-normal">{t('reports.netWorth.liabilitiesLabel')}</span>
                           {formatCurrency(activePoint.liabilities)}
                         </span>
                         <span className="flex items-center gap-1 font-extrabold" style={{ color: scopeConfig.color }}>
-                          <span className="text-slate-400 font-normal">Líquido:</span>
+                          <span className="text-slate-400 font-normal">{t('reports.netWorth.netLabel')}</span>
                           {formatCurrency(activePoint.netWorth)}
                         </span>
                       </div>
@@ -922,7 +921,7 @@ export default function AdvancedFinancialChart() {
                         textAnchor="end"
                         className="font-mono"
                       >
-                        {formatCompactValue(tick.val)}
+                        {formatCompactCurrency(tick.val)}
                       </text>
                     </g>
                   ))}
@@ -975,7 +974,7 @@ export default function AdvancedFinancialChart() {
                         fontWeight="bold"
                         textAnchor="middle"
                       >
-                        HOJE
+                        {t('reports.netWorth.todayBadge')}
                       </text>
                     </g>
                   )}
