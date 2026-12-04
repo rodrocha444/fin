@@ -166,8 +166,14 @@ export interface BudgetSummary {
   rolloverCashFromPreviousMonth?: number
   /** Estimativa do mês sem orçamento próprio usada no projetado acumulado. */
   inheritedProjection?: { income: number; reservedExpenses: number }
-  /** Saldo real nas contas checking até o mês selecionado */
+  /** Saldo nas contas correntes até hoje ou até o fim do mês selecionado, se anterior */
   checkingBalance?: number
+  /** Entradas em conta lançadas para depois de hoje no mês atual */
+  scheduledCheckingIncome?: number
+  /** Saídas em conta agendadas no mês selecionado, incluindo pagamentos de faturas */
+  scheduledCheckingOutflows?: number
+  /** Pagamentos do mês que utilizam reservas para faturas de meses anteriores */
+  releasedInvoiceReserves?: number
   /** Soma do saldo disponível positivo nos envelopes de despesa do mês */
   positiveAvailable?: number
   /** Renda total já recebida no mês selecionado */
@@ -180,7 +186,7 @@ export interface BudgetSummary {
   totalBudgeted: number
   /** Total gasto efetivo em despesas no mês selecionado */
   totalSpent?: number
-  /** Gastos sem categoria lançados em meses futuros (para conciliação exata do resumo) */
+  /** Gastos sem categoria lançados em meses futuros */
   uncategorizedSpent?: number
   /** Faturas de cartão a pagar no mês selecionado (total pendente) */
   currentInvoicesDue?: number

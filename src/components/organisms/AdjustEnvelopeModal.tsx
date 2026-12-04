@@ -37,7 +37,7 @@ export default function AdjustEnvelopeModal({
   onSave,
 }: AdjustEnvelopeModalProps) {
   const { t } = useTranslation()
-  const [mode, setMode] = useState<'available' | 'budgeted'>('available')
+  const [mode, setMode] = useState<'available' | 'budgeted'>(isIncome ? 'available' : 'budgeted')
 
   // Inicializa com o valor disponível atual (se positivo) ou 0
   const [targetAvailable, setTargetAvailable] = useState<number>(() =>
@@ -64,8 +64,6 @@ export default function AdjustEnvelopeModal({
   const rawResultingAvailable = Math.round((calculatedBudgeted - currentActivity) * 100) / 100
   const resultingAvailable = isIncome
     ? Math.max(0, rawResultingAvailable)
-    : mode === 'available'
-    ? safeTargetAvailable
     : rawResultingAvailable
 
   const displayCurrentAvailable = isIncome
@@ -137,30 +135,32 @@ export default function AdjustEnvelopeModal({
         )}
 
         {/* Alternador de Modo: Disponível/A Receber vs Total Orçado/Previsto */}
-        <div className="flex p-0.5 bg-slate-900 border border-slate-800 rounded-xl">
-          <button
-            type="button"
-            onClick={() => setMode('available')}
-            className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-colors ${
-              mode === 'available'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            {isIncome ? t('budget.adjustModal.tabToReceive') : t('budget.adjustModal.tabAvailable')}
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode('budgeted')}
-            className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-colors ${
-              mode === 'budgeted'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            {isIncome ? t('budget.adjustModal.tabExpected') : t('budget.adjustModal.tabBudgeted')}
-          </button>
-        </div>
+        {isIncome && (
+          <div className="flex p-0.5 bg-slate-900 border border-slate-800 rounded-xl">
+            <button
+              type="button"
+              onClick={() => setMode('available')}
+              className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-colors ${
+                mode === 'available'
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {t('budget.adjustModal.tabToReceive')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('budgeted')}
+              className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-colors ${
+                mode === 'budgeted'
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {t('budget.adjustModal.tabExpected')}
+            </button>
+          </div>
+        )}
 
         {/* Resumo da situação atual */}
         <div className="grid grid-cols-2 gap-2 p-2.5 bg-slate-950/60 rounded-xl border border-slate-800/80 text-xs">
@@ -219,8 +219,6 @@ export default function AdjustEnvelopeModal({
               ? mode === 'available'
                 ? t('budget.adjustModal.promptToReceive')
                 : t('budget.adjustModal.promptExpected')
-              : mode === 'available'
-              ? t('budget.adjustModal.promptAvailable')
               : t('budget.adjustModal.promptBudgeted')}
           </label>
           {mode === 'budgeted' ? (
@@ -250,12 +248,12 @@ export default function AdjustEnvelopeModal({
 
         {/* Informação do resultado */}
         <div className="p-2.5 rounded-lg bg-slate-900/60 border border-slate-800/80 text-[11px] text-slate-400 space-y-1">
-          <div className="flex items-center justify-between">
-            <span>{isIncome ? t('budget.adjustModal.resultExpected') : t('budget.adjustModal.resultBudgeted')}</span>
+          {isIncome && <div className="flex items-center justify-between">
+            <span>{t('budget.adjustModal.resultExpected')}</span>
             <strong className="text-slate-200 tabular-nums font-semibold">
               {formatCurrency(calculatedBudgeted)}
             </strong>
-          </div>
+          </div>}
           <div className="flex items-center justify-between">
             <span>{isIncome ? t('budget.adjustModal.resultToReceive') : t('budget.adjustModal.resultAvailable')}</span>
             <strong

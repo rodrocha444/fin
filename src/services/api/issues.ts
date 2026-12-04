@@ -1,4 +1,4 @@
-import { toMonthKey, calculateActivityByCategory } from './budget'
+import { toMonthKey, calculateMonthlyPurchases, getRowBudgetType } from './budget'
 import { isInitialSetupCategory, formatCurrency, formatDate } from '@/utils/format'
 import i18n from '@/i18n'
 import type { AccountingRegime } from '@/utils/accountingRegime'
@@ -85,10 +85,11 @@ export function computeOverspentIssue(
   if (activeMonth < curMonth) {
     return null
   }
-  const activityMap = calculateActivityByCategory(transactions, activeMonth, accounts, regime, installmentGroups)
+  const activityMap = calculateMonthlyPurchases(transactions, accounts, installmentGroups, activeMonth).get(activeMonth)
+  if (!activityMap) return null
   const budgetByCategory = new Map(
     budgetMonths
-      .filter(b => b.month === activeMonth && (b.budgetType || 'cash') === regime)
+      .filter(b => b.month === activeMonth && getRowBudgetType(b) === regime)
       .map(b => [b.categoryId, b.budgeted])
   )
   const categoryMap = new Map(categories.map(c => [c.id!, c]))
@@ -122,12 +123,7 @@ export function computeOverspentIssue(
     id: 'overspent_categories',
     ruleId: 'overspent_categories',
     title: i18n.t('budget.issues.overspentTitle', { count: overspent.length }),
-    description: i18n.t('budget.issues.overspentDesc', {
-      regime:
-        regime === 'accrual'
-          ? i18n.t('budget.regime.accrualLabel')
-          : i18n.t('budget.regime.cashLabel'),
-    }),
+    description: i18n.t('budget.issues.overspentDesc'),
     severity: 'error',
     count: overspent.length,
     items: overspent,

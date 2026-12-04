@@ -19,6 +19,7 @@ import {
   deleteInstallmentGroup,
 } from '@/services/api/transactions'
 import { formatCurrency, formatMonthLabel, formatDate, formatTime } from '@/utils/format'
+import { getInvoiceDueMonth } from '@/utils/invoices'
 import { useConfirm } from '@/context/ConfirmContext'
 import Modal from '@/components/atoms/Modal'
 import Badge from '@/components/atoms/Badge'
@@ -39,6 +40,7 @@ export interface CategoryTransactionsModalProps {
   customDescription?: string
   regime?: AccountingRegime
   readOnly?: boolean
+  onEditLimit?: () => void
   onClose: () => void
 }
 
@@ -50,7 +52,8 @@ interface ConsolidatedInstallmentItem {
   cleanPayee: string
   totalAmount: number
   installmentCount: number
-  installmentAmount: number
+  invoicePeriod?: string
+  installmentAmount?: number
   accountName: string
   categoryName?: string
   notes?: string
@@ -78,11 +81,13 @@ export default function CategoryTransactionsModal({
   customDescription,
   regime,
   readOnly = false,
+  onEditLimit,
   onClose,
 }: CategoryTransactionsModalProps) {
   const { t } = useTranslation()
   const { accounts, installmentGroups = [], categories = [] } = useFinancialData()
-  const hookTxs = useCategoryMonthTransactions(category?.id, month, regime, isIncome) ?? []
+  const showsPurchaseLimit = !isIncome && budgeted !== undefined
+  const hookTxs = useCategoryMonthTransactions(category?.id, month, showsPurchaseLimit ? 'accrual' : regime, isIncome) ?? []
   const rawTransactions = customTransactions ?? hookTxs
   const confirm = useConfirm()
 
@@ -136,11 +141,16 @@ export default function CategoryTransactionsModal({
 
         const groupTotalAmount = groupTxs.reduce((sum, t) => sum + t.amount, 0)
         const count = group?.installmentCount || tx.installmentTotal || groupTxs.length
-        const instAmount =
-          group?.installmentAmount ||
-          (count > 0 ? groupTotalAmount / count : tx.amount)
-
         const account = accountMap.get(tx.accountId)
+        const firstAmount = sortedGroupTxs[0].amount
+        const equalInstallments = groupTxs.length === count && groupTxs.every(part => part.amount === firstAmount)
+        const instAmount = equalInstallments ? firstAmount : undefined
+        let invoicePeriod: string | undefined
+        if (showsPurchaseLimit && account?.type === 'credit_card') {
+          const first = getInvoiceDueMonth(sortedGroupTxs[0].date, account.statementClosingDay)
+          const last = getInvoiceDueMonth(sortedGroupTxs[sortedGroupTxs.length - 1].date, account.statementClosingDay)
+          invoicePeriod = first === last ? formatMonthLabel(first) : `${formatMonthLabel(first)} – ${formatMonthLabel(last)}`
+        }
         const categoryObj = tx.categoryId ? categoryMap.get(tx.categoryId) : undefined
         const resolvedCatName = categoryObj?.name || category?.name
 
@@ -153,6 +163,7 @@ export default function CategoryTransactionsModal({
           totalAmount: groupTotalAmount,
           installmentCount: count,
           installmentAmount: instAmount,
+          invoicePeriod,
           accountName: account?.name ?? t('budget.categoryTxModal.unknownAccount'),
           categoryName: resolvedCatName,
           notes: group?.description || tx.notes?.replace(/\s*\(\d+\/\d+\)$/, ''),
@@ -173,7 +184,7 @@ export default function CategoryTransactionsModal({
     }
 
     return items
-  }, [rawTransactions, groupMap, accountMap, categoryMap, category?.name, t])
+  }, [rawTransactions, groupMap, accountMap, categoryMap, category?.name, showsPurchaseLimit, t])
 
   // Filtragem pela barra de busca
   const filteredItems = useMemo(() => {
@@ -380,6 +391,12 @@ export default function CategoryTransactionsModal({
               </div>
             )}
 
+            {onEditLimit && (
+              <button type="button" onClick={onEditLimit} className="btn-secondary w-full py-2 text-xs">
+                {t('budget.adjustModal.titleExpense')}
+              </button>
+            )}
+
             {/* Busca Rápida se houver múltiplas transações */}
             {rawTransactions.length > 2 && (
               <div className="relative">
@@ -450,11 +467,6 @@ export default function CategoryTransactionsModal({
                             <Badge variant="violet">
                               {t('budget.categoryTxModal.installmentBadge', { count: item.installmentCount })}
                             </Badge>
-                            {hasMultipleTxs && (
-                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-violet-950/90 text-violet-300 border border-violet-800/50">
-                                {t('budget.categoryTxModal.groupedInstallments', { count: item.groupTxs.length })}
-                              </span>
-                            )}
                           </div>
 
                           <div className="flex items-center gap-1.5 mt-1 flex-wrap text-[10px] text-slate-500">
@@ -463,13 +475,7 @@ export default function CategoryTransactionsModal({
                             <span>{item.categoryName || t('budget.categoryTxModal.uncategorized')}</span>
                             <span className="text-slate-600">·</span>
                             <span>{item.accountName}</span>
-                            <span className="text-slate-600">·</span>
-                            <span className="text-violet-400 font-medium">
-                              {t('budget.categoryTxModal.installmentBreakdown', {
-                                count: item.installmentCount,
-                                amount: formatCurrency(item.installmentAmount),
-                              })}
-                            </span>
+                            {item.invoicePeriod && <span>· {item.invoicePeriod}</span>}
                           </div>
 
                           {item.notes && item.notes !== item.cleanPayee && (
@@ -487,12 +493,12 @@ export default function CategoryTransactionsModal({
                             <span className="text-sm font-bold tabular-nums text-rose-400 block">
                               -{formatCurrency(item.totalAmount)}
                             </span>
-                            <span className="text-[10px] text-slate-400 font-medium tabular-nums block">
+                            {item.installmentAmount !== undefined && <span className="text-[10px] text-slate-400 font-medium tabular-nums block">
                               {t('budget.categoryTxModal.installmentBreakdown', {
                                 count: item.installmentCount,
                                 amount: formatCurrency(item.installmentAmount),
                               })}
-                            </span>
+                            </span>}
                           </div>
 
                           {hasMultipleTxs && (
@@ -557,8 +563,10 @@ export default function CategoryTransactionsModal({
                                       {subTx.payee}
                                     </p>
                                     <span className="text-[10px] text-slate-500">
-                                      {t('budget.categoryTxModal.dueDatePrefix', { date: formatDate(subTx.date) })}
-                                      {subTime ? t('budget.categoryTxModal.atTime', { time: subTime }) : ''}
+                                      {item.invoicePeriod
+                                        ? t('budget.categoryTxModal.invoiceMonth', { month: formatMonthLabel(getInvoiceDueMonth(subTx.date, accountMap.get(subTx.accountId)?.statementClosingDay)) })
+                                        : t('budget.categoryTxModal.dueDatePrefix', { date: formatDate(subTx.date) })}
+                                      {!item.invoicePeriod && subTime ? t('budget.categoryTxModal.atTime', { time: subTime }) : ''}
                                     </span>
                                   </div>
                                 </div>

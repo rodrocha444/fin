@@ -385,7 +385,7 @@ export async function coverMonthSpent(
   const txs = txsData.map(rowToTransaction)
   const accounts = accsData.map(rowToAccount)
   const instGroups = grpData.map(rowToInstallmentGroup)
-  const activityMap = calculateActivityByCategory(txs, month, accounts, budgetType, instGroups)
+  const activityMap = calculateMonthlyPurchases(txs, accounts, instGroups, month).get(month) ?? new Map<string, number>()
 
   for (const [catId, spent] of activityMap.entries()) {
     await setBudget(month, catId, spent, false, budgetType)
@@ -429,48 +429,34 @@ export function getExpenseEffectiveMonth(
   return toMonthKey(tx.date)
 }
 
-/**
- * Calcula o mapa de atividade (gastos) por categoria para o mês selecionado.
- * Considera o regime contábil e o tipo de conta (cartão usa dia de fechamento).
- */
-export function calculateActivityByCategory(
+/** Consumo dos limites por mês de compra, incluindo todas as parcelas do grupo. */
+export function calculateMonthlyPurchases(
   transactions: Transaction[],
-  month: string,
-  accounts?: Account[] | Map<string, Account>,
-  regime: AccountingRegime = 'cash',
-  installmentGroups: InstallmentGroup[] = []
-): Map<string, number> {
-  const map = new Map<string, number>()
-  const accountMap = accounts
-    ? (Array.isArray(accounts) ? new Map(accounts.map(a => [a.id!, a])) : accounts)
-    : new Map<string, Account>()
-  const groupMonthMap = regime === 'accrual'
-    ? buildGroupPurchaseMonthMap(transactions, installmentGroups)
-    : undefined
+  accounts: Account[] | Map<string, Account> | undefined,
+  installmentGroups: InstallmentGroup[],
+  firstMonth: string,
+  lastMonth = firstMonth
+): Map<string, Map<string, number>> {
+  const purchases = new Map<string, Map<string, number>>()
+  const accountMap = accounts instanceof Map ? accounts : new Map(accounts?.map(a => [a.id!, a]))
+  const groupMonths = buildGroupPurchaseMonthMap(transactions, installmentGroups)
 
   for (const tx of transactions) {
-    let isExpense = false
-    if (tx.type === 'expense') {
-      const acc = tx.accountId ? accountMap.get(tx.accountId) : undefined
-      isExpense = acc?.type !== 'off_budget'
-    } else if (tx.type === 'transfer') {
-      const fromAcc = tx.accountId ? accountMap.get(tx.accountId) : undefined
-      const toAcc = tx.transferAccountId ? accountMap.get(tx.transferAccountId) : undefined
-      // On-budget → off-budget: conta como despesa (saída do orçamento)
-      isExpense = fromAcc?.type !== 'off_budget' && toAcc?.type === 'off_budget'
-    }
-    if (!isExpense) continue
+    if (!tx.categoryId || accountMap.get(tx.accountId)?.type === 'off_budget') continue
+    const leavesBudget = tx.type === 'transfer' && tx.transferAccountId &&
+      accountMap.get(tx.transferAccountId)?.type === 'off_budget'
+    if (tx.type !== 'expense' && !leavesBudget) continue
 
-    const effectiveMonth = getExpenseEffectiveMonth(tx, regime, groupMonthMap, accountMap)
-    if (effectiveMonth !== month) continue
-
-    if (tx.categoryId) {
-      const current = map.get(tx.categoryId) ?? 0
-      const updated = Math.round((current + tx.amount) * 100) / 100
-      map.set(tx.categoryId, Math.abs(updated) < 0.005 ? 0 : updated)
+    const month = getExpenseEffectiveMonth(tx, 'accrual', groupMonths)
+    if (!month || month < firstMonth || month > lastMonth) continue
+    let amounts = purchases.get(month)
+    if (!amounts) {
+      amounts = new Map()
+      purchases.set(month, amounts)
     }
+    amounts.set(tx.categoryId, Math.round(((amounts.get(tx.categoryId) ?? 0) + tx.amount) * 100) / 100)
   }
-  return map
+  return purchases
 }
 
 /**
@@ -522,7 +508,7 @@ export function calculateBudgetRows(
   regime: AccountingRegime = 'cash',
   installmentGroups: InstallmentGroup[] = []
 ): GroupBudgetRow[] {
-  const activityMap = calculateActivityByCategory(transactions, month, accounts, regime, installmentGroups)
+  const activityMap = calculateMonthlyPurchases(transactions, accounts, installmentGroups, month).get(month)
   const budgetByCategory = new Map(
     budgetMonths
       .filter(b => b.month === month && getRowBudgetType(b) === regime)
@@ -545,7 +531,7 @@ export function calculateBudgetRows(
       if (!cat.id) continue
       const budgetRec = budgetByCategory.get(cat.id)
       const budgeted = Math.round(Number(budgetRec?.budgeted ?? 0) * 100) / 100
-      const activity = Math.round(Number(activityMap.get(cat.id) ?? 0) * 100) / 100
+      const activity = Math.round(Number(activityMap?.get(cat.id) ?? 0) * 100) / 100
       const rawAvailable = budgeted - activity
       const available = Math.abs(rawAvailable) < 0.005 ? 0 : Math.round(rawAvailable * 100) / 100
 
@@ -634,7 +620,8 @@ export function calculateIncomeBudgetRows(
  * Calcula o resumo "Disponível a Orçar" (TBB — To Be Budgeted) para o mês.
  *
  * Mês atual/passado:
- *   TBB = Σ(saldo checking) − disponível_positivo_nas_categorias − fatura_CC_fechando_no_mês
+ *   TBB = saldo em conta − saídas agendadas − limites restantes − faturas a pagar
+ *   Com a receber soma as entradas agendadas e as receitas previstas ainda sem lançamento.
  *
  * Meses futuros — encadeamento:
  *   Semente real      = TBB(mês_atual)
@@ -815,6 +802,10 @@ export function calculateBudgetSummary(
     }
   }
 
+  const purchases = calculateMonthlyPurchases(
+    transactions, accountMap, installmentGroups, isFutureMonth ? curMonth : month, month
+  )
+
   // Contas checking ativas (saldo inicial somado uma única vez)
   const activeCheckingIds = new Set<string>()
   let initialCheckingBalance = 0
@@ -825,10 +816,30 @@ export function calculateBudgetSummary(
     }
   }
 
+  const tomorrow = new Date()
+  tomorrow.setHours(24, 0, 0, 0)
+  let checkingBalance = initialCheckingBalance
+  let scheduledCheckingIncome = 0
+  let scheduledCheckingOutflows = 0
+  const checkingDelta = (tx: Transaction): number => {
+    const fromChecking = activeCheckingIds.has(tx.accountId)
+    if (tx.type === 'transfer') {
+      const toChecking = tx.transferAccountId != null && activeCheckingIds.has(tx.transferAccountId)
+      return (Number(toChecking) - Number(fromChecking)) * tx.amount
+    }
+    if (!fromChecking) return 0
+    return tx.type === 'income' ? tx.amount : -tx.amount
+  }
+  const addCheckingMovement = (tx: Transaction) => {
+    const delta = checkingDelta(tx)
+    if (tx.date < tomorrow) checkingBalance += delta
+    else if (delta > 0) scheduledCheckingIncome += delta
+    else scheduledCheckingOutflows -= delta
+  }
+
   // ── Mês atual/passado (Regime de Caixa): passada única O(N) ──────────────
   if (!isFutureMonth) {
     let totalIncome = 0
-    let checkingBalance = initialCheckingBalance
     const incomeMap = new Map<string, number>()
     const actMap = new Map<string, number>()
 
@@ -836,14 +847,7 @@ export function calculateBudgetSummary(
       const txMonth = toMonthKey(tx.date)
       if (txMonth > month) continue
 
-      // Saldo checking até month
-      if (tx.accountId && activeCheckingIds.has(tx.accountId)) {
-        if (tx.type === 'income') checkingBalance += tx.amount
-        else if (tx.type === 'expense' || tx.type === 'transfer') checkingBalance -= tx.amount
-      }
-      if (tx.transferAccountId && tx.type === 'transfer' && activeCheckingIds.has(tx.transferAccountId)) {
-        checkingBalance += tx.amount
-      }
+      addCheckingMovement(tx)
 
       if (tx.type === 'income') {
         if (txMonth !== month) continue
@@ -895,10 +899,11 @@ export function calculateBudgetSummary(
     }
 
     const { totalExpected, pending: pendingExpected } = computeIncomeStatsFromMaps(month, incomeMap)
-    const positiveAvailable = computePositiveAvailableFromMaps(month, actMap)
+    const positiveAvailable = round(computePositiveAvailableFromMaps(month, purchases.get(month)))
     const cardInvoices = computeAllCardsInvoicesForMonth(accounts, transactions, month)
     const ccDebt = round(cardInvoices.reduce((s, inv) => s + inv.remainingDue, 0))
-    const rawTBB = checkingBalance - positiveAvailable - ccDebt
+    const rawTBB = round(checkingBalance) - round(scheduledCheckingOutflows) - positiveAvailable - ccDebt
+    const projectedTBB = round(rawTBB + round(scheduledCheckingIncome) + round(pendingExpected))
 
     return {
       month,
@@ -906,7 +911,9 @@ export function calculateBudgetSummary(
       rolloverFromPreviousMonth: 0,
       rolloverCashFromPreviousMonth: 0,
       checkingBalance: round(checkingBalance),
-      positiveAvailable: round(positiveAvailable),
+      scheduledCheckingIncome: round(scheduledCheckingIncome),
+      scheduledCheckingOutflows: round(scheduledCheckingOutflows),
+      positiveAvailable,
       totalIncome: round(totalIncome),
       totalExpectedIncome: round(totalExpected),
       pendingExpectedIncome: round(pendingExpected),
@@ -915,35 +922,40 @@ export function calculateBudgetSummary(
       currentInvoicesDue: round(ccDebt),
       cardInvoices,
       toBeBudgeted: round(rawTBB),
-      projectedToBeBudgeted: round(rawTBB + pendingExpected),
-      isolatedToBeBudgeted: round(rawTBB + pendingExpected),
+      projectedToBeBudgeted: projectedTBB,
+      isolatedToBeBudgeted: projectedTBB,
       plannedNetResult: round(totalExpected - totalBudgeted),
       actualNetResult: round(totalIncome - totalSpent),
     }
   }
 
-  // ── Mês futuro (Regime de Caixa): passada única O(N) + encadeamento O(M) ──
+  // ── Mês futuro (Regime de Caixa): agrupa os movimentos e projeta mês a mês ──
   const ccAccounts = accounts.filter(a => a.type === 'credit_card' && a.isActive !== false && a.id)
   const ccRunningDebt = new Map<string, number>()
-  const ccSelectedStats = new Map<
-    string,
-    { chargesBeforeM: number; chargesInM: number; paymentsBeforeM: number; paymentsInM: number }
-  >()
   for (const acc of ccAccounts) {
-    const initialRaw = Number(acc.initialBalance ?? 0)
-    const initialDebt = initialRaw > 0 ? initialRaw : Math.abs(initialRaw)
-    ccRunningDebt.set(acc.id!, initialDebt)
-    ccSelectedStats.set(acc.id!, { chargesBeforeM: 0, chargesInM: 0, paymentsBeforeM: 0, paymentsInM: 0 })
+    ccRunningDebt.set(acc.id!, Math.abs(Number(acc.initialBalance ?? 0)))
   }
 
-  const addCCMonthDelta = (txMonth: string, cardId: string, delta: number) => {
+  const cardMovementsByMonth = new Map<string, Map<string, { charges: number; payments: number }>>()
+  const addCardMovement = (txMonth: string, cardId: string, field: 'charges' | 'payments', amount: number) => {
     if (txMonth <= curMonth) {
+      const delta = field === 'charges' ? amount : -amount
       ccRunningDebt.set(cardId, (ccRunningDebt.get(cardId) ?? 0) + delta)
+      return
     }
+    if (txMonth > month) return
+    let byCard = cardMovementsByMonth.get(txMonth)
+    if (!byCard) {
+      byCard = new Map()
+      cardMovementsByMonth.set(txMonth, byCard)
+    }
+    const movement = byCard.get(cardId) ?? { charges: 0, payments: 0 }
+    movement[field] += amount
+    byCard.set(cardId, movement)
   }
 
-  let curCheckingBalance = initialCheckingBalance
   const checkingIncomeByMonth = new Map<string, number>()
+  const checkingOutflowsByMonth = new Map<string, number>()
   const incomeByMonthCat = new Map<string, Map<string, number>>()
   const expenseByMonthCat = new Map<string, Map<string, number>>()
   const uncategorizedExpenseByMonth = new Map<string, number>()
@@ -952,57 +964,32 @@ export function calculateBudgetSummary(
     const txMonth = toMonthKey(tx.date)
     if (txMonth > month) continue
 
-    // 1. Saldo checking até curMonth
+    // Saldo e movimentos agendados em contas correntes.
     if (txMonth <= curMonth) {
-      if (tx.accountId && activeCheckingIds.has(tx.accountId)) {
-        if (tx.type === 'income') curCheckingBalance += tx.amount
-        else if (tx.type === 'expense' || tx.type === 'transfer') curCheckingBalance -= tx.amount
-      }
-      if (tx.transferAccountId && tx.type === 'transfer' && activeCheckingIds.has(tx.transferAccountId)) {
-        curCheckingBalance += tx.amount
+      addCheckingMovement(tx)
+    } else {
+      const delta = checkingDelta(tx)
+      if (delta > 0) {
+        checkingIncomeByMonth.set(txMonth, (checkingIncomeByMonth.get(txMonth) ?? 0) + delta)
+      } else if (delta < 0) {
+        checkingOutflowsByMonth.set(txMonth, (checkingOutflowsByMonth.get(txMonth) ?? 0) - delta)
       }
     }
 
-    // 2. Cartões de crédito ativos (encadeamento + fatura do mês selecionado, respeitando statementClosingDay)
-    const srcCC = tx.accountId ? ccSelectedStats.get(tx.accountId) : undefined
-    const dstCC =
-      tx.type === 'transfer' && tx.transferAccountId ? ccSelectedStats.get(tx.transferAccountId) : undefined
     const fromAcc = tx.accountId ? accountMap.get(tx.accountId) : undefined
     const toAcc = tx.transferAccountId ? accountMap.get(tx.transferAccountId) : undefined
-
-    if (srcCC || dstCC) {
-      const srcDueMonth = srcCC ? getInvoiceDueMonth(tx.date, fromAcc?.statementClosingDay) : txMonth
-      if (tx.type === 'expense' && srcCC) {
-        if (srcDueMonth <= month) {
-          addCCMonthDelta(srcDueMonth, tx.accountId!, tx.amount)
-          if (srcDueMonth < month) srcCC.chargesBeforeM += tx.amount
-          else srcCC.chargesInM += tx.amount
-        }
-      } else if (tx.type === 'income' && srcCC) {
-        if (srcDueMonth <= month) {
-          addCCMonthDelta(srcDueMonth, tx.accountId!, -tx.amount)
-          if (srcDueMonth < month) srcCC.chargesBeforeM -= tx.amount
-          else srcCC.chargesInM -= tx.amount
-        }
-      } else if (tx.type === 'transfer') {
-        if (dstCC) {
-          addCCMonthDelta(txMonth, tx.transferAccountId!, -tx.amount)
-          if (txMonth < month) dstCC.paymentsBeforeM += tx.amount
-          else dstCC.paymentsInM += tx.amount
-        }
-        if (srcCC && tx.accountId !== tx.transferAccountId && srcDueMonth <= month) {
-          addCCMonthDelta(srcDueMonth, tx.accountId!, tx.amount)
-          if (srcDueMonth < month) srcCC.chargesBeforeM += tx.amount
-          else srcCC.chargesInM += tx.amount
-        }
-      }
-    }
-
-    // 3. Receitas, despesas e cashflow checking para curMonth..month
     const expEffMonth = fromAcc?.type === 'credit_card'
       ? getInvoiceDueMonth(tx.date, fromAcc.statementClosingDay)
       : txMonth
 
+    if (tx.type === 'transfer' && tx.transferAccountId && ccRunningDebt.has(tx.transferAccountId)) {
+      addCardMovement(txMonth, tx.transferAccountId, 'payments', tx.amount)
+    }
+    if (ccRunningDebt.has(tx.accountId) && (tx.type !== 'transfer' || tx.accountId !== tx.transferAccountId)) {
+      addCardMovement(expEffMonth, tx.accountId, 'charges', tx.type === 'income' ? -tx.amount : tx.amount)
+    }
+
+    // Receitas previstas e atividade por categoria.
     if (tx.type === 'income') {
       if (txMonth < curMonth) continue
       if (fromAcc?.type !== 'off_budget' && tx.categoryId) {
@@ -1012,9 +999,6 @@ export function calculateBudgetSummary(
           incomeByMonthCat.set(txMonth, mMap)
         }
         addCatAmount(mMap, tx.categoryId, tx.amount)
-      }
-      if (txMonth > curMonth && fromAcc?.type === 'checking' && fromAcc.isActive !== false) {
-        checkingIncomeByMonth.set(txMonth, (checkingIncomeByMonth.get(txMonth) ?? 0) + tx.amount)
       }
     } else if (tx.type === 'expense') {
       if (expEffMonth < curMonth || expEffMonth > month) continue
@@ -1041,9 +1025,6 @@ export function calculateBudgetSummary(
           }
           addCatAmount(mMap, tx.categoryId, tx.amount)
         }
-        if (txMonth > curMonth && toAcc?.type === 'checking' && toAcc.isActive !== false) {
-          checkingIncomeByMonth.set(txMonth, (checkingIncomeByMonth.get(txMonth) ?? 0) + tx.amount)
-        }
       } else if (fromAcc?.type !== 'off_budget' && toAcc?.type === 'off_budget') {
         if (expEffMonth < curMonth || expEffMonth > month) continue
         if (tx.categoryId) {
@@ -1060,33 +1041,33 @@ export function calculateBudgetSummary(
     }
   }
 
-  const sumCurrentCCDebt = (): number => {
-    let sum = 0
-    for (const debt of ccRunningDebt.values()) {
-      sum += Math.max(0, round(debt))
-    }
-    return round(sum)
-  }
-
   // Semente = TBB real (Em Caixa) e TBB projetado (Com Previsto) do mês atual.
-  const curPositiveAvailable = computePositiveAvailableFromMaps(curMonth, expenseByMonthCat.get(curMonth))
-  const curCCDebt = sumCurrentCCDebt()
+  const curPositiveAvailable = round(computePositiveAvailableFromMaps(curMonth, purchases.get(curMonth)))
+  const reservedInvoiceDebt = new Map<string, number>()
+  let curCCDebt = 0
+  for (const [cardId, rawDebt] of ccRunningDebt) {
+    const debt = round(rawDebt)
+    const due = Math.max(0, debt)
+    curCCDebt += due
+    reservedInvoiceDebt.set(cardId, due)
+    ccRunningDebt.set(cardId, Math.min(0, debt))
+  }
   const { pending: curPending } = computeIncomeStatsFromMaps(curMonth, incomeByMonthCat.get(curMonth))
 
-  const curRealTBB = curCheckingBalance - curPositiveAvailable - curCCDebt
+  const curRealTBB = round(checkingBalance) - round(scheduledCheckingOutflows) - curPositiveAvailable - curCCDebt
   let realSeed = curRealTBB
-  let projSeed = curRealTBB + curPending
+  let projSeed = curRealTBB + round(scheduledCheckingIncome) + round(curPending)
 
   // Último orçamento mensal conhecido para projetar meses sem orçamento próprio.
   const curTotals = monthBudgetTotals.get(curMonth) ?? { income: 0, expense: 0, hasExplicitBudget: false }
   let lastKnownIncome = curTotals.income
-  let lastKnownExpense = curTotals.expense
+  let lastBudgetMonth = curMonth
 
-  if ((!curTotals.hasExplicitBudget || (lastKnownIncome === 0 && lastKnownExpense === 0)) && latestPriorBudgetMonth) {
+  if ((!curTotals.hasExplicitBudget || (lastKnownIncome === 0 && curTotals.expense === 0)) && latestPriorBudgetMonth) {
     const priorTotals = monthBudgetTotals.get(latestPriorBudgetMonth)
     if (priorTotals) {
       lastKnownIncome = priorTotals.income
-      lastKnownExpense = priorTotals.expense
+      lastBudgetMonth = latestPriorBudgetMonth
     }
   }
 
@@ -1097,8 +1078,12 @@ export function calculateBudgetSummary(
   let selectedMonthTotalExpectedIncome = 0
   let selectedMonthPendingIncome = 0
   let selectedMonthCheckingIncome = 0
+  let selectedMonthCheckingOutflows = 0
   let selectedMonthTotalSpent = 0
   let selectedMonthUncategorizedSpent = 0
+  let selectedMonthInvoicesDue = 0
+  let selectedMonthReleasedInvoiceReserves = 0
+  let selectedMonthCardInvoices: BudgetSummary['cardInvoices'] = []
   let inheritedProjection: BudgetSummary['inheritedProjection']
   let rolloverReal = curRealTBB
   let rolloverProj = projSeed
@@ -1107,9 +1092,10 @@ export function calculateBudgetSummary(
     const mTotals = monthBudgetTotals.get(m) ?? { income: 0, expense: 0, hasExplicitBudget: false }
 
     const mIncomeStats = computeIncomeStatsFromMaps(m, incomeByMonthCat.get(m))
-    const mCheckingIncome = checkingIncomeByMonth.get(m) ?? 0
+    const mCheckingIncome = round(checkingIncomeByMonth.get(m) ?? 0)
+    const mCheckingOutflows = round(checkingOutflowsByMonth.get(m) ?? 0)
     const mActMap = expenseByMonthCat.get(m)
-    const mPositiveAvail = computePositiveAvailableFromMaps(m, mActMap)
+    const mPositiveAvail = round(computePositiveAvailableFromMaps(m, purchases.get(m)))
 
     let categorizedSpent = 0
     if (mActMap) {
@@ -1118,21 +1104,48 @@ export function calculateBudgetSummary(
       }
     }
     const uncategorizedSpent = uncategorizedExpenseByMonth.get(m) ?? 0
-    const mTotalSpent = categorizedSpent + uncategorizedSpent
+
+    const movements = cardMovementsByMonth.get(m)
+    let releasedInvoiceReserves = 0
+    const cardInvoices = ccAccounts.map(acc => {
+      const cardId = acc.id!
+      const { charges = 0, payments = 0 } = movements?.get(cardId) ?? {}
+      const alreadyReserved = reservedInvoiceDebt.get(cardId) ?? 0
+      const paidFromPriorReserves = Math.min(alreadyReserved, round(payments))
+      const balance = round((ccRunningDebt.get(cardId) ?? 0) + charges - (payments - paidFromPriorReserves))
+      const remainingDue = Math.max(0, balance)
+      // Pagamentos baixam primeiro a dívida já reservada em meses anteriores.
+      releasedInvoiceReserves += paidFromPriorReserves
+      reservedInvoiceDebt.set(cardId, round(alreadyReserved - paidFromPriorReserves + remainingDue))
+      ccRunningDebt.set(cardId, Math.min(0, balance))
+      return {
+        accountId: cardId,
+        accountName: acc.name,
+        accountColor: acc.color,
+        statementClosingDay: acc.statementClosingDay,
+        paymentDueDay: acc.paymentDueDay,
+        monthCharges: Math.max(0, round(charges)),
+        monthPayments: round(payments),
+        remainingDue,
+        previousBalance: 0,
+      }
+    })
+    const invoicesDue = round(cardInvoices.reduce((sum, invoice) => sum + invoice.remainingDue, 0))
 
     const useBaseline = !mTotals.hasExplicitBudget
 
     if (mTotals.hasExplicitBudget) {
       lastKnownIncome = mTotals.income
-      lastKnownExpense = mTotals.expense
+      lastBudgetMonth = m
     }
 
-    const cashExpenseImpact = useBaseline
-      ? Math.max(lastKnownExpense, mTotalSpent)
-      : mPositiveAvail + mTotalSpent
+    const remainingLimits = useBaseline
+      ? round(computePositiveAvailableFromMaps(lastBudgetMonth, purchases.get(m)))
+      : mPositiveAvail
+    const cashExpenseImpact = remainingLimits + mCheckingOutflows + invoicesDue - releasedInvoiceReserves
     const cashIncomeImpact = useBaseline
-      ? Math.max(lastKnownIncome, mCheckingIncome)
-      : mIncomeStats.pending + mCheckingIncome
+      ? Math.max(round(lastKnownIncome), mCheckingIncome)
+      : round(mIncomeStats.pending) + mCheckingIncome
 
     if (m === month) {
       selectedMonthPositiveAvail = mPositiveAvail
@@ -1140,53 +1153,33 @@ export function calculateBudgetSummary(
       selectedMonthTotalExpectedIncome = mTotals.income
       selectedMonthPendingIncome = mIncomeStats.pending
       selectedMonthCheckingIncome = mCheckingIncome
+      selectedMonthCheckingOutflows = mCheckingOutflows
       selectedMonthTotalSpent = categorizedSpent
       selectedMonthUncategorizedSpent = uncategorizedSpent
+      selectedMonthInvoicesDue = invoicesDue
+      selectedMonthReleasedInvoiceReserves = round(releasedInvoiceReserves)
+      selectedMonthCardInvoices = cardInvoices
       if (useBaseline) {
         inheritedProjection = {
           income: round(cashIncomeImpact),
-          reservedExpenses: round(cashExpenseImpact - mTotalSpent),
+          reservedExpenses: round(remainingLimits),
         }
       }
       rolloverReal = realSeed
       rolloverProj = projSeed
     }
 
-    realSeed += mCheckingIncome - cashExpenseImpact
-    projSeed += cashIncomeImpact - cashExpenseImpact
+    realSeed = round(realSeed + mCheckingIncome - cashExpenseImpact)
+    projSeed = round(projSeed + cashIncomeImpact - cashExpenseImpact)
 
     m = shiftMonth(m, 1)
   }
 
-  const futureCardInvoices = ccAccounts.map(acc => {
-    const initialRaw = Number(acc.initialBalance ?? 0)
-    const initialDebt = initialRaw > 0 ? initialRaw : Math.abs(initialRaw)
-    const s = ccSelectedStats.get(acc.id!)!
-    // Em meses futuros, faturas de meses anteriores já foram descontadas no encadeamento de caixa;
-    // apenas eventual crédito a favor (dívida negativa) reduz a fatura prevista deste mês.
-    const rawPriorDebt = round(initialDebt + s.chargesBeforeM - s.paymentsBeforeM)
-    const creditCarryover = Math.min(0, rawPriorDebt)
-    const remainingDue = Math.max(0, round(creditCarryover + s.chargesInM - s.paymentsInM))
-    return {
-      accountId: acc.id!,
-      accountName: acc.name,
-      accountColor: acc.color,
-      statementClosingDay: acc.statementClosingDay,
-      paymentDueDay: acc.paymentDueDay,
-      monthCharges: Math.max(0, round(s.chargesInM)),
-      monthPayments: round(s.paymentsInM),
-      remainingDue,
-      previousBalance: 0,
-    }
-  })
-
-  const futureInvoicesDue = round(futureCardInvoices.reduce((sum, inv) => sum + inv.remainingDue, 0))
-
   const isolatedTBB =
-    selectedMonthTotalExpectedIncome -
+    selectedMonthCheckingIncome + round(selectedMonthPendingIncome) -
     selectedMonthPositiveAvail -
-    selectedMonthTotalSpent -
-    selectedMonthUncategorizedSpent
+    selectedMonthCheckingOutflows -
+    selectedMonthInvoicesDue
 
   return {
     month,
@@ -1194,7 +1187,9 @@ export function calculateBudgetSummary(
     rolloverFromPreviousMonth: round(rolloverProj),
     rolloverCashFromPreviousMonth: round(rolloverReal),
     inheritedProjection,
-    checkingBalance: round(curCheckingBalance),
+    checkingBalance: round(checkingBalance),
+    scheduledCheckingOutflows: selectedMonthCheckingOutflows,
+    releasedInvoiceReserves: selectedMonthReleasedInvoiceReserves,
     positiveAvailable: round(selectedMonthPositiveAvail),
     totalIncome: round(selectedMonthCheckingIncome),
     totalExpectedIncome: round(selectedMonthTotalExpectedIncome),
@@ -1202,8 +1197,8 @@ export function calculateBudgetSummary(
     totalBudgeted: round(selectedMonthTotalBudgeted),
     totalSpent: round(selectedMonthTotalSpent),
     uncategorizedSpent: round(selectedMonthUncategorizedSpent),
-    currentInvoicesDue: futureInvoicesDue,
-    cardInvoices: futureCardInvoices,
+    currentInvoicesDue: selectedMonthInvoicesDue,
+    cardInvoices: selectedMonthCardInvoices,
     toBeBudgeted: round(realSeed),
     projectedToBeBudgeted: round(projSeed),
     isolatedToBeBudgeted: round(isolatedTBB),

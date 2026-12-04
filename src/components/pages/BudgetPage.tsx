@@ -297,7 +297,7 @@ function CategoryRow({
   const available = row.available || 0
   const isOverspent = !hidePlanning && available < -0.005
 
-  const availColor = isOverspent
+  const limitColor = isOverspent
     ? 'text-rose-400 bg-rose-950/60 border-rose-800/60'
     : available > 0.005
     ? 'text-emerald-400 bg-emerald-950/40 border-emerald-800/40'
@@ -325,14 +325,12 @@ function CategoryRow({
         }`}
         title={t('budget.table.categoryTxTooltip')}
       >
-        <div className="flex flex-col min-w-0 pr-1">
-          <span
-            className="text-xs sm:text-sm font-medium text-slate-200 group-hover:text-indigo-300 transition-colors break-words leading-tight"
-            title={row.category.name}
-          >
-            {row.category.name}
-          </span>
-        </div>
+        <span
+          className="block min-w-0 pr-1 text-xs sm:text-sm font-medium text-slate-200 group-hover:text-indigo-300 transition-colors break-words leading-tight"
+          title={row.category.name}
+        >
+          {row.category.name}
+        </span>
       </td>
 
       {/* Coluna 2: Gasto */}
@@ -354,20 +352,10 @@ function CategoryRow({
         </span>
       </td>
 
-      {/* Coluna 3: Saldo Disponível (oculto em meses finalizados) */}
+      {/* Coluna 3: Limite (oculto em meses finalizados) */}
       {!hidePlanning && (
         <td
-          onClick={(e) => {
-            if (isRowSaving) return
-            e.stopPropagation()
-            onAdjustEnvelope(row)
-          }}
-          className="py-2.5 pl-2 pr-3 sm:pr-4 text-right cursor-pointer select-none"
-          title={
-            isOverspent
-              ? t('budget.table.adjustOverspentTooltip', { amount: formatCurrency(Math.abs(available)) })
-              : t('budget.table.adjustAvailableTooltip')
-          }
+          className="py-1 pl-1 pr-3 text-right"
         >
           <div className="flex items-center justify-end">
             {isRowSaving ? (
@@ -376,13 +364,14 @@ function CategoryRow({
                 <span className="tabular-nums font-medium text-[11px]">{t('common.actions.saving')}</span>
               </div>
             ) : (
-              <div
-                className={`inline-flex items-center justify-center px-2.5 py-1 rounded-lg border text-xs sm:text-sm tabular-nums font-semibold transition-colors hover:brightness-110 active:scale-95 ${availColor}`}
+              <button
+                type="button"
+                onClick={() => onAdjustEnvelope(row)}
+                aria-label={t('budget.table.editCategoryLimit', { category: row.category.name })}
+                className={`min-h-10 max-w-full px-1.5 py-1 rounded-lg border text-xs tabular-nums font-semibold ${limitColor}`}
               >
-                {isOverspent || available > 0.005
-                  ? formatCurrency(Math.abs(available))
-                  : <span className="text-slate-500 font-normal">{formatCurrency(0)}</span>}
-              </div>
+                {formatCurrency(row.budgeted)}
+              </button>
             )}
           </div>
         </td>
@@ -416,7 +405,7 @@ function GroupRow({
   const totalSpent = Math.abs(row.totalActivity || 0)
   const totalAvailable = row.totalAvailable || 0
   const isOverspent = totalAvailable < -0.005
-  const totalAvailColor = isOverspent
+  const totalLimitColor = isOverspent
     ? 'text-rose-400'
     : totalAvailable > 0.005
     ? 'text-emerald-400'
@@ -456,16 +445,14 @@ function GroupRow({
               </span>
             </td>
 
-            {/* Subtotal Disponível (oculto em meses finalizados) */}
+            {/* Subtotal do limite (oculto em meses finalizados) */}
             {!hidePlanning && (
               <td
                 className="py-2.5 pl-2 pr-3 sm:pr-4 text-right select-none"
-                title={t('budget.table.groupAvailableTooltip')}
+                title={t('budget.table.groupLimitTooltip')}
               >
-                <span className={`inline-block pr-2.5 text-xs sm:text-sm font-bold tabular-nums ${totalAvailColor}`}>
-                  {isOverspent || totalAvailable > 0.005
-                    ? formatCurrency(Math.abs(totalAvailable))
-                    : formatCurrency(0)}
+                <span className={`inline-block pr-2.5 text-xs sm:text-sm font-bold tabular-nums ${totalLimitColor}`}>
+                  {formatCurrency(row.totalBudgeted)}
                 </span>
               </td>
             )}
@@ -548,6 +535,9 @@ export default function BudgetPage() {
   const rows = useBudgetRows(loadedMonth)
   const incomeRows = useIncomeBudgetRows(loadedMonth)
   const summary = useBudgetSummary(loadedMonth)
+  const selectedExpense = selectedCategoryModal && !selectedCategoryModal.isIncome
+    ? rows?.flatMap(group => group.categories).find(row => row.category.id === selectedCategoryModal.category.id)
+    : undefined
   const isMonthChanging = month !== loadedMonth
   const isBudgetLoading = isInitialSyncing || isMonthChanging || !summary || !rows || !incomeRows
 
@@ -589,11 +579,10 @@ export default function BudgetPage() {
     const prevMonth = shiftMonth(month, -1)
     const prevLabel = formatMonthLabel(prevMonth)
     const currentLabel = formatMonthLabel(month)
-    const regimeLabel = t('budget.regime.cashLabel')
 
     const ok = await confirm({
       title: t('budget.actions.copyTitle'),
-      message: t('budget.actions.copyMessage', { prev: prevLabel, current: currentLabel, regime: regimeLabel }),
+      message: t('budget.actions.copyMessage', { prev: prevLabel, current: currentLabel }),
       details: t('budget.actions.copyDetails'),
       confirmText: t('budget.actions.copyConfirm'),
       variant: 'info',
@@ -607,7 +596,7 @@ export default function BudgetPage() {
       if (!result.success || result.copiedCount === 0) {
         await alert({
           title: t('budget.actions.copyEmptyTitle'),
-          message: t('budget.actions.copyEmptyMessage', { regime: regimeLabel }),
+          message: t('budget.actions.copyEmptyMessage'),
           variant: 'info',
         })
       } else if (result.prevMonth !== prevMonth) {
@@ -635,10 +624,9 @@ export default function BudgetPage() {
   const handleCoverSpent = async () => {
     setShowMenu(false)
     if (hidePlanning) return
-    const regimeLabel = t('budget.regime.cashLabel')
     const ok = await confirm({
       title: t('budget.actions.coverTitle'),
-      message: t('budget.actions.coverMessage', { regime: regimeLabel }),
+      message: t('budget.actions.coverMessage'),
       confirmText: t('budget.actions.coverConfirm'),
       variant: 'info',
     })
@@ -661,10 +649,9 @@ export default function BudgetPage() {
   const handleClear = async () => {
     setShowMenu(false)
     if (hidePlanning) return
-    const regimeLabel = t('budget.regime.cashLabel')
     const ok = await confirm({
       title: t('budget.actions.clearTitle'),
-      message: t('budget.actions.clearMessage', { regime: regimeLabel }),
+      message: t('budget.actions.clearMessage'),
       confirmText: t('budget.actions.clearConfirm'),
       variant: 'warning',
     })
@@ -1059,8 +1046,8 @@ export default function BudgetPage() {
                           {t('budget.table.spentHeader')}
                         </th>
                         {!hidePlanning && (
-                          <th className="py-2.5 sm:py-3 pl-2 pr-3 sm:pr-4 text-right text-slate-300 font-bold" title={t('budget.table.availableHeaderTitle')}>
-                            {t('budget.table.availableHeader')}
+                          <th className="py-2.5 sm:py-3 pl-2 pr-3 sm:pr-4 text-right text-slate-300 font-bold" title={t('budget.table.limitHeaderTitle')}>
+                            {t('budget.table.limitHeader')}
                           </th>
                         )}
                       </tr>
@@ -1156,10 +1143,14 @@ export default function BudgetPage() {
         <CategoryTransactionsModal
           category={selectedCategoryModal.category}
           month={month}
-          budgeted={selectedCategoryModal.budgeted}
-          activity={selectedCategoryModal.activity}
-          available={selectedCategoryModal.available}
+          budgeted={selectedExpense?.budgeted ?? selectedCategoryModal.budgeted}
+          activity={selectedExpense?.activity ?? selectedCategoryModal.activity}
+          available={selectedExpense?.available ?? selectedCategoryModal.available}
           isIncome={selectedCategoryModal.isIncome}
+          onEditLimit={!hidePlanning && selectedExpense ? () => {
+            setAdjustEnvelopeData(selectedExpense)
+            setSelectedCategoryModal(null)
+          } : undefined}
           onClose={() => setSelectedCategoryModal(null)}
         />
       )}

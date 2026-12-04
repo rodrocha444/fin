@@ -39,17 +39,18 @@ export default function BudgetHeroBreakdown({
   const { t } = useTranslation()
   const checkingBalance = round2(summary.checkingBalance ?? 0)
   const pendingIncome = round2(summary.pendingExpectedIncome ?? 0)
+  const scheduledIncome = round2(summary.scheduledCheckingIncome ?? 0)
+  const scheduledOutflows = round2(summary.scheduledCheckingOutflows ?? 0)
   const positiveAvailable = round2(summary.positiveAvailable ?? 0)
   const invoicesDue = round2(summary.currentInvoicesDue ?? 0)
   const openCards = (summary.cardInvoices ?? []).filter(c => c.remainingDue > 0.005)
 
   const rollover = round2(summary.rolloverFromPreviousMonth ?? 0)
-  const futureExpectedIncome = round2(summary.totalExpectedIncome ?? 0)
   const inheritedProjection = futureViewMode === 'accumulated' ? summary.inheritedProjection : undefined
   const futureCombinedIncome = inheritedProjection?.income ?? round2(pendingIncome + (summary.totalIncome ?? 0))
   const futureReservedExpenses = inheritedProjection?.reservedExpenses ?? positiveAvailable
-  const otherFutureOutflows = isFuture
-    ? round2((summary.totalSpent ?? 0) + (summary.uncategorizedSpent ?? 0) - invoicesDue)
+  const releasedInvoiceReserves = isFuture && futureViewMode === 'accumulated'
+    ? round2(summary.releasedInvoiceReserves ?? 0)
     : 0
 
   const totalColor =
@@ -79,10 +80,19 @@ export default function BudgetHeroBreakdown({
             </span>
           </div>
 
+          {isProjectedView && scheduledIncome > 0.005 && (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-slate-300">{t('budget.breakdown.scheduledIncome')}</span>
+              <span className="font-semibold tabular-nums text-emerald-400 flex-shrink-0">
+                {formatSigned(scheduledIncome, '+')}
+              </span>
+            </div>
+          )}
+
           {/* 2. Receitas a receber (apenas no modo Com a receber) */}
           {isProjectedView && (
             <div className="flex items-center justify-between gap-2">
-              <span className="text-slate-300 truncate">{t('budget.breakdown.pendingIncome')}</span>
+              <span className="text-slate-300">{t('budget.breakdown.pendingIncome')}</span>
               <span
                 className={`font-semibold tabular-nums flex-shrink-0 ${
                   pendingIncome > 0.005 ? 'text-emerald-400' : 'text-slate-500'
@@ -187,17 +197,16 @@ export default function BudgetHeroBreakdown({
             </>
           ) : (
             <div className="flex items-center justify-between gap-2">
-              <span className="text-slate-300 truncate">{t('budget.breakdown.expectedIncomeSingle')}</span>
+              <span className="text-slate-300">{t('budget.breakdown.expectedIncomeMonth')}</span>
               <span
                 className={`font-semibold tabular-nums flex-shrink-0 ${
-                  futureExpectedIncome > 0.005 ? 'text-emerald-400' : 'text-slate-500'
+                  futureCombinedIncome > 0.005 ? 'text-emerald-400' : 'text-slate-500'
                 }`}
               >
-                {formatSigned(futureExpectedIncome, '+')}
+                {formatSigned(futureCombinedIncome, '+')}
               </span>
             </div>
           )}
-
           <div className="flex items-center justify-between gap-2">
             <span className="text-slate-300 truncate">
               {t(inheritedProjection ? 'budget.breakdown.inheritedReserve' : 'budget.breakdown.reservedCategories')}
@@ -247,17 +256,25 @@ export default function BudgetHeroBreakdown({
             </div>
           )}
 
-          {Math.abs(otherFutureOutflows) > 0.005 && (
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-slate-300 truncate">{t('budget.breakdown.scheduledExpenses')}</span>
-              <span className="font-semibold tabular-nums text-rose-300 flex-shrink-0">
-                {otherFutureOutflows > 0
-                  ? formatSigned(otherFutureOutflows, '-')
-                  : formatSigned(Math.abs(otherFutureOutflows), '+')}
-              </span>
-            </div>
-          )}
         </>
+      )}
+
+      {scheduledOutflows > 0.005 && (
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-slate-300">{t('budget.breakdown.scheduledOutflows')}</span>
+          <span className="font-semibold tabular-nums text-rose-300 flex-shrink-0">
+            {formatSigned(scheduledOutflows, '-')}
+          </span>
+        </div>
+      )}
+
+      {releasedInvoiceReserves > 0.005 && (
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-slate-300">{t('budget.breakdown.releasedInvoiceReserves')}</span>
+          <span className="font-semibold tabular-nums text-emerald-400 flex-shrink-0">
+            {formatSigned(releasedInvoiceReserves, '+')}
+          </span>
+        </div>
       )}
 
       {/* Linha final de fechamento */}

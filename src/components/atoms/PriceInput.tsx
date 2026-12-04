@@ -247,7 +247,7 @@ const PriceInput = forwardRef<HTMLInputElement, PriceInputProps>(function PriceI
           type="text"
           inputMode="numeric"
           value={displayStr}
-          placeholder={placeholder}
+          placeholder={resolvedPlaceholder}
           onKeyDown={handleKeyDown}
           onBlur={onBlur}
           onChange={() => {}}
