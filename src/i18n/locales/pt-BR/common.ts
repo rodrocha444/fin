@@ -6,7 +6,6 @@ export const common = {
   nav: {
     mainAria: 'Navegação principal',
     budget: 'Orçamento',
-    spending: 'Gastos',
     accounts: 'Contas',
     reports: 'Relatórios',
     settings: 'Config.',

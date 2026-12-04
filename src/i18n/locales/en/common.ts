@@ -9,7 +9,6 @@ export const common: DeepStringify<typeof ptCommon> = {
   nav: {
     mainAria: 'Main navigation',
     budget: 'Budget',
-    spending: 'Spending',
     accounts: 'Accounts',
     reports: 'Reports',
     settings: 'Settings',

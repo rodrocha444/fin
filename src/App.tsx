@@ -1,6 +1,6 @@
 // src/App.tsx — Aplicação Principal com Code-Splitting e TanStack Query
 import { lazy, Suspense } from 'react'
-import { HashRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { HashRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import Layout from '@/components/templates/Layout'
 import { AuthProvider, useAuth } from '@/context/AuthContext'
@@ -11,7 +11,6 @@ import { useNativeAppLifecycle } from '@/hooks/useNativeAppLifecycle'
 // Code-splitting das páginas para redução do bundle inicial
 const LoginPage = lazy(() => import('@/components/pages/LoginPage'))
 const BudgetPage = lazy(() => import('@/components/pages/BudgetPage'))
-const SpendingPage = lazy(() => import('@/components/pages/SpendingPage'))
 const CategoriesPage = lazy(() => import('@/components/pages/CategoriesPage'))
 const AccountsPage = lazy(() => import('@/components/pages/AccountsPage'))
 const AccountDetailPage = lazy(() => import('@/components/pages/AccountDetailPage'))
@@ -34,11 +33,6 @@ function PageFallback() {
   )
 }
 
-function SpendingRedirect() {
-  const { search } = useLocation()
-  return <Navigate to={{ pathname: '/spending', search }} replace />
-}
-
 function AppRouter() {
   const { isLoading } = useAuth()
   useNativeAppLifecycle()
@@ -59,9 +53,7 @@ function AppRouter() {
           <Route path="/" element={<Layout />}>
             <Route index element={<Navigate to="/budget" replace />} />
             <Route path="budget" element={<BudgetPage />} />
-            <Route path="budget/accrual" element={<SpendingRedirect />} />
             <Route path="budget/categories" element={<CategoriesPage />} />
-            <Route path="spending" element={<SpendingPage />} />
             <Route path="accounts" element={<AccountsPage />} />
             <Route path="accounts/:id" element={<AccountDetailPage />} />
             <Route path="accounts/debt/:id" element={<DebtAccountPage />} />

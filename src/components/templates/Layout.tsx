@@ -4,7 +4,6 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
   LayoutGrid,
-  Receipt,
   Wallet,
   BarChart3,
   Settings,
@@ -22,7 +21,7 @@ import PwaInstallPrompt from '@/components/organisms/PwaInstallPrompt'
 import MobileTabBar from '@/components/organisms/MobileTabBar'
 import { APP_VERSION } from '@/version'
 
-const TAB_BAR_ROUTES = new Set(['/budget', '/spending', '/accounts', '/reports', '/settings'])
+const TAB_BAR_ROUTES = new Set(['/budget', '/accounts', '/reports', '/settings'])
 
 export default function Layout() {
   const { t } = useTranslation()
@@ -32,19 +31,12 @@ export default function Layout() {
   const { pathname, search } = useLocation()
   const navigate = useNavigate()
   const normalizedPath = pathname.replace(/\/+$/, '') || '/'
-  const monthSearch = normalizedPath === '/budget' || normalizedPath === '/spending' ? search : ''
+  const monthSearch = normalizedPath === '/budget' ? search : ''
   const showTabBar = TAB_BAR_ROUTES.has(normalizedPath)
 
   const navItems = useMemo(
     () => [
       { to: '/budget', search: monthSearch, label: t('common.nav.budget'), icon: LayoutGrid },
-      {
-        to: '/spending',
-        search: monthSearch,
-        label: t('budget.spending.title'),
-        shortLabel: t('common.nav.spending'),
-        icon: Receipt,
-      },
       { to: '/accounts', label: t('common.nav.accounts'), icon: Wallet },
       { to: '/reports', label: t('common.nav.reports'), icon: BarChart3 },
       { to: '/settings', label: t('common.nav.settings'), icon: Settings },

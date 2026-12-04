@@ -7,7 +7,6 @@ export interface TabBarItem {
   to: string
   search?: string
   label: string
-  shortLabel?: string
   icon: ComponentType<{ className?: string }>
 }
 
@@ -23,11 +22,10 @@ export default function MobileTabBar({ items }: MobileTabBarProps) {
         aria-label={t('common.nav.mainAria')}
         className="mobile-tab-dock max-w-md mx-auto grid grid-flow-col auto-cols-fr gap-0.5 p-1 rounded-[26px] min-[360px]:gap-1 min-[360px]:p-1.5"
       >
-        {items.map(({ to, search, label, shortLabel, icon: Icon }) => (
+        {items.map(({ to, search, label, icon: Icon }) => (
           <NavLink
             key={to}
             to={{ pathname: to, search }}
-            aria-label={shortLabel ? label : undefined}
             className={({ isActive }) =>
               `mobile-tab-item flex min-w-0 flex-col items-center justify-center gap-1 py-2 px-0.5 rounded-[20px] transition-all duration-200 active:scale-95 select-none ${
                 isActive ? 'active' : ''
@@ -46,7 +44,7 @@ export default function MobileTabBar({ items }: MobileTabBarProps) {
                     isActive ? 'font-semibold' : 'font-medium'
                   }`}
                 >
-                  {shortLabel ?? label}
+                  {label}
                 </span>
               </>
             )}
