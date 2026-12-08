@@ -6,6 +6,7 @@ const USER_SESSION_KEYS = [
   'fin_budget_regime',
   'fin_report_hidden_categories',
   'fin_last_tx_date',
+  'fin_default_transaction_account',
   'fin_paid_invoices_map',
   'fin_sync_hydrated_user_v1',
   'finplan_accounting_regime',

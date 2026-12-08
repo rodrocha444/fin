@@ -9,6 +9,7 @@ import {
   Trash2,
   Phone,
   TrendingUp,
+  Plus,
 } from 'lucide-react'
 import { useAccounts, useAllBalances, useAllCardsInvoiceOverviews } from '@/hooks/useAccounts'
 import { useDeleteAccount } from '@/hooks/useDeleteAccount'
@@ -17,6 +18,7 @@ import { deleteDebtAccount } from '@/services/api/debts'
 import { formatCurrency } from '@/utils/format'
 import { useConfirm, useAlert } from '@/context/ConfirmContext'
 import AccountForm from '@/components/organisms/AccountForm'
+import TabPageHeader, { TAB_HEADER_ACTION_BUTTON_CLASS } from '@/components/molecules/TabPageHeader'
 import type { Account, DebtAccount } from '@/types'
 
 function accountIcon(type: string) {
@@ -118,75 +120,37 @@ export default function AccountsPage() {
 
   return (
     <div className="fade-in bg-slate-950 min-h-full">
-      {/* ── Header Compacto e Simplificado ───────────────────────── */}
-      <div className="px-3 sm:px-6 py-2.5 border-b border-slate-800 bg-slate-900 sticky top-0 z-10">
-        <div className="flex items-center justify-between gap-2.5">
-          {/* Métricas Compactas em Chips / Linha */}
-          <div className="flex items-center gap-2 sm:gap-3 flex-wrap min-w-0 flex-1">
-            {/* Patrimônio Geral */}
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-950/40 border border-indigo-500/25">
-              <span className="text-[10px] sm:text-xs font-semibold text-indigo-300 uppercase tracking-wider">
-                {t('accounts.page.netWorth')}
-              </span>
-              <span
-                className={`text-xs sm:text-sm font-bold tabular-nums ${
-                  totalNetWorth > 0.005
-                    ? 'text-emerald-400'
-                    : totalNetWorth < -0.005
-                    ? 'text-rose-400'
-                    : 'text-slate-100'
-                }`}
-              >
-                {formatCurrency(totalNetWorth)}
-              </span>
-            </div>
-
-            {/* No Orçamento */}
-            <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800/80 border border-slate-700/60">
-              <span className="text-[10px] sm:text-xs font-medium text-slate-400">
-                {t('accounts.page.onBudgetMetric')}
-              </span>
-              <span
-                className={`text-xs sm:text-sm font-bold tabular-nums ${
-                  onBudgetBalance < -0.005 ? 'text-rose-400' : 'text-slate-200'
-                }`}
-              >
-                {formatCurrency(onBudgetBalance)}
-              </span>
-            </div>
-
-            {/* Fora do Orçamento */}
-            <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800/80 border border-slate-700/60">
-              <span className="text-[10px] sm:text-xs font-medium text-slate-400">
-                {t('accounts.page.offBudgetMetric')}
-              </span>
-              <span
-                className={`text-xs sm:text-sm font-bold tabular-nums ${
-                  totalOffBudget > 0.005
-                    ? 'text-emerald-400'
-                    : totalOffBudget < -0.005
-                    ? 'text-rose-400'
-                    : 'text-slate-200'
-                }`}
-              >
-                {totalOffBudget > 0.005 ? '+' : ''}
-                {formatCurrency(totalOffBudget)}
-              </span>
-            </div>
-          </div>
-
-          {/* Ações (Botão Nova Conta) */}
-          <div className="flex items-center gap-2 flex-shrink-0">
-            <button
-              onClick={() => handleOpenNew('on_budget')}
-              className="btn-primary flex items-center justify-center py-1.5 px-3 sm:px-3.5 text-xs font-semibold shadow-sm transition-all rounded-lg"
-              title={t('accounts.page.newAccountTitle')}
+      {/* ── Header Unificado ─────────────────────────────────────── */}
+      <TabPageHeader
+        title={t('common.nav.accounts')}
+        subtitle={
+          <span className="inline-flex items-center gap-1">
+            <span>{t('accounts.page.netWorth')}</span>
+            <span
+              className={`font-semibold tabular-nums ${
+                totalNetWorth > 0.005
+                  ? 'text-emerald-400'
+                  : totalNetWorth < -0.005
+                  ? 'text-rose-400'
+                  : 'text-slate-200'
+              }`}
             >
-              <span>{t('accounts.page.newAccountBtn')}</span>
-            </button>
-          </div>
-        </div>
-      </div>
+              {formatCurrency(totalNetWorth)}
+            </span>
+          </span>
+        }
+        actions={
+          <button
+            type="button"
+            onClick={() => handleOpenNew('on_budget')}
+            className={TAB_HEADER_ACTION_BUTTON_CLASS}
+            title={t('accounts.page.newAccountTitle')}
+          >
+            <Plus className="w-4 h-4" />
+            <span>{t('accounts.page.newAccountBtn')}</span>
+          </button>
+        }
+      />
 
       {/* ── Conteúdo ─────────────────────────────────────────────── */}
       <div className="p-3 sm:p-6 space-y-6">
@@ -251,9 +215,8 @@ export default function AccountsPage() {
                         <div
                           key={acc.id}
                           onClick={() => navigate(`/accounts/${acc.id}`)}
-                          className="card account-card cursor-pointer hover:border-slate-600 transition-colors select-none p-3.5"
+                          className="account-card rounded-xl cursor-pointer transition-colors select-none p-3.5"
                           style={{
-                            borderColor: `color-mix(in srgb, ${acc.color} 30%, var(--account-card-bg))`,
                             '--account-accent': acc.color,
                           } as CSSProperties}
                         >
@@ -320,9 +283,8 @@ export default function AccountsPage() {
                         <div
                           key={acc.id}
                           onClick={() => navigate(`/accounts/${acc.id}`)}
-                          className="card account-card cursor-pointer hover:border-slate-600 transition-colors select-none p-3.5"
+                          className="account-card rounded-xl cursor-pointer transition-colors select-none p-3.5"
                           style={{
-                            borderColor: `color-mix(in srgb, ${acc.color} 30%, var(--account-card-bg))`,
                             '--account-accent': acc.color,
                           } as CSSProperties}
                         >
@@ -353,6 +315,18 @@ export default function AccountsPage() {
                                 <p className={`text-sm sm:text-base font-bold tabular-nums ${isNeg ? 'text-rose-400' : 'text-slate-100'}`}>
                                   {formatCurrency(balance)}
                                 </p>
+                                {invOverview && (
+                                  <p className="text-[10px] leading-tight text-slate-500 tabular-nums">
+                                    {t('accounts.page.currentInvoice')}:{' '}
+                                    <span
+                                      className={`font-semibold ${
+                                        currentDue > 0.005 ? 'text-rose-400' : 'text-emerald-400'
+                                      }`}
+                                    >
+                                      {formatCurrency(currentDue)}
+                                    </span>
+                                  </p>
+                                )}
                                 {acc.creditLimit && (
                                   <p className="text-[10px] text-slate-500 hidden sm:block">
                                     {t('accounts.page.availableShort', { amount: formatCurrency(acc.creditLimit + balance) })}
@@ -377,19 +351,6 @@ export default function AccountsPage() {
                               </div>
                             </div>
                           </div>
-
-                          {invOverview && (
-                            <div className="mt-2.5 pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2 text-[11px] tabular-nums">
-                              <span className="text-slate-500">{t('accounts.page.currentInvoice')}</span>
-                              <span
-                                className={`font-semibold ${
-                                  currentDue > 0.005 ? 'text-rose-400' : 'text-emerald-400'
-                                }`}
-                              >
-                                {formatCurrency(currentDue)}
-                              </span>
-                            </div>
-                          )}
                         </div>
                       )
                     })}
@@ -451,9 +412,8 @@ export default function AccountsPage() {
                         <div
                           key={acc.id}
                           onClick={() => navigate(`/accounts/${acc.id}`)}
-                          className="card account-card cursor-pointer hover:border-slate-600 transition-colors select-none p-3.5"
+                          className="account-card rounded-xl cursor-pointer transition-colors select-none p-3.5"
                           style={{
-                            borderColor: `color-mix(in srgb, ${acc.color} 30%, var(--account-card-bg))`,
                             '--account-accent': acc.color,
                           } as CSSProperties}
                         >
@@ -519,9 +479,8 @@ export default function AccountsPage() {
                         <div
                           key={acc.id}
                           onClick={() => navigate(`/debts/${acc.id}`)}
-                          className="card account-card cursor-pointer hover:border-slate-600 transition-colors select-none p-3.5"
+                          className="account-card rounded-xl cursor-pointer transition-colors select-none p-3.5"
                           style={{
-                            borderColor: `color-mix(in srgb, ${acc.color || '#6366f1'} 30%, var(--account-card-bg))`,
                             '--account-accent': acc.color || '#6366f1',
                           } as CSSProperties}
                         >

@@ -38,8 +38,8 @@ export default function LoginPage() {
   if (user) {
     const from =
       mode === 'register'
-        ? '/budget'
-        : (location.state as { from?: { pathname?: string } })?.from?.pathname || '/budget'
+        ? '/'
+        : (location.state as { from?: { pathname?: string } })?.from?.pathname || '/'
     return <Navigate to={from} replace />
   }
 
@@ -115,7 +115,7 @@ export default function LoginPage() {
       setLoading(true)
       if (mode === 'login') {
         await signIn(email, password)
-        const from = (location.state as { from?: { pathname?: string } })?.from?.pathname || '/budget'
+        const from = (location.state as { from?: { pathname?: string } })?.from?.pathname || '/'
         navigate(from, { replace: true })
       } else {
         const { needsEmailConfirmation } = await signUp(email, password)
@@ -125,7 +125,7 @@ export default function LoginPage() {
           setConfirmPassword('')
           setSuccessMsg(t('auth.login.registerConfirmSuccess'))
         } else {
-          navigate('/budget', { replace: true })
+          navigate('/', { replace: true })
         }
       }
     } catch (err) {
@@ -414,7 +414,7 @@ export default function LoginPage() {
 
               <button
                 type="button"
-                onClick={() => navigate('/budget')}
+                onClick={() => navigate('/')}
                 className="w-full py-2.5 px-3 rounded-xl border border-slate-800 bg-slate-950 hover:border-slate-700 text-xs font-medium text-slate-300 hover:text-slate-100 transition-colors active:scale-[0.99] cursor-pointer"
               >
                 {t('auth.login.continueLocal')}

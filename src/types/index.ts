@@ -172,6 +172,8 @@ export interface BudgetSummary {
   scheduledCheckingIncome?: number
   /** Saídas em conta agendadas no mês selecionado, incluindo pagamentos de faturas */
   scheduledCheckingOutflows?: number
+  /** Receitas pela data da entrada e despesas pela data da compra, até hoje. */
+  realized?: { income: number; expenses: number }
   /** Pagamentos do mês que utilizam reservas para faturas de meses anteriores */
   releasedInvoiceReserves?: number
   /** Soma do saldo disponível positivo nos envelopes de despesa do mês */

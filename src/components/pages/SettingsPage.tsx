@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect, useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation, Trans } from 'react-i18next'
 import {
+  ArrowLeft,
   Trash2,
   Download, Upload, Database, CheckCircle2,
   Copy, Check, AlertCircle, Loader2,
@@ -33,8 +34,13 @@ import {
 } from '@/utils/localePreferences'
 import { APP_VERSION, BUILD_DATE } from '@/version'
 
+import { useAccounts } from '@/hooks/useAccounts'
+import { useDefaultTransactionAccount, setDefaultTransactionAccount } from '@/hooks/useDefaultTransactionAccount'
+
 export default function SettingsPage() {
   const { t } = useTranslation()
+  const activeAccounts = useAccounts()
+  const { preference, firstChecking } = useDefaultTransactionAccount(activeAccounts)
   const { language, currency, setLanguage, setCurrency } = useLocalePreferences()
   const { refetch } = useFinancialData()
 
@@ -301,7 +307,16 @@ export default function SettingsPage() {
     <div className="fade-in">
 
       {/* Header */}
-      <div className="px-3 sm:px-6 py-3 border-b border-slate-800 bg-slate-900 sticky top-0 z-10">
+      <div className="px-3 sm:px-6 py-3 border-b border-slate-800 bg-slate-900 sticky top-0 z-10 space-y-2">
+        <div className="flex items-center justify-between gap-3">
+          <Link
+            to="/"
+            className="btn-ghost inline-flex items-center gap-1.5 text-xs text-slate-300 hover:text-slate-100 py-1.5 px-2.5 -ml-2.5 rounded-lg"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>{t('common.actions.back')}</span>
+          </Link>
+        </div>
         <div>
           <h1 className="text-lg sm:text-xl font-semibold text-slate-100">{t('settings.header.title')}</h1>
           <p className="text-xs text-slate-500">
@@ -466,6 +481,20 @@ export default function SettingsPage() {
                   {formatCurrency(1234.56)}
                 </span>
               </div>
+            </div>
+
+            <div className="card settings-card p-5">
+              <label className="label" htmlFor="default-transaction-account">{t('common.quickEntry.account')}</label>
+              <Select
+                id="default-transaction-account"
+                value={preference}
+                onChange={setDefaultTransactionAccount}
+                disabled={!activeAccounts?.length}
+                emptyOptionLabel={firstChecking
+                  ? t('common.quickEntry.automaticAccount', { name: firstChecking.name })
+                  : t('common.quickEntry.chooseEachTime')}
+                options={(activeAccounts ?? []).map(account => ({ value: account.id!, label: account.name }))}
+              />
             </div>
 
             {/* ── Card PWA & Experiência do Usuário ── */}

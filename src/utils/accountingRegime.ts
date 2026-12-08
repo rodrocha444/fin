@@ -206,26 +206,23 @@ export async function syncReportHiddenCategoriesWithRemote(): Promise<string[]> 
   return getSavedReportHiddenCategories()
 }
 
-/**
- * Cria um mapa seguro de ID do grupo para data de início ('YYYY-MM'),
- * garantindo fallback calculando a menor data caso o registro do grupo não exista.
- */
-export function buildGroupPurchaseMonthMap(
+/** Usa a menor data das parcelas quando o registro do grupo não existe. */
+export function buildGroupPurchaseDateMap(
   transactions: Transaction[],
   installmentGroups: InstallmentGroup[] = []
-): Map<string, string> {
-  const groupMonthMap = new Map<string, string>()
+): Map<string, Date> {
+  const dates = new Map<string, Date>()
 
   for (const group of installmentGroups) {
     if (group.id && group.startDate) {
-      groupMonthMap.set(group.id, toMonthKey(new Date(group.startDate)))
+      dates.set(group.id, new Date(group.startDate))
     }
   }
 
   // Fallback para grupos com transações mas sem entrada explícita em installmentGroups
   const minDateMap = new Map<string, number>()
   for (const tx of transactions) {
-    if (tx.installmentGroupId && !groupMonthMap.has(tx.installmentGroupId)) {
+    if (tx.installmentGroupId && !dates.has(tx.installmentGroupId)) {
       const txTime = new Date(tx.date).getTime()
       const currMin = minDateMap.get(tx.installmentGroupId)
       if (currMin === undefined || txTime < currMin) {
@@ -235,10 +232,21 @@ export function buildGroupPurchaseMonthMap(
   }
 
   for (const [groupId, minTime] of minDateMap.entries()) {
-    groupMonthMap.set(groupId, toMonthKey(new Date(minTime)))
+    dates.set(groupId, new Date(minTime))
   }
 
-  return groupMonthMap
+  return dates
+}
+
+export function buildGroupPurchaseMonthMap(
+  transactions: Transaction[],
+  installmentGroups: InstallmentGroup[] = []
+): Map<string, string> {
+  const months = new Map<string, string>()
+  for (const [groupId, date] of buildGroupPurchaseDateMap(transactions, installmentGroups)) {
+    months.set(groupId, toMonthKey(date))
+  }
+  return months
 }
 
 /**

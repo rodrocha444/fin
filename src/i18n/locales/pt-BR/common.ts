@@ -1,9 +1,32 @@
 // src/i18n/locales/pt-BR/common.ts — Textos comuns, navegação, átomos, diálogos e utilitários
 export const common = {
+  quickEntry: {
+    income: 'Nova receita',
+    expense: 'Nova despesa',
+    account: 'Conta padrão para receitas e despesas da página inicial',
+    automaticAccount: 'Automática ({{name}})',
+    chooseEachTime: 'Selecionar no lançamento',
+  },
+  home: {
+    monthSummaryTitle: 'Resumo de {{month}}',
+    openBudget: 'Ver orçamento',
+    toBeBudgeted: 'Disponível a orçar',
+    withExpectedIncome: 'Com receitas previstas',
+    invoicesDue: 'Faturas do mês',
+    realizedExpenses: 'Despesas realizadas',
+    realizedIncome: 'Receitas realizadas',
+    recentTransactionsTitle: 'Últimas transações',
+    viewAccounts: 'Contas',
+    noRecentTransactions: 'Nenhuma transação registrada ainda.',
+    splitCategory: 'Múltiplas categorias',
+    transferLabel: 'Transferência',
+    uncategorized: 'Sem categoria',
+  },
   brand: {
     tagline: 'Gestão Financeira',
   },
   nav: {
+    home: 'Início',
     mainAria: 'Navegação principal',
     budget: 'Orçamento',
     accounts: 'Contas',

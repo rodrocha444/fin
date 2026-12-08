@@ -128,6 +128,13 @@ export function formatMonthLabel(month: string): string {
   return format(d, 'MMM yyyy', { locale: getDateFnsLocale() })
 }
 
+/** Formata 'YYYY-MM' como 'ago' (pt-BR) ou 'Aug' (en) */
+export function formatMonthShort(month: string): string {
+  const [year, mon] = month.split('-').map(Number)
+  const d = new Date(year, mon - 1)
+  return format(d, 'MMM', { locale: getDateFnsLocale() }).replace(/\.$/, '')
+}
+
 /** Retorna 'YYYY-MM' do mês atual */
 export function currentMonth(): string {
   return format(new Date(), 'yyyy-MM')

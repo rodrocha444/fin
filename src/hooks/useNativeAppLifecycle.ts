@@ -30,12 +30,12 @@ export function useNativeAppLifecycle(): void {
       }
 
       const [hash] = window.location.hash.split('?')
-      const isRootRoute = hash === '' || hash === '#' || hash === '#/' || hash === '#/budget'
+      const isRootRoute = hash === '' || hash === '#' || hash === '#/'
 
       if (!isRootRoute && canGoBack) {
         window.history.back()
       } else if (!isRootRoute) {
-        window.location.hash = '#/budget'
+        window.location.hash = '#/'
       } else {
         void CapacitorApp.minimizeApp().catch(() => {})
       }

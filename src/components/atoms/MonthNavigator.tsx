@@ -36,13 +36,13 @@ export default function MonthNavigator({
   const isLarge = size === 'lg'
 
   const buttonClasses = (disabled: boolean) =>
-    `${isLarge ? 'p-2 rounded-lg' : 'p-1.5 rounded-md'} border transition-all ${
+    `${isLarge ? 'flex h-full w-8 items-center justify-center rounded-[10px]' : 'p-1.5 rounded-md'} border transition-all ${
       disabled
-        ? 'bg-slate-900/40 border-slate-800/50 text-slate-600 cursor-not-allowed opacity-45'
-        : 'cursor-pointer bg-slate-800/90 hover:bg-slate-700 active:bg-slate-600 active:scale-95 border-slate-700/80 hover:border-slate-500/80 text-slate-200 hover:text-white shadow-sm'
+        ? 'bg-slate-900 border-slate-800 text-slate-600 cursor-not-allowed opacity-45'
+        : 'cursor-pointer bg-slate-800 hover:bg-slate-700 active:bg-slate-600 active:scale-95 border-slate-700 hover:border-slate-500 text-slate-200 hover:text-white shadow-sm'
     }`
 
-  const iconClass = isLarge ? 'w-4 h-4 sm:w-[18px] sm:h-[18px]' : 'w-4 h-4'
+  const iconClass = 'w-4 h-4'
 
   const statusBadge = showStatusBadge ? (
     isPastMonth ? (
@@ -63,8 +63,8 @@ export default function MonthNavigator({
 
   return (
     <div
-      className={`flex items-center flex-shrink-0 bg-slate-950/75 border border-slate-800 ${
-        isLarge ? 'gap-1.5 rounded-xl p-1 shadow-sm' : 'gap-1 rounded-lg p-1'
+      className={`flex items-center flex-shrink-0 bg-slate-950 border border-slate-800 ${
+        isLarge ? 'h-10 gap-1 rounded-xl p-0.5' : 'gap-1 rounded-lg p-1'
       }`}
     >
       <button
@@ -79,14 +79,14 @@ export default function MonthNavigator({
       </button>
       <div
         className={`flex flex-col items-center justify-center select-none ${
-          isLarge ? 'px-3 sm:px-4 min-w-[120px] sm:min-w-[144px]' : 'px-2 min-w-[76px] sm:min-w-[96px]'
+          isLarge ? 'px-2.5 min-w-[116px]' : 'px-2 min-w-[76px] sm:min-w-[96px]'
         }`}
       >
         <span
-          className={`text-center capitalize leading-tight ${
+          className={`text-center capitalize ${
             isLarge
-              ? 'text-sm sm:text-base font-semibold text-slate-100'
-              : 'text-xs sm:text-sm font-medium text-slate-200'
+              ? 'text-[13px] font-semibold leading-none text-slate-100'
+              : 'text-xs sm:text-sm font-medium leading-tight text-slate-200'
           }`}
         >
           {formatMonthLabel(month)}

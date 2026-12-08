@@ -1,6 +1,6 @@
 // src/i18n/locales/es/reports.ts — Reportes, gráficos, filtros y evolución patrimonial
 import type { DeepStringify } from '@/i18n/schema'
-import type { reports as ptReports } from '../pt-BR/reports'
+import { reports as ptReports } from '../pt-BR/reports'
 
 export const reports: DeepStringify<typeof ptReports> = {
   proGate: {
@@ -23,6 +23,10 @@ export const reports: DeepStringify<typeof ptReports> = {
     monthIncomeTitle: 'Ingresos de {{month}}',
     monthExpensesDesc: 'Todos los gastos de {{month}}',
     monthIncomeDesc: 'Todos los ingresos de {{month}}',
+    monthInvoicesTitle: ptReports.page.monthInvoicesTitle,
+    monthInvoicesDesc: ptReports.page.monthInvoicesDesc,
+    cardInvoiceTitle: ptReports.page.cardInvoiceTitle,
+    cardInvoiceDesc: ptReports.page.cardInvoiceDesc,
     uncategorized: 'Sin Categoría',
     uncategorizedExpenses: 'Sin Categoría (Gastos)',
     uncategorizedIncome: 'Sin Categoría (Ingresos)',
@@ -115,6 +119,7 @@ export const reports: DeepStringify<typeof ptReports> = {
     accrualFootnote: 'Por fecha de compra: las compras en cuotas cuentan en el mes en que se realizaron.',
     highlightedMonth: 'Mes seleccionado: <1>{{month}}</1>',
   },
+  invoices: ptReports.invoices,
   accountFlow: {
     title: 'Flujo Detallado por Cuenta',
     scopeAll: 'Todas las Cuentas',

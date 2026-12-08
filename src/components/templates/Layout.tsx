@@ -3,10 +3,10 @@ import { useState, useMemo } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
+  House,
   LayoutGrid,
   Wallet,
   BarChart3,
-  Settings,
   LogOut,
   User,
   Plus,
@@ -21,7 +21,7 @@ import PwaInstallPrompt from '@/components/organisms/PwaInstallPrompt'
 import MobileTabBar from '@/components/organisms/MobileTabBar'
 import { APP_VERSION } from '@/version'
 
-const TAB_BAR_ROUTES = new Set(['/budget', '/accounts', '/reports', '/settings'])
+const TAB_BAR_ROUTES = new Set(['/', '/budget', '/accounts', '/reports'])
 
 export default function Layout() {
   const { t } = useTranslation()
@@ -36,10 +36,10 @@ export default function Layout() {
 
   const navItems = useMemo(
     () => [
+      { to: '/', label: t('common.nav.home'), icon: House },
       { to: '/budget', search: monthSearch, label: t('common.nav.budget'), icon: LayoutGrid },
       { to: '/accounts', label: t('common.nav.accounts'), icon: Wallet },
       { to: '/reports', label: t('common.nav.reports'), icon: BarChart3 },
-      { to: '/settings', label: t('common.nav.settings'), icon: Settings },
     ],
     [t, monthSearch]
   )

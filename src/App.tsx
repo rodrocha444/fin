@@ -10,6 +10,7 @@ import { useNativeAppLifecycle } from '@/hooks/useNativeAppLifecycle'
 
 // Code-splitting das páginas para redução do bundle inicial
 const LoginPage = lazy(() => import('@/components/pages/LoginPage'))
+const HomePage = lazy(() => import('@/components/pages/HomePage'))
 const BudgetPage = lazy(() => import('@/components/pages/BudgetPage'))
 const CategoriesPage = lazy(() => import('@/components/pages/CategoriesPage'))
 const AccountsPage = lazy(() => import('@/components/pages/AccountsPage'))
@@ -51,7 +52,7 @@ function AppRouter() {
 
           {/* Rotas principais (Local-First: funcionam 100% offline no modo Free sem login obrigatório) */}
           <Route path="/" element={<Layout />}>
-            <Route index element={<Navigate to="/budget" replace />} />
+            <Route index element={<HomePage />} />
             <Route path="budget" element={<BudgetPage />} />
             <Route path="budget/categories" element={<CategoriesPage />} />
             <Route path="accounts" element={<AccountsPage />} />
@@ -66,7 +67,7 @@ function AppRouter() {
           </Route>
 
           {/* Fallback de rotas desconhecidas */}
-          <Route path="*" element={<Navigate to="/budget" replace />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
     </HashRouter>

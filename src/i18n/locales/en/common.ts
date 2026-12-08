@@ -1,12 +1,15 @@
 // src/i18n/locales/en/common.ts — Common UI, navigation, atoms, dialogs, and utilities
 import type { DeepStringify } from '@/i18n/schema'
-import type { common as ptCommon } from '../pt-BR/common'
+import { common as ptCommon } from '../pt-BR/common'
 
 export const common: DeepStringify<typeof ptCommon> = {
+  quickEntry: ptCommon.quickEntry,
+  home: ptCommon.home,
   brand: {
     tagline: 'Personal Finance',
   },
   nav: {
+    home: ptCommon.nav.home,
     mainAria: 'Main navigation',
     budget: 'Budget',
     accounts: 'Accounts',

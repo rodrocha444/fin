@@ -85,7 +85,8 @@ test('split purchases use each category share, including installments beyond the
   assert.equal(summary(month, purchase).toBeBudgeted, 260.02)
 })
 
-test('stored purchase date assigns a remaining installment to its original month', () => {
+test('stored purchase date assigns a remaining installment to its original month', ({ mock }) => {
+  mock.timers.enable({ apis: ['Date'], now: date(0, 10) })
   const txs = [parts(10)[1]]
   const purchaseGroups = [{ id: 'purchase', startDate: date(0, 10) }]
   const rows = calculateBudgetRows(month, groups, categories, [limit], txs, accounts, 'cash', purchaseGroups)
@@ -93,6 +94,7 @@ test('stored purchase date assigns a remaining installment to its original month
   assert.equal(rows[0].categories[0].activity, 50)
   assert.equal(cash.positiveAvailable, 50)
   assert.equal(cash.currentInvoicesDue, 0)
+  assert.equal(cash.realized.expenses, 50)
 })
 
 test('cash today excludes scheduled income but reserves scheduled outflows', ({ mock }) => {
@@ -108,6 +110,29 @@ test('cash today excludes scheduled income but reserves scheduled outflows', ({ 
   assert.equal(cash.toBeBudgeted, 250)
   assert.equal(cash.projectedToBeBudgeted, 350)
   assert.equal(summary(next, txs, []).rolloverFromPreviousMonth, cash.projectedToBeBudgeted)
+})
+
+test('realized totals recognize purchases and receipts through today by their original dates', ({ mock }) => {
+  mock.timers.enable({ apis: ['Date'], now: date(0, 22) })
+  const txs = [
+    { date: date(0, 22), type: 'income', accountId: 'bank', amount: 150 },
+    { date: date(0, 23), type: 'income', accountId: 'bank', amount: 500 },
+    { date: date(0, 22), type: 'expense', accountId: 'bank', amount: 30 },
+    { date: date(0, 23), type: 'expense', accountId: 'bank', amount: 70, categoryId: 'clothes' },
+    { date: date(0, 20), type: 'expense', accountId: 'card', amount: 40, categoryId: 'clothes' },
+    { date: date(0, 21), type: 'expense', accountId: 'card', amount: 80, categoryId: 'clothes' },
+    ...parts(21),
+    ...parts(23).map(tx => ({ ...tx, installmentGroupId: 'scheduled-purchase' })),
+    { ...parts(10)[0], date: date(-1, 10), installmentGroupId: 'previous-purchase' },
+    { ...parts(10)[0], installmentGroupId: 'previous-purchase' },
+    { date: date(0, 22), type: 'transfer', accountId: 'bank', transferAccountId: 'card', amount: 40 },
+    { date: date(0, 22), type: 'transfer', accountId: 'bank', transferAccountId: 'investments', amount: 20, categoryId: 'clothes' },
+    { date: date(0, 22), type: 'transfer', accountId: 'investments', transferAccountId: 'bank', amount: 10 },
+    { date: date(0, 22), type: 'expense', accountId: 'investments', amount: 100 },
+  ]
+  const budgetAccounts = [...accounts, { id: 'investments', type: 'off_budget' }]
+  const cash = calculateBudgetSummary(month, budgetAccounts, groups, categories, [limit], txs)
+  assert.deepEqual(cash.realized, { income: 160, expenses: 270 })
 })
 
 test('card credit reduces the future invoice without creating a checking outflow', () => {

@@ -1,6 +1,6 @@
 // src/i18n/locales/en/budget.ts — Budget, categories, card invoices, pending issues, and modals
 import type { DeepStringify } from '@/i18n/schema'
-import type { budget as ptBudget } from '../pt-BR/budget'
+import { budget as ptBudget } from '../pt-BR/budget'
 
 export const budget: DeepStringify<typeof ptBudget> = {
   regime: {
@@ -17,6 +17,9 @@ export const budget: DeepStringify<typeof ptBudget> = {
     selectorTooltip: 'Current mode: {{label}}. Click to switch.',
   },
   header: {
+    compareTitle: ptBudget.header.compareTitle,
+    compareActiveTitle: ptBudget.header.compareActiveTitle,
+    compareAria: ptBudget.header.compareAria,
     categoriesButton: 'Categories',
     categoriesTitle: 'Manage groups and categories',
     categoriesAria: 'Manage categories',
@@ -42,6 +45,8 @@ export const budget: DeepStringify<typeof ptBudget> = {
     modeCashOnly: 'Cash on Hand',
     modeCashOnlyTitle: 'Counts only money currently sitting in your checking accounts today',
     titleToBudget: 'Ready to Assign',
+    planned: ptBudget.hero.planned,
+    realized: ptBudget.hero.realized,
     titleActualResult: 'Monthly Result',
     hideBreakdown: 'Hide breakdown',
     showBreakdown: 'See calculation breakdown',
@@ -73,24 +78,30 @@ export const budget: DeepStringify<typeof ptBudget> = {
     expensesHeaderTitle: 'Expense categories organized by group',
     spentHeader: 'Used',
     spentHeaderTitle: 'Total spent this month in this category',
+    prevSpentHeaderTitle: ptBudget.table.prevSpentHeaderTitle,
     limitHeader: 'Reserved',
     limitHeaderTitle: 'Monthly purchase limit',
     incomeHeader: 'Income',
     incomeHeaderTitle: 'Expected and received income',
     receivedHeader: 'Received',
     receivedHeaderTitle: 'Total already received this month',
+    prevReceivedHeaderTitle: ptBudget.table.prevReceivedHeaderTitle,
     toReceiveHeader: 'To Receive',
     toReceiveHeaderTitle: 'Expected amount still to be received this month',
     categoryTxTooltip: 'Tap to view transactions in this category',
     incomeTxTooltip: 'Tap to view transactions for this income',
     categorySpentTooltip: 'Total spent this month in this category',
+    categoryPrevSpentTooltip: ptBudget.table.categoryPrevSpentTooltip,
     incomeReceivedTooltip: 'Total received so far for this income',
+    incomePrevReceivedTooltip: ptBudget.table.incomePrevReceivedTooltip,
     adjustAvailableTooltip: 'Tap to adjust this category budget',
     adjustOverspentTooltip: 'Overspent by {{amount}}. Tap to adjust.',
     adjustIncomeTooltip: 'Tap to adjust expected amount for this income',
     groupSpentTooltip: 'Subtotal spent in this group',
+    groupPrevSpentTooltip: ptBudget.table.groupPrevSpentTooltip,
     groupLimitTooltip: 'Sum of monthly limits in this group',
     groupReceivedTooltip: 'Subtotal received in this group',
+    groupPrevReceivedTooltip: ptBudget.table.groupPrevReceivedTooltip,
     groupToReceiveTooltip: 'Subtotal to receive in this group',
     emptyTitle: 'No categories yet',
     emptyDesc: 'Create groups and categories (which work like <1>envelopes</1> for your money) to plan and track your budget.',

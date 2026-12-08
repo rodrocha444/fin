@@ -1,6 +1,6 @@
 // src/i18n/locales/es/budget.ts — Presupuesto, categorías, resúmenes de tarjeta, pendientes y modales
 import type { DeepStringify } from '@/i18n/schema'
-import type { budget as ptBudget } from '../pt-BR/budget'
+import { budget as ptBudget } from '../pt-BR/budget'
 
 export const budget: DeepStringify<typeof ptBudget> = {
   regime: {
@@ -17,6 +17,9 @@ export const budget: DeepStringify<typeof ptBudget> = {
     selectorTooltip: 'Modelo actual: {{label}}. Haz clic para cambiar.',
   },
   header: {
+    compareTitle: ptBudget.header.compareTitle,
+    compareActiveTitle: ptBudget.header.compareActiveTitle,
+    compareAria: ptBudget.header.compareAria,
     categoriesButton: 'Categorías',
     categoriesTitle: 'Administrar grupos y categorías',
     categoriesAria: 'Administrar categorías',
@@ -42,6 +45,8 @@ export const budget: DeepStringify<typeof ptBudget> = {
     modeCashOnly: 'En cuenta hoy',
     modeCashOnlyTitle: 'Considera solo el dinero que ya está disponible hoy en las cuentas corrientes',
     titleToBudget: 'Libre para presupuestar',
+    planned: ptBudget.hero.planned,
+    realized: ptBudget.hero.realized,
     titleActualResult: 'Resultado del mes',
     hideBreakdown: 'Ocultar cálculo',
     showBreakdown: 'Ver composición del cálculo',
@@ -73,24 +78,30 @@ export const budget: DeepStringify<typeof ptBudget> = {
     expensesHeaderTitle: 'Categorías de gastos organizadas por grupos',
     spentHeader: 'Usado',
     spentHeaderTitle: 'Total ya gastado en el mes en esta categoría',
+    prevSpentHeaderTitle: ptBudget.table.prevSpentHeaderTitle,
     limitHeader: 'Reservado',
     limitHeaderTitle: 'Límite mensual de compras',
     incomeHeader: 'Ingresos',
     incomeHeaderTitle: 'Ingresos previstos y ya recibidos',
     receivedHeader: 'Recibido',
     receivedHeaderTitle: 'Total ya recibido en el mes en esta categoría',
+    prevReceivedHeaderTitle: ptBudget.table.prevReceivedHeaderTitle,
     toReceiveHeader: 'Por cobrar',
     toReceiveHeaderTitle: 'Valor previsto que aún va a entrar en el mes',
     categoryTxTooltip: 'Toca para ver las transacciones de esta categoría',
     incomeTxTooltip: 'Toca para ver las transacciones de este ingreso',
     categorySpentTooltip: 'Total gastado en el mes en esta categoría',
+    categoryPrevSpentTooltip: ptBudget.table.categoryPrevSpentTooltip,
     incomeReceivedTooltip: 'Total ya recibido en este ingreso',
+    incomePrevReceivedTooltip: ptBudget.table.incomePrevReceivedTooltip,
     adjustAvailableTooltip: 'Toca para ajustar el presupuesto de esta categoría',
     adjustOverspentTooltip: 'Por encima de lo presupuestado en {{amount}}. Toca para ajustar.',
     adjustIncomeTooltip: 'Toca para ajustar el valor previsto de este ingreso',
     groupSpentTooltip: 'Subtotal gastado en este grupo',
+    groupPrevSpentTooltip: ptBudget.table.groupPrevSpentTooltip,
     groupLimitTooltip: 'Suma de los límites mensuales de este grupo',
     groupReceivedTooltip: 'Subtotal recibido en este grupo',
+    groupPrevReceivedTooltip: ptBudget.table.groupPrevReceivedTooltip,
     groupToReceiveTooltip: 'Subtotal por cobrar en este grupo',
     emptyTitle: 'No hay categorías creadas',
     emptyDesc: 'Crea tus grupos y categorías (que funcionan como <1>sobres</1> para tu dinero) para planificar y seguir tu presupuesto.',

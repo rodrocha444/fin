@@ -12,9 +12,14 @@ import type { AccountingRegime } from '@/utils/accountingRegime'
 interface PendingIssuesCardProps {
   month?: string
   regime?: AccountingRegime
+  className?: string
 }
 
-export default function PendingIssuesCard({ month, regime = 'cash' }: PendingIssuesCardProps = {}) {
+export default function PendingIssuesCard({
+  month,
+  regime = 'cash',
+  className = 'px-2.5 sm:px-6 pt-3 pb-1',
+}: PendingIssuesCardProps = {}) {
   const { t } = useTranslation()
   const { pathname, search } = useLocation()
   const navigate = useNavigate()
@@ -42,12 +47,16 @@ export default function PendingIssuesCard({ month, regime = 'cash' }: PendingIss
         })
       }
     } else if (issue.ruleId === 'overspent_categories') {
-      navigate({ pathname, search }, { replace: true })
+      if (pathname === '/budget') {
+        navigate({ pathname, search }, { replace: true })
+      } else {
+        navigate(month ? `/budget?month=${encodeURIComponent(month)}` : '/budget')
+      }
     }
   }
 
   return (
-    <div className="px-2.5 sm:px-6 pt-3 pb-1">
+    <div className={className}>
       <div
         className={`pending-issues-card rounded-xl border overflow-hidden transition-colors shadow-sm ${
           hasError ? 'border-rose-500/35' : 'border-amber-500/35'

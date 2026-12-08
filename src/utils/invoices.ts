@@ -300,3 +300,182 @@ export function computeAllCardsInvoiceOverviews(
   }
   return result
 }
+
+export interface MonthlyCardInvoiceSegment {
+  accountId: string
+  accountName: string
+  color: string
+  amount: number
+  count: number
+}
+
+export interface MonthlyInvoicesPoint {
+  month: string
+  total: number
+  count: number
+  changePercent?: number
+  segments: MonthlyCardInvoiceSegment[]
+}
+
+const DEFAULT_CARD_COLORS = [
+  '#a855f7',
+  '#6366f1',
+  '#ec4899',
+  '#f59e0b',
+  '#06b6d4',
+  '#f43f5e',
+]
+
+/**
+ * Calcula a série mensal discreta do montante de faturas de cartão de crédito
+ * para a lista de meses `months` ('YYYY-MM'), respeitando o dia de fechamento de cada cartão.
+ * Pagamentos de fatura (transferências para o cartão) não reduzem o montante da fatura do mês.
+ */
+export function computeMonthlyInvoicesSeries(
+  accounts: Account[],
+  transactions: Transaction[],
+  months: string[],
+  selectedAccountId?: string
+): MonthlyInvoicesPoint[] {
+  const ccAccounts = accounts.filter(
+    a =>
+      a.type === 'credit_card' &&
+      a.isActive !== false &&
+      a.id &&
+      (!selectedAccountId || a.id === selectedAccountId)
+  )
+
+  const ccAccountMap = new Map<string, { account: Account; color: string }>()
+  ccAccounts.forEach((acc, idx) => {
+    ccAccountMap.set(acc.id!, {
+      account: acc,
+      color: acc.color || DEFAULT_CARD_COLORS[idx % DEFAULT_CARD_COLORS.length],
+    })
+  })
+
+  const monthSet = new Set(months)
+  const monthBuckets = new Map<string, Map<string, { rawAmount: number; count: number }>>()
+
+  for (const m of months) {
+    monthBuckets.set(m, new Map())
+  }
+
+  if (ccAccountMap.size > 0 && months.length > 0) {
+    for (const tx of transactions) {
+      if (!tx.accountId) continue
+      const cardInfo = ccAccountMap.get(tx.accountId)
+      if (!cardInfo) continue
+
+      let delta = 0
+      if (tx.type === 'expense') {
+        delta = tx.amount
+      } else if (tx.type === 'income') {
+        delta = -tx.amount
+      } else if (tx.type === 'transfer' && tx.transferAccountId !== tx.accountId) {
+        delta = tx.amount
+      } else {
+        continue
+      }
+
+      const dueMonth = getInvoiceDueMonth(tx.date, cardInfo.account.statementClosingDay)
+      if (!monthSet.has(dueMonth)) continue
+
+      const cardMap = monthBuckets.get(dueMonth)!
+      const entry = cardMap.get(tx.accountId)
+      if (entry) {
+        entry.rawAmount += delta
+        entry.count += 1
+      } else {
+        cardMap.set(tx.accountId, { rawAmount: delta, count: 1 })
+      }
+    }
+  }
+
+  const result: MonthlyInvoicesPoint[] = []
+
+  for (let i = 0; i < months.length; i++) {
+    const m = months[i]
+    const cardMap = monthBuckets.get(m)!
+    const segments: MonthlyCardInvoiceSegment[] = []
+    let count = 0
+
+    for (const [accountId, entry] of cardMap.entries()) {
+      count += entry.count
+      const amount = Math.max(0, roundCurrency(entry.rawAmount))
+      if (amount <= 0) continue
+
+      const cardInfo = ccAccountMap.get(accountId)!
+      segments.push({
+        accountId,
+        accountName: cardInfo.account.name,
+        color: cardInfo.color,
+        amount,
+        count: entry.count,
+      })
+    }
+
+    segments.sort((a, b) => b.amount - a.amount)
+    const total = roundCurrency(segments.reduce((sum, seg) => sum + seg.amount, 0))
+
+    let changePercent: number | undefined
+    if (i > 0) {
+      const prev = result[i - 1]
+      if (prev.total > 0) {
+        changePercent = ((total - prev.total) / prev.total) * 100
+      } else if (total > 0) {
+        changePercent = 100
+      } else {
+        changePercent = 0
+      }
+    }
+
+    result.push({
+      month: m,
+      total,
+      count,
+      changePercent,
+      segments,
+    })
+  }
+
+  return result
+}
+
+/**
+ * Retorna as transações que compõem a fatura do mês `month` ('YYYY-MM')
+ * para todos os cartões ativos ou para um cartão específico (`accountId`).
+ */
+export function getCardInvoiceTransactionsForMonth(
+  accounts: Account[],
+  transactions: Transaction[],
+  month: string,
+  accountId?: string
+): Transaction[] {
+  const ccAccountMap = new Map<string, Account>()
+  for (const acc of accounts) {
+    if (
+      acc.type === 'credit_card' &&
+      acc.isActive !== false &&
+      acc.id &&
+      (!accountId || acc.id === accountId)
+    ) {
+      ccAccountMap.set(acc.id, acc)
+    }
+  }
+
+  if (ccAccountMap.size === 0) return []
+
+  return transactions.filter(tx => {
+    if (!tx.accountId) return false
+    const acc = ccAccountMap.get(tx.accountId)
+    if (!acc) return false
+
+    const isInvoiceItem =
+      tx.type === 'expense' ||
+      tx.type === 'income' ||
+      (tx.type === 'transfer' && tx.transferAccountId !== tx.accountId)
+    if (!isInvoiceItem) return false
+
+    return getInvoiceDueMonth(tx.date, acc.statementClosingDay) === month
+  })
+}

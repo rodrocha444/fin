@@ -24,14 +24,17 @@ import {
   getReportTransactionsForMonth,
 } from '@/utils/accountingRegime'
 import MonthNavigator from '@/components/atoms/MonthNavigator'
+import TabPageHeader, { TAB_HEADER_ACTION_BUTTON_CLASS } from '@/components/molecules/TabPageHeader'
 import CategoryPieCard, { type CategoryPieItem } from '@/components/molecules/CategoryPieCard'
 import MonthlyEvolutionCard from '@/components/organisms/MonthlyEvolutionCard'
+import MonthlyInvoicesCard from '@/components/organisms/MonthlyInvoicesCard'
 import CategoryTransactionsModal from '@/components/organisms/CategoryTransactionsModal'
 import ReportSettingsModal from '@/components/organisms/ReportSettingsModal'
 import AdvancedFinancialChart from '@/components/organisms/AdvancedFinancialChart'
 import AccountFlowBreakdownCard, { type AccountFlowRow } from '@/components/organisms/AccountFlowBreakdownCard'
 import ProGateCard from '@/components/molecules/ProGateCard'
 import { usePlan } from '@/hooks/usePlan'
+import { getCardInvoiceTransactionsForMonth } from '@/utils/invoices'
 import type { Transaction } from '@/types'
 
 interface TransactionsModalState {
@@ -261,30 +264,60 @@ export default function ReportsPage() {
     })
   }
 
+  // ── 5. Abertura do Modal de Transações por Fatura Mensal ────────────────────
+  const handleInvoiceMonthBarSelect = (barMonth: string, accountId?: string) => {
+    const invoiceTxs = getCardInvoiceTransactionsForMonth(
+      accounts,
+      transactions,
+      barMonth,
+      accountId
+    )
+    const monthLabel = formatMonthLabel(barMonth)
+    const cardObj = accountId ? accounts.find(a => a.id === accountId) : undefined
+
+    const title = cardObj
+      ? t('reports.page.cardInvoiceTitle', { name: cardObj.name })
+      : t('reports.page.monthInvoicesTitle', { month: monthLabel })
+
+    const description = cardObj
+      ? t('reports.page.cardInvoiceDesc', { name: cardObj.name, month: monthLabel })
+      : t('reports.page.monthInvoicesDesc', { month: monthLabel })
+
+    setModalState({
+      isOpen: true,
+      title,
+      description,
+      month: barMonth,
+      transactions: invoiceTxs,
+      isIncome: false,
+    })
+  }
+
   if (!canAccessReports) {
     return (
-      <ProGateCard
-        title={t('reports.proGate.title')}
-        description={t('reports.proGate.description')}
-      />
+      <div className="fade-in min-h-full bg-slate-950">
+        <TabPageHeader title={t('reports.page.title')} />
+        <ProGateCard
+          title={t('reports.proGate.title')}
+          description={t('reports.proGate.description')}
+        />
+      </div>
     )
   }
 
   return (
     <div className="fade-in bg-slate-950 min-h-full">
       {/* ── Header com Filtro de Categorias ────────────────────────────────── */}
-      <div className="px-3 sm:px-6 py-2.5 border-b border-slate-800 bg-slate-900 sticky top-0 z-20">
-        <div className="flex items-center justify-between gap-2">
-          <h1 className="text-sm sm:text-base font-bold text-slate-100">{t('reports.page.title')}</h1>
-
-          {/* Botão de Filtro de Categorias dos Relatórios */}
+      <TabPageHeader
+        title={t('reports.page.title')}
+        actions={
           <button
             type="button"
             onClick={() => setIsCategoryFilterOpen(true)}
-            className={`relative h-8 px-2.5 flex items-center justify-center gap-1.5 rounded-lg border text-xs font-semibold transition-all flex-shrink-0 cursor-pointer ${
+            className={`${TAB_HEADER_ACTION_BUTTON_CLASS} ${
               hiddenCategoryIds.size > 0
-                ? 'bg-rose-950 text-rose-300 border-rose-800 hover:bg-rose-900 shadow-sm'
-                : 'bg-slate-950 text-slate-300 border-slate-800 hover:text-slate-100 hover:bg-slate-800'
+                ? '!bg-rose-950 !text-rose-300 !border-rose-800 hover:!bg-rose-900 shadow-sm'
+                : ''
             }`}
             title={
               hiddenCategoryIds.size > 0
@@ -293,7 +326,7 @@ export default function ReportsPage() {
             }
             aria-label={t('reports.page.filterCategoriesTitle')}
           >
-            <Filter className="w-3.5 h-3.5" />
+            <Filter className="w-4 h-4" />
             <span>{t('reports.page.categoriesBtn')}</span>
             {hiddenCategoryIds.size > 0 && (
               <span className="min-w-[16px] h-4 px-1 flex items-center justify-center text-[10px] font-extrabold rounded-full bg-rose-500 text-white leading-none">
@@ -301,8 +334,8 @@ export default function ReportsPage() {
               </span>
             )}
           </button>
-        </div>
-      </div>
+        }
+      />
 
       <div className="p-3 sm:p-5 space-y-4 sm:space-y-5">
         {/* ── Resumo: Variação de Patrimônio no Mês ─────────────────────────── */}
@@ -448,6 +481,12 @@ export default function ReportsPage() {
         <MonthlyEvolutionCard
           hiddenCategoryIds={hiddenCategoryIds}
           onSelectMonthBar={handleMonthBarSelect}
+        />
+
+        {/* ── Gráfico Discreto de Montante de Faturas por Mês ───────────────────── */}
+        <MonthlyInvoicesCard
+          currentActiveMonth={month}
+          onSelectMonthBar={handleInvoiceMonthBarSelect}
         />
 
         {/* ── Terminal de Evolução e Análise Financeira ────────────────────────── */}

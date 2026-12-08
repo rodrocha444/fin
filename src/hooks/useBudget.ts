@@ -23,7 +23,11 @@ import type {
 } from '@/types'
 
 /** Linhas do orçamento de despesas agrupadas por grupo/categoria para um mês */
-export function useBudgetRows(month: string, regime: AccountingRegime = 'cash'): GroupBudgetRow[] | undefined {
+export function useBudgetRows(
+  month: string,
+  regime: AccountingRegime = 'cash',
+  enabled = true
+): GroupBudgetRow[] | undefined {
   const { data: accounts = [], isPending: p0 } = useAccountsQuery()
   const { data: categoryGroups = [], isPending: p1 } = useCategoryGroupsQuery()
   const { data: categories = [], isPending: p2 } = useCategoriesQuery()
@@ -33,7 +37,7 @@ export function useBudgetRows(month: string, regime: AccountingRegime = 'cash'):
   const isPending = p0 || p1 || p2 || p3 || p4 || p5
 
   return useMemo(() => {
-    if (isPending) return undefined
+    if (!enabled || isPending) return undefined
     return calculateBudgetRows(
       month,
       categoryGroups,
@@ -44,11 +48,15 @@ export function useBudgetRows(month: string, regime: AccountingRegime = 'cash'):
       regime,
       installmentGroups
     )
-  }, [month, categoryGroups, categories, budgetMonths, transactions, accounts, regime, installmentGroups, isPending])
+  }, [enabled, month, categoryGroups, categories, budgetMonths, transactions, accounts, regime, installmentGroups, isPending])
 }
 
 /** Linhas do orçamento de receitas/rendas para um mês */
-export function useIncomeBudgetRows(month: string, regime: AccountingRegime = 'cash'): IncomeGroupBudgetRow[] | undefined {
+export function useIncomeBudgetRows(
+  month: string,
+  regime: AccountingRegime = 'cash',
+  enabled = true
+): IncomeGroupBudgetRow[] | undefined {
   const { data: accounts = [], isPending: p0 } = useAccountsQuery()
   const { data: categoryGroups = [], isPending: p1 } = useCategoryGroupsQuery()
   const { data: categories = [], isPending: p2 } = useCategoriesQuery()
@@ -57,7 +65,7 @@ export function useIncomeBudgetRows(month: string, regime: AccountingRegime = 'c
   const isPending = p0 || p1 || p2 || p3 || p4
 
   return useMemo(() => {
-    if (isPending) return undefined
+    if (!enabled || isPending) return undefined
     return calculateIncomeBudgetRows(
       month,
       categoryGroups,
@@ -67,7 +75,7 @@ export function useIncomeBudgetRows(month: string, regime: AccountingRegime = 'c
       accounts,
       regime
     )
-  }, [month, categoryGroups, categories, budgetMonths, transactions, accounts, regime, isPending])
+  }, [enabled, month, categoryGroups, categories, budgetMonths, transactions, accounts, regime, isPending])
 }
 
 /** Resumo "To Be Budgeted" de um mês */

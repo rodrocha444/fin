@@ -2,7 +2,7 @@ import { getClient, fetchAllRows } from './client'
 import { rowToTransaction, rowToBudgetMonth, rowToAccount, rowToInstallmentGroup } from './types'
 import { createId } from '@/utils/id'
 import { isInitialSetupCategory, currentMonth, shiftMonth } from '@/utils/format'
-import { buildGroupPurchaseMonthMap, type AccountingRegime } from '@/utils/accountingRegime'
+import { buildGroupPurchaseDateMap, buildGroupPurchaseMonthMap, type AccountingRegime } from '@/utils/accountingRegime'
 import { computeAllCardsInvoicesForMonth, getInvoiceDueMonth } from '@/utils/invoices'
 import { notifyDataChanged } from './events'
 import type {
@@ -840,47 +840,38 @@ export function calculateBudgetSummary(
   // ── Mês atual/passado (Regime de Caixa): passada única O(N) ──────────────
   if (!isFutureMonth) {
     let totalIncome = 0
+    let realizedIncome = 0
+    let realizedExpenses = 0
     const incomeMap = new Map<string, number>()
     const actMap = new Map<string, number>()
+    const purchaseDates = buildGroupPurchaseDateMap(transactions, installmentGroups)
 
     for (const tx of transactions) {
       const txMonth = toMonthKey(tx.date)
-      if (txMonth > month) continue
+      if (txMonth > month && !tx.installmentGroupId) continue
 
-      addCheckingMovement(tx)
+      if (txMonth <= month) addCheckingMovement(tx)
 
-      if (tx.type === 'income') {
-        if (txMonth !== month) continue
-        const acc = tx.accountId ? accountMap.get(tx.accountId) : undefined
-        if (acc?.type !== 'off_budget') {
-          totalIncome += tx.amount
-          if (tx.categoryId) addCatAmount(incomeMap, tx.categoryId, tx.amount)
+      const fromOffBudget = accountMap.get(tx.accountId)?.type === 'off_budget'
+      const toOffBudget = tx.transferAccountId != null &&
+        accountMap.get(tx.transferAccountId)?.type === 'off_budget'
+      const isIncome = tx.type === 'income' ? !fromOffBudget
+        : tx.type === 'transfer' && fromOffBudget && !toOffBudget
+      const isExpense = tx.type === 'expense' ? !fromOffBudget
+        : tx.type === 'transfer' && !fromOffBudget && toOffBudget
+      if (isIncome && txMonth === month) {
+        totalIncome += tx.amount
+        if (tx.categoryId) addCatAmount(incomeMap, tx.categoryId, tx.amount)
+        if (tx.date < tomorrow) realizedIncome += tx.amount
+      } else if (isExpense) {
+        if (txMonth <= month && tx.categoryId && getExpenseEffectiveMonth(tx, regime, undefined, accountMap) === month) {
+          addCatAmount(actMap, tx.categoryId, tx.amount)
         }
-      } else if (tx.type === 'expense') {
-        const acc = tx.accountId ? accountMap.get(tx.accountId) : undefined
-        if (acc?.type !== 'off_budget' && tx.categoryId) {
-          const effMonth = acc?.type === 'credit_card'
-            ? getInvoiceDueMonth(tx.date, acc.statementClosingDay)
-            : txMonth
-          if (effMonth === month) {
-            addCatAmount(actMap, tx.categoryId, tx.amount)
-          }
-        }
-      } else if (tx.type === 'transfer') {
-        const fromAcc = tx.accountId ? accountMap.get(tx.accountId) : undefined
-        const toAcc = tx.transferAccountId ? accountMap.get(tx.transferAccountId) : undefined
-        if (fromAcc?.type === 'off_budget' && toAcc?.type !== 'off_budget') {
-          if (txMonth === month) {
-            totalIncome += tx.amount
-            if (tx.categoryId) addCatAmount(incomeMap, tx.categoryId, tx.amount)
-          }
-        } else if (fromAcc?.type !== 'off_budget' && toAcc?.type === 'off_budget' && tx.categoryId) {
-          const effMonth = fromAcc?.type === 'credit_card'
-            ? getInvoiceDueMonth(tx.date, fromAcc.statementClosingDay)
-            : txMonth
-          if (effMonth === month) {
-            addCatAmount(actMap, tx.categoryId, tx.amount)
-          }
+        if (tx.categoryId && ignoredCategoryIds.has(tx.categoryId)) continue
+
+        const purchaseDate = tx.installmentGroupId ? purchaseDates.get(tx.installmentGroupId) : tx.date
+        if (purchaseDate && purchaseDate < tomorrow && toMonthKey(purchaseDate) === month) {
+          realizedExpenses += tx.amount
         }
       }
     }
@@ -913,6 +904,7 @@ export function calculateBudgetSummary(
       checkingBalance: round(checkingBalance),
       scheduledCheckingIncome: round(scheduledCheckingIncome),
       scheduledCheckingOutflows: round(scheduledCheckingOutflows),
+      realized: { income: round(realizedIncome), expenses: round(realizedExpenses) },
       positiveAvailable,
       totalIncome: round(totalIncome),
       totalExpectedIncome: round(totalExpected),
